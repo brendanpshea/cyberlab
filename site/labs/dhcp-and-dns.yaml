@@ -1,0 +1,104 @@
+title: DHCP and DNS
+course: Networking
+level: Intermediate
+minutes: 40
+summary: Turn a Linux server into a DHCP and DNS server, hand out addresses and names, and reserve an address for one client.
+vars:
+  n: { min: 20, max: 99 }
+  lo: { min: 20, max: 80 }
+  hi: { min: 100, max: 160 }
+  fixed: { min: 200, max: 240 }
+  zone: { pick: [office.lan, campus.lan, school.lan, depot.lan, studio.lan] }
+  printer: { min: 170, max: 190 }
+machines:
+  server: { ip: "192.168.{{n}}.1/24" }
+  pc1:
+    ip: none
+    setup: |
+      # DHCP must not change the lookup settings; the student sets them
+      mkdir -p /etc/udhcpc; echo 'RESOLV_CONF="no"' > /etc/udhcpc/udhcpc.conf
+  pc2:
+    ip: none
+    setup: |
+      mkdir -p /etc/udhcpc; echo 'RESOLV_CONF="no"' > /etc/udhcpc/udhcpc.conf
+hosts: false
+intro: |
+  Nobody types addresses by hand on a real network. **DHCP** gives each machine an address
+  when it joins, and **DNS** turns names into addresses. One program, `dnsmasq`, does both.
+
+  **server** is at `192.168.{{n}}.1` on the network `192.168.{{n}}.0/24`. **pc1** and **pc2** have network
+  cards but no addresses. Everything is done with `192.168.{{n}}.x` addresses, and there is no internet.
+
+  Each card has a MAC address: `02:00:00:00:00:01` for server, `...:02` for pc1 and `...:03` for pc2. Use `ip link show eth0` to see it.
+
+  The **Network traffic** viewer shows the packets that machines send. Keep it open while you work.
+tasks:
+  - title: Run a DHCP server
+    text: |
+      On **server**, set up `dnsmasq` to hand out addresses from `192.168.{{n}}.{{lo}}` to
+      `192.168.{{n}}.{{hi}}`, and start it. The settings live in `/etc/dnsmasq.conf`, which
+      mostly consists of comments.
+    hint: "Add a line `dhcp-range=FIRST,LAST,12h` (the last part is the lease time), then `sudo rc-service dnsmasq start`."
+    check:
+      on: server
+      run: |
+        pgrep -x dnsmasq >/dev/null || { echo "dnsmasq is not running."; exit 1; }
+        settings=$(cat /etc/dnsmasq.conf /etc/dnsmasq.d/* 2>/dev/null; for p in $(pgrep -x dnsmasq); do tr '\0' '\n' < /proc/$p/cmdline; done)
+        grep -v '^[[:space:]]*#' <<<"$settings" | grep -Eq 'dhcp-range=.*192\.168\.{{n}}\.{{lo}},192\.168\.{{n}}\.{{hi}}([,[:space:]]|$)' || { echo "dnsmasq is running but is not set to give out the address range asked for."; exit 1; }
+        ss -uln | grep -q ':67 ' || { echo "Nothing is listening for DHCP requests on the server."; exit 1; }
+  - title: Get an address from DHCP
+    text: |
+      On **pc1**, bring `eth0` up and ask for an address with a DHCP client, `udhcpc`. It should receive
+      an address from the range. Watch the Discover, Offer, Request and Ack packets in the traffic viewer.
+    hint: "`sudo ip link set eth0 up`, then `sudo udhcpc -i eth0`. `Ctrl+C` stops it if it keeps running."
+    check:
+      - on: pc1
+        run: |
+          ok=0
+          for cidr in $(ip -4 -o addr show dev eth0 | awk '{print $4}'); do
+            ip=${cidr%/*}
+            [ "${ip%.*}" = "192.168.{{n}}" ] || continue
+            o=${ip##*.}
+            [ "$o" -ge {{lo}} ] && [ "$o" -le {{hi}} ] && ok=1
+          done
+          [ $ok = 1 ] || { echo "pc1 does not have an address from the DHCP range yet."; exit 1; }
+      - on: server
+        run: |
+          grep -qi '02:00:00:00:00:02' /var/lib/misc/dnsmasq.leases 2>/dev/null || { echo "The server has no lease on record for pc1; the address did not come from the server."; exit 1; }
+  - title: Give names to machines
+    text: |
+      Make the server answer DNS questions for the local domain `{{zone}}`:
+      `printer.{{zone}}` is `192.168.{{n}}.{{printer}}` and `server.{{zone}}` is `192.168.{{n}}.1`.
+      Restart `dnsmasq` so the change is read, then test on **server** with `dig`, asking the server itself.
+    hint: "In the config, `address=/printer.{{zone}}/192.168.{{n}}.{{printer}}` (or `host-record=`). Then `sudo rc-service dnsmasq restart` and `dig @192.168.{{n}}.1 printer.{{zone}}`."
+    check:
+      on: server
+      run: |
+        ans() { dig +short +time=3 +tries=1 @192.168.{{n}}.1 "$1" A 2>/dev/null | head -1; }
+        [ "$(ans printer.{{zone}})" = 192.168.{{n}}.{{printer}} ] || { echo "The server does not answer printer.{{zone}} with the right address."; exit 1; }
+        [ "$(ans server.{{zone}})" = 192.168.{{n}}.1 ] || { echo "The server does not answer server.{{zone}} with its own address."; exit 1; }
+  - title: Use the server for lookups
+    text: |
+      DHCP servers usually tell machines where to ask DNS questions too. That is switched off on these
+      clients so that you can see the setting yourself. Make **pc1** use the server for lookups, so that a plain
+      `dig printer.{{zone}}` (without `@`) works on pc1.
+    hint: "Lookups follow `/etc/resolv.conf`; it needs a line `nameserver ADDRESS`."
+    check:
+      on: pc1
+      run: |
+        r=$(dig +short +time=3 +tries=1 printer.{{zone}} A 2>/dev/null | head -1)
+        [ "$r" = 192.168.{{n}}.{{printer}} ] || { echo "pc1 cannot look up printer.{{zone}} yet."; exit 1; }
+  - title: Reserve an address for pc2
+    text: |
+      A reservation gives the same address to the same machine every time, identified by its MAC address. Make
+      the server always give **pc2** the address `192.168.{{n}}.{{fixed}}` (outside the range). Then bring
+      up **pc2**'s card, get its address with DHCP, and check that it received the reserved one.
+    hint: "In the config: `dhcp-host=MAC,ADDRESS`. Restart `dnsmasq`, then `sudo ip link set eth0 up` and `sudo udhcpc -i eth0` on pc2."
+    points: 2
+    check:
+      - on: pc2
+        run: |
+          ip -4 -o addr show dev eth0 | grep -q " 192.168.{{n}}.{{fixed}}/" || { echo "pc2 does not have the reserved address yet."; exit 1; }
+      - on: server
+        run: |
+          grep -i '02:00:00:00:00:03' /var/lib/misc/dnsmasq.leases 2>/dev/null | grep -q " 192.168.{{n}}.{{fixed}} " || { echo "The server has no lease for pc2 with the reserved address."; exit 1; }

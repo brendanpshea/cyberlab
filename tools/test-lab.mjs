@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import * as yaml from "js-yaml";
 import { nodeVm, ROOT } from "./node-vm.mjs";
-import { prepareLab } from "../site/js/lab.js";
+import { fill, prepareLab } from "../site/js/lab.js";
 import { Session } from "../site/js/session.js";
 
 const args = process.argv.slice(2);
@@ -18,7 +18,7 @@ if (!names.length) { console.error("Usage: node tools/test-lab.mjs LAB_NAME"); p
 
 async function solve(session, steps, vars) {
   for (const step of steps ?? []) {
-    const script = step.run.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, v) => vars[v]);
+    const script = fill(step.run, vars);
     const user = step.as ?? "student";
     const r = await session.machines.get(step.on).agent.run(
       `cat > /tmp/.step <<'STEP_EOF'\n${script}\nSTEP_EOF\nchmod 644 /tmp/.step; su - ${user} -c 'bash -l /tmp/.step'; rc=$?; rm -f /tmp/.step; exit $rc`, step.timeout ?? 60);

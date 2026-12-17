@@ -28,11 +28,12 @@ export function pickVars(vars = {}, seedText = "") {
   return out;
 }
 
-function fill(value, vars) {
+// Replaces {{name}}, {{name+1}} and {{name-1}} in every string.
+export function fill(value, vars) {
   if (typeof value === "string") {
-    return value.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, name) => {
+    return value.replace(/\{\{\s*(\w+)\s*(?:([+-])\s*(\d+)\s*)?\}\}/g, (_, name, sign, amount) => {
       if (!(name in vars)) throw new Error(`Unknown value {{${name}}} in lab`);
-      return vars[name];
+      return sign ? vars[name] + Number(sign + amount) : vars[name];
     });
   }
   if (Array.isArray(value)) return value.map((v) => fill(v, vars));

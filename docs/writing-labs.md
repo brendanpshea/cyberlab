@@ -14,6 +14,8 @@ vars:                         # values that differ between students, used as {{n
   port: { min: 8000, max: 8999 }
   user: { pick: [alice, bob, carol] }
   flag: { token: 8 }          # 8 random hex digits
+                              # numbers also work as {{port+1}} and {{port-1}}
+                              # put quotes around one-line values that contain {{ }}
 
 machines:                     # 1 to 4 machines, shown as tabs in this order
   server: { ip: 10.0.0.10/24 }

@@ -1,0 +1,125 @@
+title: Subnets and routing
+course: Networking
+level: Intermediate
+minutes: 40
+summary: Split an address range into subnets, finish setting up a router with two network cards, and send traffic between two networks.
+vars:
+  n: { min: 20, max: 99 }
+  a: { pick: [0, 64, 128, 192] }
+machines:
+  alpha:
+    networks: { net-a: none }
+  router:
+    networks: { net-a: "10.{{n}}.1.{{a+1}}/26", net-b: none }
+  beta:
+    networks: { net-b: "10.{{n}}.2.74/26" }
+hosts: false
+intro: |
+  A small office has two networks, **A** and **B**, joined by a **router**. A router is a machine with
+  one network card on each network that passes traffic from one to the other.
+
+  | Network | Addresses | Prefix |
+  | --- | --- | --- |
+  | A | `10.{{n}}.1.{{a}}` and up | `/26` |
+  | B | `10.{{n}}.2.64` and up | `/26` |
+
+  A `/26` network holds 64 addresses. The first (`.{{a}}` on A) names the network itself and the last is the
+  broadcast address, so neither can belong to a machine. The router's card on A already has the
+  first usable address of its network. **alpha** is on A and **beta** is on B (already set up as
+  `10.{{n}}.2.74`). Use the addresses, not machine names, in this lab.
+
+  Open the **Network traffic** viewer at any time to watch the packets that your commands send.
+tasks:
+  - title: Address alpha
+    text: |
+      **alpha** has no address. Give its `eth0` a free address on network A with the right prefix, and
+      make sure the card is up. Check that it can reach the router's address on A (the first usable
+      address of network A).
+
+      Try `ip neigh` afterwards: the router's hardware (MAC) address was learned with ARP, which is
+      visible in the traffic viewer.
+    hint: "Network A has 64 addresses starting at `10.{{n}}.1.{{a}}`. Pick one that is neither the first, the last, nor the router's. `sudo ip addr add ADDRESS/26 dev eth0`, then `sudo ip link set eth0 up`."
+    check:
+      on: alpha
+      run: |
+        gw=10.{{n}}.1.{{a+1}}
+        have=$(ip -4 -o addr show dev eth0 | awk '{print $4}')
+        [ -n "$have" ] || { echo "eth0 has no address yet."; exit 1; }
+        ok=0; wrongnet=0
+        for cidr in $have; do
+          ip=${cidr%/*}; len=${cidr#*/}
+          [ "$len" = 26 ] || { wrongnet=1; continue; }
+          [ "${ip%.*}" = "10.{{n}}.1" ] || { wrongnet=1; continue; }
+          o=${ip##*.}
+          if [ "$o" -ge $(({{a}}+2)) ] && [ "$o" -le $(({{a}}+62)) ]; then ok=1; fi
+        done
+        if [ $ok = 0 ]; then
+          [ $wrongnet = 1 ] && echo "The address on eth0 is not a usable address of network A with the right prefix." || echo "The address on eth0 is the network, broadcast or router address, not a free host address."
+          exit 1
+        fi
+        ip link show eth0 | grep -q '<[^>]*\bUP\b' || { echo "eth0 has an address but is not up."; exit 1; }
+        ping -c1 -W3 $gw >/dev/null 2>&1 || { echo "alpha cannot reach the router on network A."; exit 1; }
+  - title: Address the router's second card
+    text: |
+      The router's second card, `eth1`, is on network B and has no address. Give it the **first usable
+      address** of network B, with the `/26` prefix, and bring it up. **beta** should then be able to
+      reach it.
+    hint: "The first usable address is one more than the network address `10.{{n}}.2.64`. Use `ip addr add` and `ip link set` on **router**, as you did on alpha."
+    check:
+      - on: router
+        run: |
+          want=10.{{n}}.2.65
+          ip -4 -o addr show dev eth1 | grep -q " $want/26 " || { echo "eth1 does not have the first usable address of network B, with a /26 prefix."; exit 1; }
+          ip link show eth1 | grep -q '<[^>]*\bUP\b' || { echo "eth1 has an address but is not up."; exit 1; }
+      - on: beta
+        run: |
+          ping -c1 -W3 10.{{n}}.2.65 >/dev/null 2>&1 || { echo "beta cannot reach the router on network B."; exit 1; }
+  - title: Turn on forwarding
+    text: |
+      A Linux machine with several cards does not pass traffic between them unless it is told to. Turn on
+      **IP forwarding** on the router.
+    hint: "It is the kernel setting `net.ipv4.ip_forward`. `sudo sysctl -w net.ipv4.ip_forward=1` is one way."
+    check:
+      on: router
+      run: |
+        [ "$(cat /proc/sys/net/ipv4/ip_forward)" = 1 ] || { echo "The router is not forwarding packets yet."; exit 1; }
+  - title: Add default routes
+    text: |
+      A host sends traffic for any address it does not know to its **default route**, a router on its own
+      network. Give **alpha** and **beta** a default route through the router's card on their own network.
+      From **alpha**, `ping` the router's address on network B to see that it now works.
+    hint: "`sudo ip route add default via ROUTER_ADDRESS`. Use the router's address on the host's own network."
+    check:
+      - on: alpha
+        run: |
+          ip route show default | grep -q " via 10.{{n}}.1.{{a+1}}\( \|\$\)" || { echo "alpha has no default route through the router."; exit 1; }
+          ping -c1 -W3 10.{{n}}.2.65 >/dev/null 2>&1 || { echo "alpha cannot reach the router's address on network B."; exit 1; }
+      - on: beta
+        run: |
+          ip route show default | grep -q " via 10.{{n}}.2.65\( \|\$\)" || { echo "beta has no default route through the router."; exit 1; }
+          ping -c1 -W3 10.{{n}}.1.{{a+1}} >/dev/null 2>&1 || { echo "beta cannot reach the router's address on network A."; exit 1; }
+  - title: Reach the other network
+    text: |
+      From **alpha**, `ping` **beta** at `10.{{n}}.2.74`. The request has to cross the router, and the
+      answer has to come back the same way.
+    hint: "If the ping fails, work backwards: can alpha reach the router, does the router forward, and does beta know the way back?"
+    points: 2
+    check:
+      on: alpha
+      run: |
+        ping -c2 -W3 10.{{n}}.2.74 >/dev/null 2>&1 || { echo "alpha gets no answer from beta."; exit 1; }
+  - title: Follow the path
+    text: |
+      Run `traceroute` from **alpha** to **beta**. Each line is one hop, the router that handled the
+      packet. Write the address shown for the **first hop** into the file `router-hop.txt` in
+      alpha's home folder.
+    hint: "`traceroute -n 10.{{n}}.2.74`, then `echo ADDRESS > router-hop.txt`. The router has two addresses; use the one traceroute shows."
+    check:
+      on: alpha
+      run: |
+        gw=10.{{n}}.1.{{a+1}}
+        dst=10.{{n}}.2.74
+        out=$(traceroute -n -q1 -w3 -m4 $dst 2>&1)
+        [ "$(echo "$out" | awk '$1==1{print $2}')" = "$gw" ] && [ "$(echo "$out" | awk '$1==2{print $2}')" = "$dst" ] || { echo "The path from alpha to beta is not router then beta yet."; exit 1; }
+        [ -s /home/student/router-hop.txt ] || { echo "router-hop.txt is missing or empty in alpha's home folder."; exit 1; }
+        grep -qwF "$gw" /home/student/router-hop.txt || { echo "router-hop.txt does not hold the first hop's address."; exit 1; }

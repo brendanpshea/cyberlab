@@ -1,2 +1,6 @@
 # Labs shown on the home page, in order. Each name is a file in this folder.
+- file-permissions
+- services-and-logs
 - first-network
+- subnets-and-routing
+- dhcp-and-dns
