@@ -1,0 +1,216 @@
+title: "TCP and UDP: handshakes, closed doors and bad links"
+course: Networking
+level: Intermediate
+minutes: 40
+summary: See how TCP and UDP behave on a bad link, read open, closed and filtered ports, capture a TCP handshake and add delay to a network card.
+vars:
+  p1: { min: 5100, max: 5199 }
+  p2: { min: 5300, max: 5399 }
+  p3: { min: 5500, max: 5599 }
+  u: { min: 5700, max: 5799 }
+  order: { pick: [ocf, ofc, cof, cfo, foc, fco] }
+  code: { token: 6 }
+  loss: { min: 20, max: 40 }
+  delay: { min: 150, max: 400 }
+machines:
+  client: { ip: 10.0.0.20/24 }
+  server:
+    ip: 10.0.0.10/24
+    setup: |
+      case "{{order}}" in
+        ocf) O={{p1}}; C={{p2}}; F={{p3}};;
+        ofc) O={{p1}}; F={{p2}}; C={{p3}};;
+        cof) C={{p1}}; O={{p2}}; F={{p3}};;
+        cfo) C={{p1}}; F={{p2}}; O={{p3}};;
+        foc) F={{p1}}; O={{p2}}; C={{p3}};;
+        fco) F={{p1}}; C={{p2}}; O={{p3}};;
+      esac
+      cat > /usr/local/bin/udp-reply <<'EOT'
+      #!/bin/sh
+      read -r line
+      line=$(printf %s "$line" | tr -d ' \r\n')
+      [ "$line" = hello ] && echo {{code}}
+      exit 0
+      EOT
+      chmod +x /usr/local/bin/udp-reply
+      setsid socat TCP-LISTEN:$O,fork,reuseaddr SYSTEM:'echo welcome' >/dev/null 2>&1 </dev/null &
+      setsid socat UDP-RECVFROM:{{u}},fork,reuseaddr EXEC:/usr/local/bin/udp-reply >/dev/null 2>&1 </dev/null &
+      nft add table inet lab
+      nft add chain inet lab input '{ type filter hook input priority 0; policy accept; }'
+      nft add rule inet lab input tcp dport $F drop
+      sleep 1
+      tc qdisc add dev eth0 root netem loss {{loss}}%
+intro: |
+  Two machines share one network: **client** (`10.0.0.20`) and **server** (`10.0.0.10`).
+  This is chapter 6 of the course, about the two transport protocols.
+
+  **TCP** makes a **connection** first. The client sends a SYN, the server answers with
+  SYN-ACK, and the client finishes with an ACK. This is the **three-way handshake**. After
+  that, TCP numbers the data and sends it again if it gets lost. **UDP** has no connection and
+  no resending. It just sends a message and hopes it arrives.
+
+  The server has three TCP ports and one UDP port. Something is also wrong with the network
+  card of the server. You will find out what, look at what a port scan really sees, capture
+  a handshake and then slow down your own network card on purpose.
+
+  Only test ports on systems you own or have written permission to test.
+
+  You are signed in as `student` on both machines and can use `sudo` without a password. The
+  **Network traffic** viewer on this page shows the same packets as `tcpdump`.
+tasks:
+  - title: Measure the link and fix it
+    text: |
+      From **client**, send 20 pings to the server and count how many replies come back. Some are
+      missing: the link loses packets. The cause is a setting on the network card of **server**.
+      Find it and remove it.
+
+      Why does this matter? TCP hides lost packets by sending them again, so you only notice a
+      slow connection. UDP and ping do not resend, so you see the loss directly. Fix it now, so
+      the next tasks are not disturbed.
+    hint: |
+      `ping -c 20 10.0.0.10` prints the loss at the end. On the server, `tc qdisc show` lists the
+      queue settings of each card (`tc` means traffic control, `netem` is a network emulator).
+      `sudo tc qdisc del dev eth0 root` removes the root setting of the card.
+    points: 1
+    check:
+      - on: server
+        run: |
+          tc qdisc show dev eth0 2>/dev/null | grep -q 'loss' && { echo "The network card of the server still drops packets on purpose."; exit 1; }
+          exit 0
+      - on: client
+        run: |
+          out=$(ping -c 6 -W3 10.0.0.10 2>&1)
+          grep -q ' 0% packet loss' <<<"$out" || { echo "Pings from the client to the server still get lost."; exit 1; }
+  - title: Open, closed or filtered?
+    text: |
+      On the server, the TCP ports `{{p1}}`, `{{p2}}` and `{{p3}}` are not all the same. One is
+      **open** (a program answers), one is **closed** (nothing listens) and one is **filtered**
+      (a firewall drops the packets without a word).
+
+      From **client**, find out which is which. Write one line for each port in a file called
+      `ports.txt` in your home folder on **client**, for example `5000 open`. Use the words
+      `open`, `closed` or `filtered`.
+
+      Think about what the client sees. An open port answers the SYN with a SYN-ACK. A closed
+      port answers at once with a RST ("connection refused"). A filtered port says nothing, and
+      the client waits until the time runs out.
+    hint: |
+      `nc -vz -w3 10.0.0.10 PORT` tries one connection and tells you what happened. `nmap -p
+      PORT1,PORT2,PORT3 10.0.0.10` does it for all three. Compare "refused" with "timed out".
+    points: 2
+    check:
+      on: client
+      run: |
+        f=/home/student/ports.txt
+        [ -f "$f" ] || { echo "There is no ports.txt in your home folder on client yet."; exit 1; }
+        case "{{order}}" in
+          ocf) a=open; b=closed; c=filtered;;
+          ofc) a=open; b=filtered; c=closed;;
+          cof) a=closed; b=open; c=filtered;;
+          cfo) a=closed; b=filtered; c=open;;
+          foc) a=filtered; b=open; c=closed;;
+          fco) a=filtered; b=closed; c=open;;
+        esac
+        t=$(tr -d '\r' < "$f")
+        for pair in "{{p1}} $a" "{{p2}} $b" "{{p3}} $c"; do
+          set -- $pair
+          got=$(awk -v p="$1" '$1==p {print tolower($2)}' <<<"$t" | sort -u | tr '\n' ' ')
+          [ "$got" = "$2 " ] || { echo "ports.txt is not right yet for port $1. Is it listed, with one word that says what the client sees?"; exit 1; }
+        done
+  - title: Capture a handshake
+    text: |
+      On **client**, capture the packets of one complete TCP connection to the **open** port of
+      the server, and save them in a file called `handshake.pcap` in your home folder. The file
+      must show all three steps: SYN, SYN-ACK and ACK.
+    hint: |
+      Start `sudo tcpdump -i eth0 -w FILE port PORT` in one tab, connect with `nc` from another
+      tab, then stop `tcpdump` with `Ctrl+C`. Use `tcpdump -nn -r FILE` to read your file and
+      look at the flags: `[S]` is SYN, `[S.]` is SYN-ACK and `[.]` is ACK.
+    points: 2
+    check:
+      on: client
+      run: |
+        f=/home/student/handshake.pcap
+        [ -s "$f" ] || { echo "There is no handshake.pcap in your home folder on client yet."; exit 1; }
+        case "{{order}}" in
+          ocf) O={{p1}};; ofc) O={{p1}};; cof) O={{p2}};; cfo) O={{p3}};; foc) O={{p2}};; fco) O={{p3}};;
+        esac
+        t=$(tcpdump -nn -r "$f" 2>/dev/null) || { echo "handshake.pcap is not a packet capture that tcpdump can read."; exit 1; }
+        awk -v o="$O" '
+          { src=$3; dst=$5; sub(/:$/,"",dst); fl=$0; sub(/.*Flags \[/,"",fl); sub(/\].*/,"",fl) }
+          $2=="IP" && src ~ /^10\.0\.0\.20\./ && dst=="10.0.0.10." o && fl=="S" { n=split(src,a,"."); syn[a[n]]=1 }
+          $2=="IP" && src=="10.0.0.10." o && dst ~ /^10\.0\.0\.20\./ && fl=="S." { n=split(dst,a,"."); if (a[n] in syn) synack[a[n]]=1 }
+          $2=="IP" && src ~ /^10\.0\.0\.20\./ && dst=="10.0.0.10." o && fl ~ /^\.|^P\./ { n=split(src,a,"."); if (a[n] in synack) ack[a[n]]=1 }
+          END { for (k in ack) exit 0; exit 1 }' <<<"$t" || { echo "handshake.pcap does not show a full handshake (SYN, SYN-ACK, ACK) with the open port of the server."; exit 1; }
+  - title: UDP has no handshake
+    text: |
+      The server runs a UDP service on port `{{u}}`. It answers with a secret code, but only
+      when it receives the word `hello`. From **client**, send `hello` to it and write the code
+      you get back into a file called `udp.txt` in your home folder on **client**.
+
+      Notice that there is no connection. If you get no answer, you cannot tell why: was the
+      message lost, or did the server ignore it? UDP does not say.
+    hint: "`echo hello | nc -u -w2 10.0.0.10 PORT` sends one datagram and waits two seconds for an answer."
+    check:
+      on: client
+      run: |
+        f=/home/student/udp.txt
+        [ -f "$f" ] || { echo "There is no udp.txt in your home folder on client yet."; exit 1; }
+        [ "$(tr -d ' \t\r\n' < "$f" | tr 'A-F' 'a-f')" = "{{code}}" ] || { echo "udp.txt does not contain the code from the UDP service."; exit 1; }
+  - title: Simulate a slow link
+    text: |
+      Real networks are not always fast. On **client**, add a delay of **{{delay}} milliseconds**
+      to everything that the network card of the client sends. Then a ping to the server takes at
+      least that long.
+    hint: |
+      `sudo tc qdisc add dev eth0 root netem delay 100ms` is the pattern for 100 ms. Look at the
+      result with `tc qdisc show dev eth0`, and measure it with `ping`.
+    points: 2
+    check:
+      on: client
+      run: |
+        q=$(tc qdisc show dev eth0 2>/dev/null)
+        grep -q netem <<<"$q" || { echo "The network card of the client has no netem delay yet."; exit 1; }
+        d=$(grep -o 'delay [0-9.]*m\?s' <<<"$q" | head -1)
+        case "$d" in
+          *ms) v=${d#delay }; v=${v%ms};;
+          *s) v=${d#delay }; v=$(awk -v s="${v%s}" 'BEGIN{print s*1000}');;
+          *) v=0;;
+        esac
+        [ "${v%.*}" = "{{delay}}" ] || { echo "The delay on the network card is not the delay asked for."; exit 1; }
+        for i in 1 2 3; do
+          rtt=$(ping -c 3 -W3 10.0.0.10 2>/dev/null | sed -n 's/^rtt [^=]*= \([0-9]*\).*/\1/p')
+          [ -n "$rtt" ] && break
+        done
+        [ -n "$rtt" ] || { echo "The server does not answer pings from the client."; exit 1; }
+        [ "$rtt" -ge $(( {{delay}} * 8 / 10 )) ] || { echo "A ping to the server is not slow enough yet. Is the delay really active?"; exit 1; }
+  - title: Open the filtered port
+    text: |
+      The filtered port is blocked by a firewall rule on **server**. Remove or change that rule,
+      so the packets are no longer dropped silently. Nothing listens on that port, so the client
+      should now be refused at once, like on a closed port. The open port must still answer.
+
+      Your answers in `ports.txt` stay as they were: they describe what you saw at the start.
+    hint: |
+      `sudo nft list ruleset` shows the rule and its table. Delete the whole table with
+      `sudo nft delete table inet NAME`, or flush all rules with `sudo nft flush ruleset`. Then
+      try the port again from the client.
+    points: 2
+    check:
+      on: client
+      run: |
+        case "{{order}}" in
+          ocf) O={{p1}}; F={{p3}};; ofc) O={{p1}}; F={{p2}};; cof) O={{p2}}; F={{p3}};;
+          cfo) O={{p3}}; F={{p2}};; foc) O={{p2}}; F={{p1}};; fco) O={{p3}}; F={{p1}};;
+        esac
+        ok=
+        for i in 1 2; do
+          out=$(nc -vz -w4 10.0.0.10 $F 2>&1 </dev/null)
+          if grep -qi 'refused' <<<"$out"; then ok=1; break; fi
+        done
+        [ -n "$ok" ] || { echo "The formerly filtered port still does not answer with a quick refusal."; exit 1; }
+        for i in 1 2 3; do
+          [ "$(nc -w5 10.0.0.10 $O </dev/null 2>/dev/null | head -c7)" = welcome ] && exit 0
+        done
+        echo "The open port no longer answers. Only change the rule for the filtered port."; exit 1
+      timeout: 40

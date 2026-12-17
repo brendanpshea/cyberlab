@@ -15,36 +15,64 @@ export const readYaml = async (name) => {
   return yaml.load(await response.text());
 };
 
-async function showHome() {
-  const names = await readYaml("index");
-  const labs = await Promise.all(names.map(async (id) => ({ id, ...(await readYaml(id)) })));
-  const courses = [...new Set(labs.map((l) => l.course ?? "General"))];
-  const student = getStudent();
+// index.yaml lists the courses. A lab entry is a name, or {lab: name, week: 3}.
+const entry = (item) => (typeof item === "string" ? { lab: item } : item);
+const labHref = (course, id) => `?course=${encodeURIComponent(course)}&lab=${encodeURIComponent(id)}`;
+const tasksDone = (id, student) => (student ? loadProgress(id, student)?.tasks.filter((t) => t.passed).length ?? 0 : 0);
+const page = (...children) => app.replaceChildren(h("main.home", {}, children));
+const footer = () => h("footer", {}, h("a", { href: "grade.html" }, "For teachers: read lab reports"));
 
-  const card = (lab) => {
-    const done = student ? loadProgress(lab.id, student)?.tasks.filter((t) => t.passed).length : 0;
+async function showHome() {
+  const courses = await readYaml("index");
+  const student = getStudent();
+  const card = (course) => {
+    const started = course.labs.filter((item) => tasksDone(entry(item).lab, student)).length;
+    return h("a.card", { href: `?course=${encodeURIComponent(course.id)}` },
+      h("p.code", {}, course.code ?? ""),
+      h("h2", {}, course.title),
+      h("p", {}, course.about ?? ""),
+      h("p.facts", {}, `${course.labs.length} lab${course.labs.length === 1 ? "" : "s"}`,
+        started ? h("span.done", {}, `${started} started`) : null));
+  };
+  page(
+    h("header", {}, h("h1", {}, "CyberLab"),
+      h("p", {}, "Practice on real Linux machines and networks. Everything runs inside this browser tab, cut off from the internet, so nothing you do here can harm a real computer.")),
+    h("section", {}, h("div.cards", {}, courses.map(card))),
+    footer());
+}
+
+async function showCourse(id) {
+  const course = (await readYaml("index")).find((c) => c.id === id);
+  if (!course) throw new Error(`There is no course called "${id}".`);
+  const student = getStudent();
+  const labs = await Promise.all(course.labs.map(entry).map(async (item) => ({ ...item, id: item.lab, ...(await readYaml(item.lab)) })));
+  const row = (lab) => {
+    const done = tasksDone(lab.id, student);
     const machines = Object.keys(lab.machines).length;
-    return h("a.card", { href: `?lab=${encodeURIComponent(lab.id)}` },
+    return h("li", {}, h("a.card", { href: labHref(course.id, lab.id) },
+      lab.week ? h("p.code", {}, `Week ${lab.week}`) : null,
       h("h3", {}, lab.title),
       h("p", {}, lab.summary ?? ""),
       h("p.facts", {}, `${lab.level ?? "Any level"} · ${lab.minutes ?? "?"} min · ${machines} machine${machines === 1 ? "" : "s"}`,
-        done ? h("span.done", {}, done === lab.tasks.length ? "Complete" : `${done} of ${lab.tasks.length} tasks done`) : null));
+        done ? h("span.done", {}, done === lab.tasks.length ? "Complete" : `${done} of ${lab.tasks.length} tasks done`) : null)));
   };
-  app.replaceChildren(h("main.home", {},
-    h("header", {}, h("h1", {}, "CyberLab"),
-      h("p", {}, "Practice on real Linux machines and networks. Everything runs inside this browser tab, cut off from the internet, so nothing you do here can harm a real computer.")),
-    courses.map((course) => h("section", {}, h("h2", {}, course),
-      h("div.cards", {}, labs.filter((l) => (l.course ?? "General") === course).map(card)))),
-    h("footer", {}, h("a", { href: "grade.html" }, "For teachers: read lab reports"))));
+  document.title = `${course.title} · CyberLab`;
+  page(
+    h("header", {}, h("a", { href: "./" }, "← All courses"),
+      h("p.code", {}, course.code ?? ""), h("h1", {}, course.title), h("p", {}, course.about ?? "")),
+    h("ol.labs", {}, labs.map(row)),
+    footer());
 }
 
 try {
-  const lab = new URLSearchParams(location.search).get("lab");
+  const query = new URLSearchParams(location.search);
+  const lab = query.get("lab"), course = query.get("course");
   if (lab && /^[\w-]+$/.test(lab)) {
     const { showLab } = await import("./lab-page.js");
     await showLab(app, lab, await readYaml(lab));
-  } else await showHome();
+  } else if (course) await showCourse(course);
+  else await showHome();
 } catch (error) {
   console.error(error);
-  app.replaceChildren(h("main.home", {}, h("h1", {}, "Something went wrong"), h("p", {}, error.message), h("p", {}, h("a", { href: "./" }, "Back to all labs"))));
+  app.replaceChildren(h("main.home", {}, h("h1", {}, "Something went wrong"), h("p", {}, error.message), h("p", {}, h("a", { href: "./" }, "Back to the courses"))));
 }

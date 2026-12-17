@@ -6,8 +6,8 @@ Introduction to Cybersecurity.
 
 ## Summary
 
-- **The platform can carry most of all three courses.** Seven labs are live. This plan lists 34
-  more. 20 of them need nothing but writing.
+- **The platform can carry most of all three courses.** Sixteen labs are live. This plan lists 25
+  more. 11 of them need nothing but writing.
 - **The largest gap is mainstream Linux.** Our machines run Alpine, which has no `apt` and no
   systemd. Linux+ and most employers expect both, so COMP 1010 needs a second, Debian-based
   machine. Nobody has tried that here yet, and it is the biggest risk in the plan.
@@ -33,7 +33,8 @@ to the full objective lists, and the courses' official outcomes still need to be
 
 **Needs** says what must exist first:
 
-- **Live**: on the site now, and passes the automated test
+- **Live**: on the site now, and passes the automated test. The nine labs added in step 1 of the
+  [order of work](#order-of-work) have not yet been worked through by a person in a browser.
 - **Nothing**: can be written today
 - **Packages**, **Disk**, **Questions**, **Debian**: see [Infrastructure](#infrastructure)
 
@@ -41,11 +42,11 @@ to the full objective lists, and the courses' official outcomes still need to be
 
 | # | Lab | Needs |
 |---|---|---|
-| L1 | Getting around: the shell, paths, finding files, reading the manual | Nothing |
-| L2 | Text tools: pipes, `grep`, `sed`, `awk` on real logs | Nothing |
+| L1 | Getting around: the shell, paths, finding files, reading the manual | Live |
+| L2 | Text tools: pipes, `grep`, `sed`, `awk` on real logs | Live |
 | L3 | Users, groups and file permissions | Live |
 | L4 | Services, logs and scheduled jobs | Live |
-| L5 | Shell scripts: variables, tests, loops, exit codes | Nothing |
+| L5 | Shell scripts: variables, tests, loops, exit codes | Live |
 | L6 | Backups: `tar`, `rsync`, a scheduled job, and a restore that is really tested | Nothing |
 | L7 | Software with `apt`: repositories, versions, broken dependencies | Debian |
 | L8 | systemd: units, timers and the journal | Debian |
@@ -65,14 +66,14 @@ The chapter numbers are from the course notes.
 | # | Lab | Chapter | Needs |
 |---|---|---|---|
 | N1 | Two machines, one network | 1 | Live |
-| N2 | Follow one web request through the layers in the packet viewer | 1 | Nothing |
+| N2 | Follow one web request through the layers in the packet viewer | 1 | Live |
 | N3 | How a switch learns, then VLANs and a trunk | 3 | Nothing |
-| N4 | ARP: local and remote addresses, and what a wrong mask does | 4 | Nothing |
+| N4 | ARP: local and remote addresses, and what a wrong mask does | 4 | Live |
 | N5 | Subnets and routing | 4, 5 | Live |
 | N6 | NAT and port forwarding on an edge router | 5 | Nothing |
 | N7 | OSPF: three routers, one failed link | 5 | Packages |
 | N8 | DHCP and DNS | 6 | Live |
-| N9 | TCP and UDP: handshake, refused or filtered ports, loss and delay | 6 | Nothing |
+| N9 | TCP and UDP: handshake, refused or filtered ports, loss and delay | 6 | Live |
 | N10 | IPv6: link-local addresses and SLAAC | 6 | Nothing |
 | N11 | HTTPS: certificates, trust and common errors | 7 | Nothing |
 | N12 | Monitoring: central syslog, SNMP and a performance baseline | 8 | Packages |
@@ -90,11 +91,11 @@ overlay is possible but is beyond an intro course.
 |---|---|---|---|
 | S1 | Scan your server, then lock it down | Operations | Live |
 | S2 | Sniffing passwords, then switching to SSH | Threats | Live |
-| S3 | Passwords: hashes, salts, guessing attacks and lockout | Threats | Nothing |
-| S4 | Cryptography: hashes, signatures, and your own certificate authority | General concepts | Nothing |
+| S3 | Passwords: hashes, salts, guessing attacks and lockout | Threats | Live |
+| S4 | Cryptography: hashes, signatures, and your own certificate authority | General concepts | Live |
 | S5 | Least privilege: audit accounts and remove what is not needed | Operations | Nothing |
 | S6 | Web flaws: SQL and command injection, then the fix | Threats | Packages |
-| S7 | Incident response: rebuild a timeline from logs, contain, recover | Operations | Nothing |
+| S7 | Incident response: rebuild a timeline from logs, contain, recover | Operations | Live |
 | S8 | Intrusion detection: write a rule, trigger it, tune out a false alarm | Operations | Packages |
 | S9 | On-path attack with ARP spoofing, and how to detect it | Threats | Packages |
 | S10 | Forensics: recover deleted files from a disk image and protect the evidence | Operations | Packages |
@@ -124,7 +125,7 @@ Size is relative effort: S, M or L.
 | 2 | **Package batch.** See below. | 10 labs | S |
 | 3 | **Blank second disk** on each machine, kept in saved work. Loop devices are the fallback. | L9 | M |
 | 4 | **Written questions** in the lab panel: short answers and multiple choice, included in the report. Some can be checked automatically, others are read by the instructor. | S12, and "explain why" questions everywhere | M |
-| 5 | **Course pages**: labs grouped by course and week. The home page will not work as a flat list of 41. | All | S |
+| 5 | **Course pages**: labs grouped by course and week. Done: the home page lists the courses, and each course page lists its labs in order. Week numbers are optional in `site/labs/index.yaml` and none are set yet. | All | Done |
 | 6 | **Keep images out of git.** Done: images are stored as GitHub release files, so a rebuild no longer makes the repository bigger. | Frequent rebuilds | Done |
 | 7 | **Unplug a cable**: a button to cut a link. The virtual switch can do it, but the page has no control for it. | N7, N15 | S |
 
@@ -201,8 +202,10 @@ computing: large scans, RSA key generation, password cracking at scale, and long
 
 ## Order of work
 
-1. **Pilot set, no image changes.** Write L1, L2, L5, N2, N4, N9, S3, S4 and S7, and build the course
-   pages. With the live labs, each course then has five or six labs.
+1. **Pilot set, no image changes.** Done on December 17, except for the browser pass: L1, L2, L5, N2,
+   N4, N9, S3, S4 and S7 are written and pass the automated test, and the course pages are built.
+   Each course now has five or six labs. A person still has to work through each new lab once in a
+   browser.
 2. **Debian trial**, alongside step 1, because its result decides the shape of COMP 1010.
 3. **Classroom pilot** of one live lab. Fix what it shows before writing more.
 4. **One image rebuild**: add the packages, the second disk, and

@@ -45,7 +45,7 @@ Push to a GitHub repository, then choose **Settings > Pages > Source: GitHub Act
 | Folder | Contents |
 |---|---|
 | `site/` | The website. No build step. |
-| `site/labs/` | The labs |
+| `site/labs/` | The labs, and `index.yaml`, which lists the courses and their labs |
 | `site/vm/` | The machine image, from a GitHub release: a snapshot (about 24 MB, downloaded at the start of a lab) and disk pieces (loaded when needed) |
 | `site/vendor/` | Libraries copied by `npm run vendor` |
 | `image/` | Recipe for the machine image |

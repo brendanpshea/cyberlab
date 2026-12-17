@@ -1,0 +1,142 @@
+title: "ARP: local and remote addresses"
+course: Networking
+level: Intermediate
+minutes: 35
+summary: Watch ARP find hardware addresses on the local network, see why remote traffic goes to the router's MAC, and fix a machine with a wrong mask.
+vars:
+  c: { min: 10, max: 59 }
+  k: { min: 60, max: 119 }
+  x: { min: 120, max: 199 }
+  s: { min: 10, max: 99 }
+  k1: { token: 2 }
+  k2: { token: 2 }
+  k3: { token: 2 }
+  r1: { token: 2 }
+  r2: { token: 2 }
+  r3: { token: 2 }
+  owner: { pick: [router, kiosk] }
+machines:
+  client:
+    network: lan
+    ip: "10.0.1.{{c}}/24"
+    gateway: 10.0.1.1
+  kiosk:
+    network: lan
+    ip: "10.0.1.{{k}}/16"
+    gateway: 10.0.1.1
+    setup: |
+      ip link set eth0 address 02:00:5e:{{k1}}:{{k2}}:{{k3}}
+      if [ {{owner}} = kiosk ]; then ip addr add 10.0.1.{{x}}/32 dev eth0; fi
+  router:
+    networks: { lan: 10.0.1.1/24, wan: 10.0.2.1/24 }
+    forward: true
+    setup: |
+      ip link set eth0 address 02:00:5e:{{r1}}:{{r2}}:{{r3}}
+      if [ {{owner}} = router ]; then ip addr add 10.0.1.{{x}}/32 dev eth0; fi
+  server:
+    network: wan
+    ip: "10.0.2.{{s}}/24"
+    gateway: 10.0.2.1
+hosts: false
+intro: |
+  A small office has two networks joined by a **router**. The **lan** holds **client**, **kiosk** and the
+  router's inside card (`10.0.1.1`). The **wan** holds **server** (`10.0.2.{{s}}`) and the router's
+  outside card.
+
+  On Ethernet, frames are delivered by **MAC address** (the card's hardware address), not by IP
+  address. **ARP** (Address Resolution Protocol) is how a machine asks "who has this IP address? tell
+  me your MAC". Your computer only does that for addresses it thinks are on its **own network**. Its
+  address and **mask** decide what "own network" means.
+
+  Open the **Network traffic** viewer to see ARP requests and replies. In a terminal, `tcpdump -n arp`
+  shows the same packets and `ip neigh` shows what the machine has learned. Each machine's MAC
+  address is different for each student, so you must look at your own.
+tasks:
+  - title: A local address
+    text: |
+      From **client**, `ping` **kiosk** (`10.0.1.{{k}}`). It is on the same network, so **client** asks for
+      kiosk's MAC with ARP and remembers the answer. Look at the neighbour (ARP) table on **client**
+      and find kiosk's MAC address. Write it into the file `kiosk-mac.txt` in client's home folder.
+    hint: |
+      `ip neigh` lists the table, or watch the request and reply with `sudo tcpdump -n -e arp`.
+      A MAC looks like `02:00:5e:aa:bb:cc`. Then `echo MAC > kiosk-mac.txt`.
+    check:
+      on: client
+      run: |
+        f=/home/student/kiosk-mac.txt
+        [ -s "$f" ] || { echo "kiosk-mac.txt is missing or empty in client's home folder."; exit 1; }
+        got=$(tr 'A-F-' 'a-f:' < "$f" | tr -d ' \t\r\n')
+        [ "$got" = "02:00:5e:{{k1}}:{{k2}}:{{k3}}" ] || { echo "That is not kiosk's MAC address yet."; exit 1; }
+  - title: A remote address
+    text: |
+      Now `ping` **server** (`10.0.2.{{s}}`) from **client**. It is on another network, so **client**
+      cannot reach it directly.
+
+      **Before you look:** which machine's MAC address will client put on the frames it sends to the
+      server? Make a guess. Then check with `ip neigh` and the traffic viewer. Does client ever learn
+      the server's MAC? Write the MAC address that these frames are sent **to** into the file
+      `next-hop-mac.txt` in client's home folder.
+    hint: |
+      The client ARPs for the machine it sends remote traffic to, its **default gateway**. Look at the
+      ARP table: which address do you see there? Compare `ip route` with `ip neigh`.
+    points: 2
+    check:
+      on: client
+      run: |
+        ping -c1 -W3 10.0.2.{{s}} >/dev/null 2>&1 || { echo "client cannot reach the server yet. Ping 10.0.2.{{s}} from client."; exit 1; }
+        f=/home/student/next-hop-mac.txt
+        [ -s "$f" ] || { echo "next-hop-mac.txt is missing or empty in client's home folder."; exit 1; }
+        got=$(tr 'A-F-' 'a-f:' < "$f" | tr -d ' \t\r\n')
+        [ "$got" = "02:00:5e:{{r1}}:{{r2}}:{{r3}}" ] || { echo "That is not the MAC address that client's frames to the server are sent to."; exit 1; }
+  - title: Find the fault
+    text: |
+      **kiosk** can talk to **client** but cannot reach **server**. Start a ping from **kiosk** to
+      `10.0.2.{{s}}` and, at the same time, watch ARP in the traffic viewer or with `tcpdump`. Who is
+      kiosk asking for? Compare `ip addr` on kiosk with `ip addr` on client to find the difference.
+
+      Fix **kiosk** so that it reaches the server. Its address must stay `10.0.1.{{k}}`. The fix does
+      not have to survive a reboot.
+    hint: |
+      Kiosk sends an ARP request for the server itself, because its mask makes the server look local.
+      Look at the number after the `/` in the address. `sudo ip addr del` and `sudo ip addr add`
+      change an address. If the default route disappears, add it again with `ip route`.
+    points: 2
+    check:
+      on: kiosk
+      run: |
+        ip -4 -o addr show dev eth0 | awk '{print $4}' | grep -qx "10.0.1.{{k}}/24" || { echo "kiosk's address is not 10.0.1.{{k}} with a /24 mask yet."; exit 1; }
+        ip -4 -o addr show dev eth0 | grep -q "10.0.1.{{k}}/16" && { echo "kiosk still has the old address with the wrong mask."; exit 1; }
+        ping -c2 -W3 10.0.2.{{s}} >/dev/null 2>&1 || { echo "kiosk still cannot reach the server."; exit 1; }
+  - title: Who has this address?
+    text: |
+      Some machine on the lan also answers for `10.0.1.{{x}}`. Find out which one. Ask for the address
+      with ARP from **client**, and compare the MAC address in the answer with the MACs you found in
+      the first two tasks. Write the **name** of the machine (`client`, `kiosk`, `router` or `server`)
+      into the file `owner.txt` in client's home folder.
+    hint: |
+      `sudo arping -c2 -I eth0 10.0.1.{{x}}` prints the MAC that answers. You can also `ping` the
+      address and read `ip neigh`. A machine can have more than one address.
+    check:
+      on: client
+      run: |
+        f=/home/student/owner.txt
+        [ -s "$f" ] || { echo "owner.txt is missing or empty in client's home folder."; exit 1; }
+        got=$(tr 'A-Z' 'a-z' < "$f" | tr -d ' \t\r\n')
+        [ "$got" = "{{owner}}" ] || { echo "That machine does not own the address. Compare the MAC that answers with the MACs you already know."; exit 1; }
+  - title: A permanent entry
+    text: |
+      ARP trusts every answer it hears. A liar on the network could say "I am the gateway" and steal
+      traffic. This is called **ARP spoofing**, and a later security lab covers it. One defence is a
+      **permanent** neighbour entry that nobody can overwrite.
+
+      On **client**, add a permanent entry for the gateway `10.0.1.1` with its true MAC address.
+      The server must stay reachable from client.
+    hint: "`sudo ip neigh replace ADDRESS lladdr MAC dev eth0 nud permanent`. Then `ip neigh show 10.0.1.1`."
+    points: 2
+    check:
+      on: client
+      run: |
+        e=$(ip neigh show 10.0.1.1 dev eth0)
+        grep -qi permanent <<<"$e" || { echo "There is no permanent neighbour entry for 10.0.1.1 on client."; exit 1; }
+        grep -qi "lladdr 02:00:5e:{{r1}}:{{r2}}:{{r3}} " <<<"$e " || { echo "The permanent entry has the wrong MAC address for the gateway."; exit 1; }
+        ping -c1 -W3 10.0.2.{{s}} >/dev/null 2>&1 || { echo "client can no longer reach the server."; exit 1; }

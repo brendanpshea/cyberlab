@@ -9,6 +9,12 @@ import * as store from "./store.js";
 
 const clock = (time) => new Date(time).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 
+// Labs opened from a course page lead back to it.
+function backLink() {
+  const course = new URLSearchParams(location.search).get("course");
+  return /^[\w-]+$/.test(course ?? "") ? h("a", { href: `?course=${course}` }, "← Back to the course") : h("a", { href: "./" }, "← All courses");
+}
+
 export async function showLab(app, id, data) {
   document.title = `${data.title} · CyberLab`;
   // A download now means less waiting later. Errors show up when the lab starts.
@@ -63,7 +69,7 @@ export async function showLab(app, id, data) {
     choices, message);
 
   app.replaceChildren(h("main.home.start", {},
-    h("a", { href: "./" }, "← All labs"),
+    backLink(),
     h("h1", {}, preview.title), markdown(preview.summary),
     h("p.facts", {}, `${preview.level ?? ""} · ${preview.minutes ?? "?"} min · ${preview.tasks.length} tasks · ${preview.machines.length} machine${preview.machines.length === 1 ? "" : "s"}`),
     form));

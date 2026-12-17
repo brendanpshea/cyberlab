@@ -1,0 +1,174 @@
+title: "Cryptography: hashes, signatures and your own certificate authority"
+course: Security
+level: Intermediate
+minutes: 45
+summary: Use hashes to find a tampered download, check digital signatures, then build your own certificate authority and issue a certificate.
+vars:
+  bad: { pick: [editor-setup.bin, backup-tool.sh, net-utils.tgz, pdf-reader.pkg] }
+  gen: { pick: ["1", "2", "3"] }
+  org: { pick: [Maple, Harbor, Summit, Cedar, Falcon, Willow] }
+  host: { pick: [intranet, portal, files, wiki, mail] }
+  tag: { token: 6 }
+machines:
+  workstation:
+    ip: none
+    setup: |
+      set -e
+      mkdir -p /srv/downloads /srv/vendor
+      cd /srv/downloads
+      for f in editor-setup.bin backup-tool.sh net-utils.tgz pdf-reader.pkg; do
+        { echo "Installer: $f"; echo "Build: {{tag}}"; seq 1 40; } > $f
+      done
+      sha256sum editor-setup.bin backup-tool.sh net-utils.tgz pdf-reader.pkg > SHA256SUMS
+      # change one byte AFTER the list was written (same size)
+      printf 'X' | dd of={{bad}} bs=1 seek=12 conv=notrunc 2>/dev/null
+      # vendor messages and signatures
+      cd /srv/vendor
+      T=$(mktemp -d)
+      openssl ecparam -name prime256v1 -genkey -noout -out $T/vendor.key
+      openssl ecparam -name prime256v1 -genkey -noout -out $T/other.key
+      openssl pkey -in $T/vendor.key -pubout -out vendor.pub
+      wrong=0
+      for n in 1 2 3; do
+        { echo "Notice $n from the vendor"; echo "Update {{tag}}-$n is ready. Payment account: 1000$n"; } > notice-$n.txt
+      done
+      others=""
+      for n in 1 2 3; do [ $n != {{gen}} ] && others="$others $n"; done
+      set -- $others
+      openssl dgst -sha256 -sign $T/vendor.key -out notice-{{gen}}.sig notice-{{gen}}.txt
+      openssl dgst -sha256 -sign $T/other.key -out notice-$1.sig notice-$1.txt
+      openssl dgst -sha256 -sign $T/vendor.key -out notice-$2.sig notice-$2.txt
+      sed -i 's/Payment account: 1000/Payment account: 9000/' notice-$2.txt
+      rm -rf $T
+      chmod 644 /srv/downloads/* /srv/vendor/*
+      echo "Quarterly report for {{org}}. Reference code {{tag}}." > /home/student/report.txt
+      chown student:users /home/student/report.txt
+intro: |
+  Cryptography protects data with mathematics. These four ideas are the basis of most of it:
+
+  | Idea | In one sentence |
+  |---|---|
+  | **Hash** | A short fingerprint of a file; if the file changes, the fingerprint changes. |
+  | **Key pair** | A secret **private key** and a matching **public key** that you can share. |
+  | **Signature** | A value made with a private key; anyone with the public key can check it. |
+  | **Certificate** | A public key plus a name, signed by someone, to say "this key belongs to this name". |
+
+  You work on one machine, **workstation**, with the tool `openssl`. You will check downloads
+  and signed messages, then create your own key pair and your own certificate authority.
+  Use only elliptic-curve keys (`prime256v1`), they are small and fast.
+
+  Only use these techniques on systems you own or have written permission to test.
+tasks:
+  - title: Find the tampered download
+    text: |
+      The folder `/srv/downloads` holds four installer files and a list called `SHA256SUMS` with
+      the hash of each file when it was published. One file has been changed since then.
+      Find it and write its file name in `tampered.txt` in your home folder.
+
+      A hash shows that a file changed, but it does not show who made the list. Anyone can
+      recompute a hash for a changed file, so the list itself must come from a source you trust.
+    hint: "`cd /srv/downloads` and then `sha256sum -c SHA256SUMS`. Lines that say FAILED are the bad ones."
+    check:
+      on: workstation
+      run: |
+        f=/home/student/tampered.txt
+        [ -f "$f" ] || { echo "There is no tampered.txt in your home folder yet."; exit 1; }
+        v=$(tr -d ' \t\r\n' < "$f")
+        [ "$v" = "{{bad}}" ] || { echo "That is not the changed file. Compare each file with the list."; exit 1; }
+  - title: Which notice is genuine?
+    text: |
+      In `/srv/vendor` there are three notices (`notice-1.txt` to `notice-3.txt`), each with a
+      signature file (`.sig`), and the vendor's public key `vendor.pub`. Only one notice was
+      really signed by the vendor. A second one was signed with another key, and a third one
+      was changed after it was signed. Write the name of the genuine notice, for example
+      `notice-2.txt`, in `genuine.txt` in your home folder.
+    hint: "`openssl dgst -sha256 -verify vendor.pub -signature notice-1.sig notice-1.txt` prints `Verified OK` or `Verification failure`. Try all three."
+    points: 2
+    check:
+      on: workstation
+      run: |
+        f=/home/student/genuine.txt
+        [ -f "$f" ] || { echo "There is no genuine.txt in your home folder yet."; exit 1; }
+        v=$(tr -d ' \t\r\n' < "$f")
+        [ "$v" = "notice-{{gen}}.txt" ] || { echo "That notice does not have a valid signature from the vendor key."; exit 1; }
+  - title: Create your own key pair
+    text: |
+      Make an elliptic-curve private key (curve `prime256v1`) in `~/keys/me.key` and write the
+      matching public key to `~/keys/me.pub`. A private key is a secret, so only you may read
+      the file.
+    hint: |
+      `mkdir -p ~/keys`, then `openssl ecparam -name prime256v1 -genkey -noout -out FILE` or `openssl genpkey`.
+      Get the public key with `openssl pkey -in me.key -pubout -out me.pub`. `chmod` sets who can read a file.
+    check:
+      on: workstation
+      run: |
+        k=/home/student/keys/me.key; p=/home/student/keys/me.pub
+        [ -f "$k" ] && [ -f "$p" ] || { echo "~/keys/me.key and ~/keys/me.pub must both exist."; exit 1; }
+        m=$(stat -c %a "$k")
+        case "$m" in *00) ;; *) echo "The private key can be read by other users. Restrict its permissions."; exit 1;; esac
+        t=$(openssl pkey -in "$k" -noout -text 2>/dev/null) || { echo "me.key is not a readable private key."; exit 1; }
+        grep -q 'prime256v1\|P-256' <<<"$t" || { echo "me.key is not an elliptic-curve key on prime256v1."; exit 1; }
+        a=$(openssl pkey -in "$k" -pubout 2>/dev/null); b=$(openssl pkey -pubin -in "$p" -pubout 2>/dev/null)
+        [ -n "$b" ] && [ "$a" = "$b" ] || { echo "me.pub is not the public key of me.key."; exit 1; }
+  - title: Sign a file
+    text: |
+      Your home folder has a file `report.txt`. Sign it with your private key and save the
+      signature as `report.sig`. Anyone holding `me.pub` can then prove the report came from you
+      and was not changed. Do not edit the report.
+    hint: "`openssl dgst -sha256 -sign ~/keys/me.key -out report.sig report.txt`. Test it with `-verify ~/keys/me.pub -signature report.sig report.txt`."
+    points: 2
+    check:
+      on: workstation
+      run: |
+        cd /home/student
+        [ -f report.sig ] && [ -f keys/me.pub ] || { echo "You need report.sig and keys/me.pub."; exit 1; }
+        grep -q 'Reference code {{tag}}' report.txt || { echo "report.txt was changed. Restore it and sign it again."; exit 1; }
+        openssl dgst -sha256 -verify keys/me.pub -signature report.sig report.txt 2>&1 | grep -q 'Verified OK' || { echo "The signature does not verify with your public key and the current report.txt."; exit 1; }
+  - title: Become a certificate authority
+    text: |
+      A **certificate authority (CA)** is someone whose signature people agree to trust. A
+      certificate is a public key and a name, signed by the CA. A **root CA** has no one above
+      it, so it signs its own certificate. In a new folder `~/ca`, create a private key
+      `ca.key` (elliptic curve) and a self-signed certificate `ca.crt` for your CA. Its
+      common name must be `{{org}} Root CA`, it must be valid for at least 365 days, and it must
+      be marked as a CA.
+    hint: |
+      `openssl req -x509 -new -key ca.key -subj "/CN=NAME" -days 365 -out ca.crt` makes a self-signed
+      certificate. Look at the result with `openssl x509 -in ca.crt -noout -text` and check for
+      `CA:TRUE`. If it is missing, add `-addext basicConstraints=critical,CA:TRUE`.
+    points: 2
+    check:
+      on: workstation
+      run: |
+        d=/home/student/ca
+        [ -f $d/ca.key ] && [ -f $d/ca.crt ] || { echo "~/ca/ca.key and ~/ca/ca.crt must both exist."; exit 1; }
+        c=$(openssl x509 -in $d/ca.crt -noout -subject -enddate -ext basicConstraints 2>&1) || { echo "ca.crt is not a readable certificate."; exit 1; }
+        grep -q 'CN *= *{{org}} Root CA *$' <<<"$c" || grep -q 'CN *= *{{org}} Root CA' <<<"$c" || { echo "The common name of the CA certificate is not right."; exit 1; }
+        grep -q 'CA:TRUE' <<<"$c" || { echo "The certificate is not marked as a CA (basic constraints)."; exit 1; }
+        openssl x509 -in $d/ca.crt -noout -checkend $((364*86400)) >/dev/null || { echo "The CA certificate is valid for less than 365 days."; exit 1; }
+        openssl verify -CAfile $d/ca.crt $d/ca.crt >/dev/null 2>&1 || { echo "The certificate is not self-signed with its own key."; exit 1; }
+        a=$(openssl x509 -in $d/ca.crt -noout -pubkey); b=$(openssl pkey -in $d/ca.key -pubout 2>/dev/null)
+        [ -n "$b" ] && [ "$a" = "$b" ] || { echo "ca.key does not match ca.crt."; exit 1; }
+  - title: Issue a certificate
+    text: |
+      Now act as your CA. Create a new key `~/ca/server.key` and a certificate
+      `~/ca/server.crt` for the host name `{{host}}.lab`, signed by your CA (not self-signed).
+      Anyone who trusts your CA certificate will then trust this one.
+    hint: |
+      Three steps: (1) make a key; (2) make a signing request with
+      `openssl req -new -key server.key -subj "/CN=NAME" -out server.csr`; (3) sign it with
+      `openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 90 -out server.crt`.
+      Add `-extfile` or `-copy_extensions copy` if you want a subject alternative name.
+      Inspect with `openssl x509 -in server.crt -noout -text`.
+    points: 2
+    check:
+      on: workstation
+      run: |
+        d=/home/student/ca
+        [ -f $d/server.key ] && [ -f $d/server.crt ] && [ -f $d/ca.crt ] || { echo "You need ca.crt, server.key and server.crt in ~/ca."; exit 1; }
+        c=$(openssl x509 -in $d/server.crt -noout -subject -ext subjectAltName 2>&1) || { echo "server.crt is not a readable certificate."; exit 1; }
+        grep -q '{{host}}.lab' <<<"$c" || { echo "The certificate is not for the right host name."; exit 1; }
+        [ "$(openssl x509 -in $d/server.crt -noout -fingerprint)" = "$(openssl x509 -in $d/ca.crt -noout -fingerprint)" ] && { echo "server.crt is the CA certificate itself. Issue a separate one."; exit 1; }
+        openssl verify -CAfile $d/ca.crt $d/server.crt >/dev/null 2>&1 || { echo "server.crt was not signed by your CA."; exit 1; }
+        a=$(openssl x509 -in $d/server.crt -noout -pubkey); b=$(openssl pkey -in $d/server.key -pubout 2>/dev/null)
+        [ -n "$b" ] && [ "$a" = "$b" ] || { echo "server.key does not match server.crt."; exit 1; }

@@ -1,0 +1,254 @@
+title: "Text tools: pipes, grep, sed and awk"
+course: Linux
+level: Beginner
+minutes: 40
+summary: Use pipes, grep, sort, awk and sed to pull answers out of web logs, login logs and a configuration file.
+vars:
+  user: { pick: [anna, ravi, lena] }
+  newhost: { pick: [db-main.example.net, db-prod.example.net, db2.example.net] }
+  base: { min: 10, max: 60 }
+  a: { min: 0, max: 19 }
+  b: { min: 0, max: 9 }
+  c: { min: 0, max: 9 }
+  p: { min: 0, max: 9 }
+  q: { min: 0, max: 9 }
+  seed: { min: 100, max: 99999 }
+machines:
+  server:
+    ip: none
+    setup: |
+      mkdir -p /var/log/shop /etc/shop
+      # ---- web log: about 420 lines ----
+      awk 'function rnd(n) { s = (s * 16807) % 2147483647; return s % n }
+      BEGIN {
+        s = {{seed}}
+        cnt[0] = 110 + {{a}}; cnt[1] = 85 + {{b}}; cnt[2] = 60 + {{c}}
+        cnt[3] = 38; cnt[4] = 33; cnt[5] = 29; cnt[6] = 25; cnt[7] = 24
+        for (k = 0; k < 7; k++) ip[k] = "198.51.100." (({{base}} + k * 9) % 250 + 1)
+        ip[7] = "10.0.0.250"
+        n = 0
+        for (k = 0; k < 8; k++) for (j = 0; j < cnt[k]; j++) list[n++] = ip[k]
+        for (i = n - 1; i > 0; i--) { j = rnd(i + 1); t = list[i]; list[i] = list[j]; list[j] = t }
+        p[0] = "/"; p[1] = "/products"; p[2] = "/products/shoes"; p[3] = "/cart"; p[4] = "/about"
+        p[5] = "/images/logo.png"; p[6] = "/search?q=socks"; p[7] = "/products/500"; p[8] = "/contact"
+        for (i = 0; i < n; i++) {
+          t = 28800 + int(i * 36000 / n)
+          r = rnd(100)
+          path = p[rnd(9)]; bytes = 300 + rnd(4700)
+          if (r < 72) st = 200
+          else if (r < 82) { st = 301; bytes = (rnd(2) ? 500 : 185) }
+          else if (r < 93) { st = 404; path = "/old/" rnd(40) ".html"; bytes = 150 + rnd(100) }
+          else { st = 500; path = (rnd(2) ? "/checkout" : "/cart/pay"); bytes = 600 + rnd(900) }
+          if (i % 23 == 0) { st = 200; bytes = 500 }
+          if (list[i] == "10.0.0.250") { path = "/healthz"; st = 200; bytes = 15 }
+          printf "%s - - [17/Dec/2026:%02d:%02d:%02d +0000] \"GET %s HTTP/1.1\" %d %d\n", list[i], int(t / 3600), int(t % 3600 / 60), t % 60, path, st, bytes
+        }
+      }' > /var/log/shop/access.log
+      # ---- login log: 200 lines ----
+      awk 'function rnd(n) { s = (s * 16807) % 2147483647; return s % n }
+      BEGIN {
+        s = {{seed}} + 7
+        u[0] = "root"; f[0] = 55 + {{p}}
+        u[1] = "{{user}}"; f[1] = 41 + {{q}}
+        u[2] = "{{user}}2"; f[2] = 29
+        u[3] = "dave"; f[3] = 21
+        u[4] = "erin"; f[4] = 13
+        u[5] = "frank"; f[5] = 8
+        a[0] = "{{user}}"; a[1] = "{{user}}"; a[2] = "{{user}}"; a[3] = "{{user}}"; a[4] = "{{user}}"
+        a[5] = "dave"; a[6] = "dave"; a[7] = "dave"; a[8] = "erin"; a[9] = "erin"
+        a[10] = "grace"; a[11] = "grace"; a[12] = "grace"; a[13] = "grace"; a[14] = "grace"
+        a[15] = "grace"; a[16] = "grace"; a[17] = "root"; a[18] = "{{user}}2"; a[19] = "grace"
+        h[0] = "203.0.113.7"; h[1] = "203.0.113.44"; h[2] = "192.0.2.15"; h[3] = "192.0.2.99"; h[4] = "10.20.30.40"
+        n = 0
+        for (k = 0; k < 6; k++) for (j = 0; j < f[k]; j++) { ev[n] = "F " u[k]; n++ }
+        for (k = 0; k < 20; k++) { ev[n] = "A " a[k]; n++ }
+        for (i = n - 1; i > 0; i--) { j = rnd(i + 1); t = ev[i]; ev[i] = ev[j]; ev[j] = t }
+        for (i = 0; i < n; i++) {
+          t = 28800 + int(i * 36000 / n)
+          split(ev[i], x, " ")
+          what = (x[1] == "F") ? "Failed" : "Accepted"
+          printf "Dec 17 %02d:%02d:%02d server sshd[%d]: %s password for %s from %s port %d ssh2\n", int(t / 3600), int(t % 3600 / 60), t % 60, 1000 + rnd(8000), what, x[2], h[rnd(5)], 30000 + rnd(30000)
+        }
+      }' > /var/log/shop/auth.log
+      # ---- configuration file ----
+      cat > /etc/shop/shop.conf <<'EOT'
+      # Shop configuration
+      # Edited by the web team
+
+      [general]
+      name = Corner Shop
+      mode = production
+      listen_port = 8080
+      admin_email = admin@example.net
+
+      # Database
+      db_host = db-old.example.net
+      db_port = 5432
+      db_name = shop
+      db_user = shopapp
+      db_replica = db-old.example.net
+      dsn = pg://db-old.example.net/shop?replica=db-old.example.net
+
+      # Caching
+      cache_ttl = 300   # seconds
+      cache_backend = redis://db-old.example.net:6379
+      cache_prefix = shop:
+
+      # Backups
+      backup_target = db-old.example.net:/backups
+      backup_hour = 3
+      backup_keep = 14
+      # backup_host = db-old.example.net (retired)
+
+      # Mail
+      smtp_host = mail.example.net
+      smtp_port = 25
+      mail_from = shop@example.net
+
+      # Logging
+      log_dir = /var/log/shop
+      log_level = info
+      log_keep_days = 30
+      monitor_host = db-old.example.net
+      EOT
+      chmod 644 /var/log/shop/*.log /etc/shop/shop.conf
+      sha256sum /etc/shop/shop.conf > /root/.shop.conf.sum
+intro: |
+  You are the new helper at a small online shop. The shop's server keeps logs of who visits
+  the web site and who tries to sign in. The files are on this machine:
+
+  - `/var/log/shop/access.log`: one line for every web request
+  - `/var/log/shop/auth.log`: one line for every sign-in attempt
+  - `/etc/shop/shop.conf`: the shop's settings
+
+  You will use small tools that each do one job, and **join them together**. The pipe `|` sends
+  the output of one command into the next one, for example `cat file | wc -l`. The arrow `>`
+  sends output into a file instead of the screen, for example `ls > list.txt`. Write all your
+  answer files in your home folder.
+tasks:
+  - title: Collect the server errors
+    text: |
+      A web request that failed on the server has the status code `500`. The status code is
+      the number just after the request in each line of the web log. Save every such line, and
+      only those lines, in the file `errors.log` in your home folder. Be careful: the number 500
+      can also appear in other places, such as a file name or the size of a reply.
+    hint: |
+      `grep` can search a file, but a plain `grep 500` also finds the wrong lines. `awk` can look
+      at one field: `$(NF-1)` is the second to last word of a line. Use `>` to write to a file.
+    check:
+      on: server
+      run: |
+        f=/home/student/errors.log
+        [ -s $f ] || { echo "errors.log is missing or empty."; exit 1; }
+        sed 's/[[:space:]]*$//' /var/log/shop/access.log | awk '$(NF-1)==500' | sort > /tmp/.e1
+        sed 's/[[:space:]]*$//' $f | awk 'NF' | sort > /tmp/.e2
+        if cmp -s /tmp/.e1 /tmp/.e2; then rm -f /tmp/.e1 /tmp/.e2; exit 0; fi
+        extra=$(comm -13 /tmp/.e1 /tmp/.e2 | wc -l); miss=$(comm -23 /tmp/.e1 /tmp/.e2 | wc -l)
+        rm -f /tmp/.e1 /tmp/.e2
+        [ "$extra" -gt 0 ] && { echo "errors.log has lines that are not server errors."; exit 1; }
+        echo "errors.log is missing some of the server error lines."; exit 1
+  - title: Count failed sign-ins for one user
+    text: |
+      In `/var/log/shop/auth.log`, a line with `Failed password` is a sign-in that did not work.
+      How many failed sign-ins are there for the user `{{user}}`? Write only the number into the
+      file `count.txt` in your home folder. Other users may have a similar name, and successful
+      sign-ins (`Accepted`) must not be counted.
+    hint: |
+      Use `grep` to select the right lines and `wc -l` to count them. Put the user name between
+      `for ` and ` from` in your pattern so that similar names do not match. `>` writes the
+      number into the file.
+    check:
+      on: server
+      run: |
+        f=/home/student/count.txt
+        [ -s $f ] || { echo "count.txt is missing or empty."; exit 1; }
+        want=$(awk '$6=="Failed" && $9=="{{user}}"' /var/log/shop/auth.log | wc -l)
+        got=$(tr -d '[:space:]' < $f)
+        [ "$got" = "$want" ] || { echo "The number in count.txt is not right yet."; exit 1; }
+  - title: Find the busiest visitors
+    text: |
+      Which three addresses sent the most requests to the web site? Look at the first word of
+      each line in `/var/log/shop/access.log`. Write the three addresses into `top3.txt` in your
+      home folder, one per line, with the busiest first. A line like `120 198.51.100.7`
+      (count, then address) is fine too.
+    hint: |
+      A common recipe: pick the column with `awk '{print $1}'`, then `sort`, then `uniq -c`
+      to count repeats, then `sort -rn` to put the biggest number first, then `head -3`.
+    points: 2
+    check:
+      on: server
+      run: |
+        f=/home/student/top3.txt
+        [ -s $f ] || { echo "top3.txt is missing or empty."; exit 1; }
+        awk '{c[$1]++} END {for (i in c) print c[i], i}' /var/log/shop/access.log | sort -rn | head -3 | awk '{print $2}' > /tmp/.t1
+        grep -oE '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+' $f > /tmp/.t2
+        if [ "$(awk 'NF' $f | wc -l)" -ne 3 ]; then rm -f /tmp/.t1 /tmp/.t2; echo "top3.txt should have exactly three lines."; exit 1; fi
+        if cmp -s /tmp/.t1 /tmp/.t2; then rm -f /tmp/.t1 /tmp/.t2; exit 0; fi
+        if [ "$(sort /tmp/.t1)" = "$(sort /tmp/.t2)" ]; then rm -f /tmp/.t1 /tmp/.t2; echo "These are the right addresses, but not in order. The busiest must be first."; exit 1; fi
+        rm -f /tmp/.t1 /tmp/.t2
+        echo "top3.txt does not hold the three busiest addresses yet."; exit 1
+  - title: Add up the bytes
+    text: |
+      The last number on each web log line is the size of the reply in bytes. Work out the
+      total number of bytes sent in all replies with status `200` (successful requests only).
+      Write only the total into `bytes.txt` in your home folder.
+    hint: |
+      `awk` can do arithmetic. For example, `awk '$2 == "x" { total += $3 } END { print total }' file`
+      adds up the third word of every line whose second word is `x`. Think about which field is
+      the status and which is the size. `$NF` is the last word of a line.
+    points: 2
+    check:
+      on: server
+      run: |
+        f=/home/student/bytes.txt
+        [ -s $f ] || { echo "bytes.txt is missing or empty."; exit 1; }
+        want=$(awk '$(NF-1)==200 {t+=$NF} END {printf "%d", t}' /var/log/shop/access.log)
+        got=$(tr -d '[:space:]' < $f)
+        [ "$got" = "$want" ] || { echo "The total in bytes.txt is not right yet."; exit 1; }
+  - title: Update the configuration with sed
+    text: |
+      The shop moved its database. In `/etc/shop/shop.conf`, every `db-old.example.net` must
+      become `{{newhost}}`. Also remove all comment lines (lines that start with `#`) and all
+      empty lines. Save the new text as `shop.conf` in your home folder. Do not change the
+      original file; this is only a draft. Take care: a name can appear twice on one line.
+    hint: |
+      `sed` edits text as it flows past. `sed 's/old/new/g'` replaces (the `g` means every
+      match on the line), and `sed '/^#/d'` deletes lines that match a pattern. `^$` matches an
+      empty line. Several edits: `sed -e '...' -e '...'`. A dot in a pattern matches any
+      character; `\.` matches a real dot.
+    points: 2
+    check:
+      on: server
+      run: |
+        f=/home/student/shop.conf
+        [ -s $f ] || { echo "shop.conf is missing or empty in your home folder."; exit 1; }
+        ( cd /etc/shop && sha256sum -c /root/.shop.conf.sum >/dev/null 2>&1 ) || { echo "The original /etc/shop/shop.conf was changed. Only your copy should change."; exit 1; }
+        sed '/^#/d; /^[[:space:]]*$/d; s/db-old\.example\.net/{{newhost}}/g; s/[[:space:]]*$//' /etc/shop/shop.conf > /tmp/.c1
+        sed 's/[[:space:]]*$//' $f | awk 'NF' > /tmp/.c2
+        if cmp -s /tmp/.c1 /tmp/.c2; then rm -f /tmp/.c1 /tmp/.c2; exit 0; fi
+        rm -f /tmp/.c1 /tmp/.c2
+        grep -q 'db-old' $f && { echo "shop.conf still contains the old host name."; exit 1; }
+        grep -q '^[[:space:]]*#' $f && { echo "shop.conf still contains comment lines."; exit 1; }
+        echo "shop.conf is not the expected result. Check that only the old host name changed and nothing else was lost."; exit 1
+  - title: Build a report
+    text: |
+      Make a small report of failed sign-ins per user. In `/var/log/shop/auth.log`, count the
+      `Failed password` lines for each user name. Write the result into `report.csv` in your
+      home folder, with one line per user in the form `user,count` (for example `bob,12`).
+      Only users with failed sign-ins belong in it. Put the user with the most failures first.
+    hint: |
+      Combine what you learned: `grep` the failed lines, `awk '{print $9}'` for the user name,
+      `sort | uniq -c | sort -rn` to count and order. `uniq -c` puts the count first, so one more
+      `awk` can swap the two columns and print a comma between them.
+    points: 2
+    check:
+      on: server
+      run: |
+        f=/home/student/report.csv
+        [ -s $f ] || { echo "report.csv is missing or empty."; exit 1; }
+        awk '$6=="Failed" {c[$9]++} END {for (u in c) print u "," c[u]}' /var/log/shop/auth.log | sort -t, -k2,2nr > /tmp/.r1
+        sed 's/[[:space:]]*,[[:space:]]*/,/; s/^[[:space:]]*//; s/[[:space:]]*$//' $f | awk 'NF' > /tmp/.r2
+        if cmp -s /tmp/.r1 /tmp/.r2; then rm -f /tmp/.r1 /tmp/.r2; exit 0; fi
+        if [ "$(sort /tmp/.r1)" = "$(sort /tmp/.r2)" ]; then rm -f /tmp/.r1 /tmp/.r2; echo "The lines are right, but the order is not. The highest count must be first."; exit 1; fi
+        rm -f /tmp/.r1 /tmp/.r2
+        echo "report.csv is not right yet. Use one line per user, as user,count."; exit 1

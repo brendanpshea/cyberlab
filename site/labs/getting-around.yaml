@@ -1,0 +1,175 @@
+title: "Getting around: the shell, paths and the manual"
+course: Linux
+level: Beginner
+minutes: 30
+summary: Move around the file system, make and copy files, find files by name, size and date, and learn to read the manual.
+vars:
+  project: { pick: [orion, falcon, maple, harbor] }
+  target: { pick: [mailer, billing, backup, portal] }
+  sa: { pick: [site02, site05, site08, site11] }
+  sb: { pick: [a, b, c, d, e] }
+  sc: { pick: [x, y] }
+  dept: { pick: [finance, support, research] }
+  hcode: { token: 6 }
+  word: { token: 6 }
+  decoy: { token: 6 }
+  big: { min: 10, max: 39 }
+  old: { min: 1, max: 9 }
+machines:
+  server:
+    ip: none
+    setup: |
+      # task 2: a file deep in the system
+      mkdir -p /usr/share/lab/templates
+      printf 'Student handbook, version 3\nYour code is {{hcode}}\n' > /usr/share/lab/templates/handbook-v3.txt
+      printf 'Student handbook, version 2\nOld code 000000\n' > /usr/share/lab/templates/handbook-v2.txt
+      chmod -R a+rX /usr/share/lab
+      # task 3: an archive with many folders
+      mkdir -p /srv/archive
+      mkdir -p /srv/archive/site{01..12}/{a,b,c,d,e}/{x,y}
+      touch /srv/archive/site{01..12}/{a,b,c,d,e}/{x,y}/{app,db,log,{{target}}-old}.conf
+      touch /srv/archive/{{sa}}/{{sb}}/{{sc}}/{{target}}.conf
+      touch /srv/archive/{{sa}}/{{sb}}/{{sc}}/{{target}}.conf.bak /srv/archive/{{sa}}/{{sb}}/{{sc}}/{{target}}.cnf
+      touch /srv/archive/site01/e/y/{{target}}.conf.bak /srv/archive/site12/a/x/{{target}}.txt
+      chmod -R a+rX /srv/archive
+      # task 4: a hidden file next to a visible one
+      mkdir -p /opt/{{dept}}
+      echo "{{word}}" > /opt/{{dept}}/.access-code
+      echo "{{decoy}}" > /opt/{{dept}}/access-code.txt
+      echo "Nothing to see here." > /opt/{{dept}}/readme.txt
+      chmod -R a+rX /opt/{{dept}}
+      # tasks 5 and 6: reports with different sizes and dates
+      mkdir -p /var/lab/reports
+      cd /var/lab/reports
+      for i in $(seq 1 40); do
+        echo "report $i" > report-$i.txt
+        touch -d "@$((1770000000 + (i * 17 % 40) * 86400))" report-$i.txt
+      done
+      truncate -s 2M report-{{big}}.txt
+      touch -d "@1700000000" report-{{old}}.txt
+      chmod -R a+rX /var/lab
+intro: |
+  Welcome to your first Linux lab. Linux is controlled by typing commands in the **shell**.
+  The line where you type is the **prompt**. It ends with `$`, and it shows who you are, which
+  machine you are on, and your current folder. Type a command and press Enter to run it.
+
+  Three commands you need first: `pwd` shows the folder you are in, `ls` lists what is
+  in it, and `cd` moves to another folder. A **path** is the address of a file or folder.
+  An **absolute path** starts with `/` (the top of the file system), for example
+  `/var/log`. A **relative path** starts from where you are now, for example `notes/todo.txt`.
+  The short name `~` means your home folder, `/home/student`. A single dot `.` means
+  the current folder and `..` means the folder above it.
+
+  Tip: press the Tab key to finish a name for you, and the Up arrow to bring back the last command.
+tasks:
+  - title: Make folders and a file
+    text: |
+      Inside your home folder, make a folder called `projects`, and inside it a folder called
+      `{{project}}`, and inside that a folder called `notes`. Then make an empty file named
+      `todo.txt` in the `notes` folder. All of it must belong to you, so do not use `sudo`.
+    hint: |
+      `mkdir` makes a folder, and `mkdir -p a/b/c` makes a whole chain at once. `touch NAME`
+      makes an empty file. Use `ls -R ~/projects` to look at the result.
+    check:
+      on: server
+      run: |
+        d=/home/student/projects/{{project}}/notes
+        [ -d $d ] || { echo "The folder ~/projects/{{project}}/notes does not exist yet."; exit 1; }
+        [ -f $d/todo.txt ] || { echo "The file todo.txt is not in the notes folder yet."; exit 1; }
+        [ "$(stat -c %U $d/todo.txt $d /home/student/projects/{{project}} | sort -u)" = student ] || { echo "Some of these folders or files do not belong to student."; exit 1; }
+  - title: Copy and rename a file
+    text: |
+      The file `/usr/share/lab/templates/handbook-v3.txt` holds the newest student handbook.
+      Copy it into your `{{project}}` folder and give the copy the name `handbook.txt`.
+      The original must stay where it is.
+    hint: |
+      `cp SOURCE DESTINATION` copies a file. If the destination is a new file name, the copy gets
+      that name. You can use `~` in a path. Do not use `mv`, because it moves the original away.
+    check:
+      on: server
+      run: |
+        o=/usr/share/lab/templates/handbook-v3.txt
+        c=/home/student/projects/{{project}}/handbook.txt
+        [ -f $o ] || { echo "The original handbook-v3.txt is gone. It must stay in its folder."; exit 1; }
+        [ -f $c ] || { echo "There is no handbook.txt in ~/projects/{{project}} yet."; exit 1; }
+        cmp -s $o $c || { echo "handbook.txt does not have the same content as the original."; exit 1; }
+  - title: Find a file by name
+    text: |
+      Somewhere in `/srv/archive` there is exactly one file called `{{target}}.conf`. There are
+      hundreds of folders, so do not look by hand. Find the file and write its **full path**
+      into a file named `found.txt` in your home folder. Beware of files with similar names.
+    hint: |
+      `find /srv/archive -name NAME` searches folders and sub-folders for a name. Use `>`
+      to send output into a file, for example `find ... > ~/found.txt`. Put `-name` exactly
+      as the file name, because `-name` needs the whole name unless you use `*`.
+    check:
+      on: server
+      run: |
+        f=/home/student/found.txt
+        [ -s $f ] || { echo "found.txt is missing or empty."; exit 1; }
+        p=$(tr -d ' \r\t' < $f | sed '/^$/d')
+        [ "$p" = "/srv/archive/{{sa}}/{{sb}}/{{sc}}/{{target}}.conf" ] || { echo "found.txt does not contain the full path of the one file named {{target}}.conf."; exit 1; }
+  - title: Find a hidden file
+    text: |
+      On Linux, a file whose name starts with a dot is **hidden**: `ls` does not show it unless
+      you ask. The folder `/opt/{{dept}}` has a hidden file with a secret code word inside.
+      Read it and write the code word into a file named `hidden.txt` in your home folder.
+      A visible file near it holds a different code. That one is a trap.
+    hint: |
+      `ls -a` shows hidden files too (`-l` gives a long list; you can combine them: `ls -la`).
+      `cat FILE` prints a file. `echo WORD > ~/hidden.txt` writes a file.
+    check:
+      on: server
+      run: |
+        f=/home/student/hidden.txt
+        [ -s $f ] || { echo "hidden.txt is missing or empty."; exit 1; }
+        w=$(tr -d ' \r\t\n' < $f)
+        [ "$w" = "{{decoy}}" ] && { echo "That is the code from the visible file. Look for the hidden one."; exit 1; }
+        [ "$w" = "{{word}}" ] || { echo "hidden.txt does not contain the code word from the hidden file."; exit 1; }
+  - title: Find the biggest report
+    text: |
+      The folder `/var/lab/reports` holds about 40 report files. Exactly one of them is larger than
+      1 MB. Find it and write its name into a file named `biggest.txt` in your home folder.
+    hint: |
+      `ls -l` shows sizes in bytes, and `ls -lh` shows them in a friendly form. For many files,
+      `find /var/lab/reports -size +1M` lists only the large ones.
+    check:
+      on: server
+      run: |
+        f=/home/student/biggest.txt
+        [ -s $f ] || { echo "biggest.txt is missing or empty."; exit 1; }
+        n=$(basename "$(tr -d ' \r\t' < $f | sed '/^$/d' | head -n1)")
+        [ "$n" = "report-{{big}}.txt" ] || { echo "That is not the only file larger than 1 MB."; exit 1; }
+  - title: Read the manual
+    text: |
+      Linux comes with a manual for almost every command. Use it to find out how `ls` can
+      sort files by **modification time**. Then use that to find the **oldest** file in
+      `/var/lab/reports` (the one changed longest ago) and write its name into a file named
+      `oldest.txt` in your home folder.
+    hint: |
+      `man ls` opens the manual page. Use the arrow keys or Space to scroll, `/word` to search
+      inside the page (press `n` for the next match), and `q` to quit. If you do not know which
+      command to read, `apropos word` searches all manual pages for a word. Also, `ls -l` shows
+      the date of each file. The manual also describes an option that reverses the order.
+    points: 2
+    check:
+      on: server
+      run: |
+        f=/home/student/oldest.txt
+        [ -s $f ] || { echo "oldest.txt is missing or empty."; exit 1; }
+        n=$(basename "$(tr -d ' \r\t' < $f | sed '/^$/d' | head -n1)")
+        [ "$n" = "report-{{big}}.txt" ] && { echo "That is the biggest file, not the oldest one."; exit 1; }
+        [ "$n" = "report-{{old}}.txt" ] || { echo "That is not the file with the oldest modification time."; exit 1; }
+  - title: Make a shortcut
+    text: |
+      Log files are in `/var/log`, which is a long way from your home folder. Make a
+      **symbolic link** (a shortcut) named `logs` in your home folder that points to `/var/log`.
+    hint: |
+      `ln -s TARGET LINKNAME` makes a symbolic link. The target comes first. `ls -l ~` shows
+      links with an arrow.
+    check:
+      on: server
+      run: |
+        l=/home/student/logs
+        [ -L $l ] || { echo "~/logs is not a symbolic link yet."; exit 1; }
+        [ "$(readlink -f $l)" = /var/log ] || { echo "~/logs does not point to /var/log."; exit 1; }

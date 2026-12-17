@@ -13,7 +13,8 @@ const option = (name, count) => { const i = args.indexOf(name); return i < 0 ? n
 const seed = option("--seed", 1)?.[0] ?? "test student";
 const shell = option("--shell", 2);
 const read = (file) => yaml.load(fs.readFileSync(path.join(ROOT, file), "utf8"));
-const names = option("--all", 0) ? read("site/labs/index.yaml") : args;
+const everyLab = () => [...new Set(read("site/labs/index.yaml").flatMap((course) => course.labs.map((item) => item.lab ?? item)))];
+const names = option("--all", 0) ? everyLab() : args;
 if (!names.length) { console.error("Usage: node tools/test-lab.mjs LAB_NAME"); process.exit(2); }
 
 async function solve(session, steps, vars) {

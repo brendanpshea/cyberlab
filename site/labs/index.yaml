@@ -1,8 +1,37 @@
-# Labs shown on the home page, in order. Each name is a file in this folder.
-- file-permissions
-- services-and-logs
-- first-network
-- subnets-and-routing
-- dhcp-and-dns
-- scan-and-firewall
-- sniffing-and-ssh
+# The courses on the home page, and each course's labs in teaching order.
+# A lab is the name of a file in this folder, or { lab: NAME, week: 3 } to show a week.
+# A lab may appear in more than one course.
+- id: linux
+  code: COMP 1010
+  title: Linux Operating System
+  about: Work at the command line, manage users, files and services, and write your first scripts.
+  labs:
+    - getting-around
+    - text-tools
+    - file-permissions
+    - services-and-logs
+    - shell-scripts
+    - first-network
+
+- id: networking
+  code: COMP 1080
+  title: Networking Protocols and Analysis
+  about: Build small networks and watch what really travels between the machines.
+  labs:
+    - first-network
+    - web-request-layers
+    - arp
+    - subnets-and-routing
+    - dhcp-and-dns
+    - tcp-and-udp
+
+- id: security
+  code: COMP 2048
+  title: Introduction to Cybersecurity
+  about: Attack and defend machines that you own, then investigate what happened.
+  labs:
+    - scan-and-firewall
+    - sniffing-and-ssh
+    - passwords
+    - cryptography
+    - incident-response

@@ -1,0 +1,195 @@
+title: Follow one web request through the layers
+course: Networking
+level: Beginner
+minutes: 35
+summary: Make one web request and find, layer by layer, what really went over the wire.
+vars:
+  c: { min: 20, max: 99 }
+  s: { min: 100, max: 199 }
+  site: { pick: [shop, store, market, books, cafe, garden] }
+  port: { min: 8000, max: 8999 }
+  flag: { token: 8 }
+  ttl: { pick: [40, 48, 55, 70, 77, 85, 95, 100, 110, 120] }
+  mtu: { min: 1200, max: 1400 }
+hosts: false
+machines:
+  client:
+    ip: "10.0.0.{{c}}/24"
+    dns: "10.0.0.{{s}}"
+    setup: |
+      mkdir -p /home/student/answers
+      chown student:users /home/student/answers
+  server:
+    ip: "10.0.0.{{s}}/24"
+    setup: |
+      sysctl -w net.ipv4.ip_default_ttl={{ttl}} >/dev/null
+      ip link set eth0 mtu {{mtu}}
+      cat > /etc/dnsmasq.conf <<'EOT'
+      no-resolv
+      no-hosts
+      listen-address=10.0.0.{{s}}
+      bind-interfaces
+      address=/{{site}}.lab/10.0.0.{{s}}
+      EOT
+      mkdir -p /var/www/lab /var/log/nginx
+      echo '<html><body><h1>Welcome to the {{site}}</h1></body></html>' > /var/www/lab/index.html
+      cat > /etc/nginx/http.d/default.conf <<'EOT'
+      log_format lab '$remote_addr $remote_port "$request" "$host"';
+      server {
+        listen {{port}};
+        root /var/www/lab;
+        access_log /var/log/nginx/access.log lab;
+        add_header X-Lab-Code {{flag}} always;
+      }
+      EOT
+      : > /var/log/nginx/access.log
+      rc-update -q add dnsmasq default
+      rc-update -q add nginx default
+      rc-service dnsmasq restart >/dev/null 2>&1
+      rc-service nginx restart >/dev/null 2>&1
+intro: |
+  When you open a web page, one small request crosses many **layers**. Each layer has its own
+  job and its own addresses. In this lab you make **one** web request from **client** to a
+  shop website on **server**, and then find, layer by layer, what really went over the wire.
+
+  | Layer | What to look for |
+  |---|---|
+  | **Link** | MAC addresses |
+  | **Network** | IP addresses and the time to live (TTL) |
+  | **Transport** | Ports and the TCP handshake |
+  | **Application** | DNS and HTTP |
+
+  The **Network traffic** viewer on this page shows every frame the machines send. Click a
+  packet to see its layers one by one. The filter box understands words such as `arp`, `dns`,
+  `tcp`, `http`, and also `ip:10.0.0.5` and `port:80`. In the terminal, `tcpdump` shows the same
+  frames, and you can use either one. Keep the viewer open, and clear it before each new request
+  so it is easy to read.
+
+  You are signed in as `student` on both machines and can use `sudo` without a password.
+  Your answers go into small text files in the folder `~/answers` on **client**.
+tasks:
+  - title: Make one web request
+    text: |
+      On **client**, fetch the home page of the website `http://{{site}}.lab:{{port}}/`. Use the
+      **name**, not an address. The web server on **server** writes every request to its log, and
+      this task is done when it has seen your request.
+    hint: "`curl http://{{site}}.lab:{{port}}/` prints the page. Watch the **Network traffic** viewer while you do it."
+    check:
+      on: server
+      run: |
+        log=/var/log/nginx/access.log
+        grep -Eq '^10\.0\.0\.{{c}} [0-9]+ "GET / HTTP/1\.[01]" "{{site}}\.lab"$' "$log" 2>/dev/null && exit 0
+        grep -q '^10\.0\.0\.{{c}} ' "$log" 2>/dev/null && { echo "The server saw a request from client, but not one for the home page that used the name {{site}}.lab."; exit 1; }
+        echo "The web server has not seen a request from client yet."; exit 1
+  - title: Application layer, DNS
+    text: |
+      Before client could send anything to a website, it had to ask a question, because it only
+      knew the **name**. Find the DNS answer in the traffic. Which IP address did DNS return for
+      `{{site}}.lab`? Write only that address in `~/answers/dns.txt` on **client**.
+    hint: |
+      Filter the viewer with `dns`, or run `sudo tcpdump -n -i eth0 port 53` in a second terminal
+      and make the request again. The answer is in the packet marked **Response**.
+    check:
+      on: client
+      run: |
+        f=/home/student/answers/dns.txt
+        [ -f "$f" ] || { echo "There is no dns.txt in ~/answers on client yet."; exit 1; }
+        a=$(tr -d ' \t\r\n' < "$f")
+        [ "$a" = "10.0.0.{{s}}" ] || { echo "dns.txt does not have the address from the DNS answer yet."; exit 1; }
+  - title: Link layer, a MAC address
+    text: |
+      On the local network, frames are delivered by **MAC address**, not by IP address. Find the
+      MAC address of **server**. Write it in `~/answers/mac.txt` on **client**.
+    hint: |
+      Look at the **Source** field of the Ethernet layer in any frame that **server** sent, or at
+      the ARP reply (`arp` filter, `Sender MAC`). With `tcpdump`, add `-e` to see MAC addresses.
+    check:
+      on: client
+      run: |
+        f=/home/student/answers/mac.txt
+        [ -f "$f" ] || { echo "There is no mac.txt in ~/answers on client yet."; exit 1; }
+        ping -c1 -W3 10.0.0.{{s}} >/dev/null 2>&1 || { echo "client cannot reach server."; exit 1; }
+        real=$(ip neigh show to 10.0.0.{{s}} | awk '{for(i=1;i<NF;i++) if($i=="lladdr") print $(i+1)}' | head -1 | tr 'A-F' 'a-f')
+        [ -n "$real" ] || { echo "The check could not find the MAC address of server."; exit 1; }
+        a=$(tr -d ' \t\r\n' < "$f" | tr 'A-F-' 'a-f:')
+        [ "$a" = "$real" ] || { echo "mac.txt does not have the MAC address of server yet."; exit 1; }
+  - title: Network layer, time to live
+    text: |
+      Every IP packet has a **Time to live** (TTL). Each router lowers it by one, and when it
+      reaches zero the packet is thrown away. The sender chooses the first value. Find the TTL of
+      packets that come **from server** and write the number in `~/answers/ttl.txt` on **client**.
+    hint: |
+      Look at the IPv4 layer of a packet whose source is the server. The packets that client sends
+      have a different TTL, because each system chooses its own starting value. With `tcpdump`, add `-v` and look for `ttl`.
+    points: 2
+    check:
+      on: client
+      run: |
+        f=/home/student/answers/ttl.txt
+        [ -f "$f" ] || { echo "There is no ttl.txt in ~/answers on client yet."; exit 1; }
+        a=$(tr -d ' \t\r\n' < "$f")
+        [ "$a" = "{{ttl}}" ] || { echo "ttl.txt does not have the TTL of the server's packets yet. Check that the packet really comes from the server."; exit 1; }
+  - title: Transport layer, the handshake
+    text: |
+      A TCP connection starts with three packets: **SYN** from the client, **SYN and ACK** from
+      the server, and **ACK** from the client. In the SYN and ACK packet, the server tells client its
+      **Window**: how many bytes it can receive before it must wait. Find that packet and write its Window
+      number in `~/answers/transport.txt` on **client**. The server listens on port {{port}}.
+    hint: |
+      Filter the viewer with `tcp` and `port:{{port}}`, then open the first packet from the server
+      and read **Flags** and **Window**. With `tcpdump -n port {{port}}`, the flags are `[S.]` and the number is after `win`.
+      Use the SYN and ACK packet, not the later ones.
+    points: 2
+    check:
+      on: client
+      run: |
+        f=/home/student/answers/transport.txt
+        [ -f "$f" ] || { echo "There is no transport.txt in ~/answers on client yet."; exit 1; }
+        a=$(tr -d ' \t\r\n' < "$f")
+        cap=$(mktemp)
+        tcpdump -nn -l -i eth0 -c1 "tcp src port {{port}} and tcp[tcpflags] = 18" >"$cap" 2>&1 &
+        pid=$!
+        sleep 3
+        nc -w2 10.0.0.{{s}} {{port}} </dev/null >/dev/null 2>&1
+        for i in 1 2 3 4 5 6 7 8; do kill -0 $pid 2>/dev/null || break; sleep 1; done
+        kill $pid 2>/dev/null; wait $pid 2>/dev/null
+        real=$(sed -n 's/.* win \([0-9]*\),.*/\1/p' "$cap" | head -1)
+        rm -f "$cap"
+        [ -n "$real" ] || { echo "The check could not capture a handshake. Try again."; exit 1; }
+        [ "$a" = "$real" ] || { echo "transport.txt does not have the Window from the server's SYN and ACK packet yet."; exit 1; }
+  - title: Application layer, a hidden header
+    text: |
+      HTTP answers start with a few lines called **headers**. The server on **server** sends a
+      header called `X-Lab-Code`, but a plain `curl` does not print headers. Find its value and write
+      it in `~/answers/code.txt` on **client**.
+    hint: |
+      `curl -i URL` prints the headers too, and `curl -v URL` prints everything. Or filter the viewer with
+      `http` and open the packet that starts with `HTTP/1.1 200 OK`.
+    points: 2
+    check:
+      on: client
+      run: |
+        f=/home/student/answers/code.txt
+        [ -f "$f" ] || { echo "There is no code.txt in ~/answers on client yet."; exit 1; }
+        a=$(tr -d ' \t\r\n' < "$f" | tr 'A-F' 'a-f')
+        [ "$a" = "{{flag}}" ] || { echo "code.txt does not have the value of the X-Lab-Code header yet."; exit 1; }
+  - title: The order of events
+    text: |
+      When client uses a name for the first time, four protocols appear in the traffic, one after
+      the other: **ARP**, **DNS**, **TCP** and **HTTP**. Find the order in which each one **first
+      appears** and write the four names in that order in `~/answers/order.txt` on **client**, one
+      per line or separated by spaces.
+
+      client remembers server's MAC address after the first request, so ARP will not appear again.
+      To see everything again, empty the ARP cache, clear the viewer, and make the request again.
+    hint: |
+      `sudo ip neigh flush all` empties the ARP cache. Then fetch the page again with `curl`
+      and read the packets from the top. Ask yourself: what must client know before it can send the
+      next packet?
+    check:
+      on: client
+      run: |
+        f=/home/student/answers/order.txt
+        [ -f "$f" ] || { echo "There is no order.txt in ~/answers on client yet."; exit 1; }
+        a=$(tr 'A-Z' 'a-z' < "$f" | tr -cs 'a-z' ' ' | sed 's/^ *//; s/ *$//')
+        [ "$a" = "arp dns tcp http" ] || { echo "order.txt does not list the four protocols in the order they first appear."; exit 1; }

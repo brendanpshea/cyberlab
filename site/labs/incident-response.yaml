@@ -1,0 +1,299 @@
+title: "Incident response: timeline, containment and recovery"
+course: Security
+level: Advanced
+minutes: 45
+summary: "Work through a break-in on a web server: keep the evidence, build a timeline, stop the backdoor, remove the attacker's access, restore the web page and block the attacker."
+vars:
+  a: { min: 40, max: 99 }
+  d: { min: 100, max: 140 }
+  user: { pick: [jordan, miguel, priya, tomas, nadia] }
+  pw: { pick: [summer2024, welcome123, letmein99, qwerty789] }
+  ghost: { pick: [sysbackup, svc-update, netmon, logsync] }
+  proc: { pick: [kworker-cache, dbus-helper, udev-lite, cron-helper] }
+  port: { min: 7000, max: 7999 }
+  code: { token: 6 }
+  oldcode: { token: 6 }
+  date: { pick: ["2026-12-14", "2026-12-15", "2026-12-16"] }
+  hh: { min: 1, max: 5 }
+  mm: { min: 10, max: 59 }
+  ss: { min: 10, max: 59 }
+machines:
+  laptop: { ip: 10.0.0.20/24 }
+  server:
+    ip: 10.0.0.10/24
+    setup: |
+      # accounts: a real user with a weak password, and the attacker's backdoor account
+      adduser -D -s /bin/bash {{user}}
+      adduser -D -s /bin/bash carol
+      h=$(openssl passwd -6 '{{pw}}')
+      sed -i "s|^{{user}}:[^:]*:|{{user}}:$h:|" /etc/shadow
+      awk -F: '$1=="{{user}}" {print $2}' /etc/shadow > /root/.ir-before
+      echo '{{ghost}}:x:0:0:backup service:/root:/bin/bash' >> /etc/passwd
+      h=$(openssl passwd -6 'g{{code}}x')
+      echo "{{ghost}}:$h:20800:0:99999:7:::" >> /etc/shadow
+      chown root:shadow /etc/shadow; chmod 640 /etc/shadow
+      # root's authorized keys: one real key and the attacker's key
+      mkdir -p /root/.ssh; chmod 700 /root/.ssh
+      cat > /root/.ssh/authorized_keys <<'EOT'
+      ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAINSys9B+7Wt/G7KQmtgUlDLk34gpQ4gixpKxsUr8fvHj admin@laptop
+      ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIC7nsDVkmlrCGwtf26inV0RHuw6v/4djEUffMiHx5pFr root@kali
+      EOT
+      chmod 600 /root/.ssh/authorized_keys
+      # the web site, its backups and the defacement
+      mkdir -p /var/www/site /var/backups /run/nginx /var/log/nginx
+      rm -f /etc/nginx/http.d/*.conf
+      cat > /etc/nginx/http.d/site.conf <<'EOT'
+      server {
+          listen 80 default_server;
+          root /var/www/site;
+          index index.html;
+      }
+      EOT
+      printf '<h1>Corner Bakery</h1>\n<p>Pickup order code: {{oldcode}}</p>\n' > /var/www/site/index.html
+      tar czf /var/backups/site-2026-11-01.tar.gz -C /var/www site
+      printf '<h1>Corner Bakery</h1>\n<p>Fresh bread every day. Pickup order code: {{code}}</p>\n<p>Open 7 to 18, Monday to Saturday.</p>\n' > /var/www/site/index.html
+      tar czf /var/backups/site-{{date}}.tar.gz -C /var/www site
+      printf '<h1>OWNED BY DARKCREW</h1>\n<p>Your server is ours now.</p>\n' > /var/www/site/index.html
+      # the backdoor
+      mkdir -p /usr/local/lib/.cache
+      cat > /usr/local/lib/.cache/{{proc}} <<'EOT'
+      #!/bin/sh
+      export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+      PIDF=/var/run/.{{proc}}.pid
+      if [ "$1" = run ]; then
+        socat TCP-LISTEN:{{port}},fork,reuseaddr SYSTEM:'echo owned' &
+        while :; do
+          nc -w1 10.0.0.{{a}} 4444 </dev/null >/dev/null 2>&1
+          sleep 15
+        done
+      fi
+      [ -s $PIDF ] && kill -0 $(cat $PIDF) 2>/dev/null && exit 0
+      setsid "$0" run >/dev/null 2>&1 </dev/null &
+      echo $! > $PIDF
+      EOT
+      chmod 755 /usr/local/lib/.cache/{{proc}}
+      echo '* * * * * /usr/local/lib/.cache/{{proc}} start >/dev/null 2>&1' >> /etc/crontabs/root
+      # the evidence: logs written by the attack, put in front of today's log
+      # the attack happened yesterday, whenever the lab is started
+      awk -v D1="$(date -d '2 days ago' '+%b %e')" -v D2="$(date -d '1 day ago' '+%b %e')" \
+          -v W1="$(date -d '2 days ago' '+%d/%b/%Y')" -v W2="$(date -d '1 day ago' '+%d/%b/%Y')" '
+      function ts(d, t) { return sprintf("%s %02d:%02d:%02d alpine", d, int(t / 3600), int((t % 3600) / 60), t % 60) }
+      function pid() { n++; return 2000 + n * 13 }
+      function prt() { m++; return 32000 + (m * 977) % 28000 }
+      function ssh(d, t, msg) { printf "%s auth.info sshd-session[%d]: %s\n", ts(d, t), pid(), msg > M }
+      function acc(d, t, u, ip) { ssh(d, t, sprintf("Accepted password for %s from %s port %d ssh2", u, ip, prt())) }
+      function key(d, t, u, ip) { ssh(d, t, sprintf("Accepted publickey for %s from %s port %d ssh2: ED25519 SHA256:k3Yq0nT8eV1uQz5mXw2pRj7hLd9sFa4BcGoIyUt6NxE", u, ip, prt())) }
+      function fail(d, t, u, ip, inv) { ssh(d, t, sprintf("Failed password for %s%s from %s port %d ssh2", inv ? "invalid user " : "", u, ip, prt())) }
+      function sudo(d, t, u, cmd) { printf "%s authpriv.notice sudo: %8s : TTY=pts/1 ; PWD=/home/%s ; USER=root ; COMMAND=%s\n", ts(d, t), u, u, cmd > M }
+      function wts(d, t) { return sprintf("%s:%02d:%02d:%02d +0000", d, int(t / 3600), int((t % 3600) / 60), t % 60) }
+      function web(d, t, ip, req, st, sz, ua) { printf "%s - - [%s] \"%s\" %d %d \"-\" \"%s\"\n", ip, wts(d, t), req, st, sz, ua > W }
+      BEGIN {
+        M = "/tmp/ir-messages"; W = "/var/log/nginx/access.log"
+        T = {{hh}} * 3600 + {{mm}} * 60 + {{ss}}
+        A = "10.0.0.{{a}}"; D = "10.0.0.{{d}}"
+        split("admin guest admin user test", bad, " ")
+        split("admin root test oracle ubuntu", pr, " ")
+        ua = "Mozilla/5.0 (X11; Linux i686) Firefox/115.0"
+        # a normal day
+        key(D1, 32000, "root", "10.0.0.20")
+        acc(D1, 33300, "{{user}}", "10.0.0.20")
+        acc(D1, 41000, "carol", "10.0.0.31")
+        fail(D1, 58000, "carol", "10.0.0.31", 0)
+        acc(D1, 58012, "carol", "10.0.0.31")
+        key(D1, 64000, "root", "10.0.0.20")
+        for (i = 0; i < 12; i++) web(W1, 30000 + i * 3300, (i % 3) ? "10.0.0.31" : "10.0.0.20", "GET / HTTP/1.1", 200, 188, ua)
+        # a noisy visitor who gives up
+        for (i = 0; i < 5; i++) fail(D1, 82000 + i * 9, bad[i + 1], D, 1)
+        fail(D1, 82070, "{{user}}", D, 0)
+        fail(D1, 82081, "{{user}}", D, 0)
+        # the attack
+        for (i = 0; i < 10; i++) {
+          split("/admin /login /wp-login.php /.env /phpmyadmin /backup.zip /server-status /cgi-bin/ /robots.txt /index.html", p, " ")
+          web(W2, T - 1700 + i * 7, A, "GET " p[i + 1] " HTTP/1.1", (i == 9 || i == 8) ? 200 : 404, (i == 9) ? 188 : 153, "Nikto/2.1.6")
+        }
+        for (i = 0; i < 14; i++) fail(D2, T - 330 + i * 5, pr[i % 5 + 1], A, 1)
+        for (i = 0; i < 40; i++) fail(D2, T - 6 - 3 * (39 - i), "{{user}}", A, 0)
+        acc(D2, T, "{{user}}", A)
+        sudo(D2, T + 31, "{{user}}", "/usr/sbin/adduser {{ghost}}")
+        printf "%s authpriv.info passwd[%d]: password for \047{{ghost}}\047 changed by \047{{user}}\047\n", ts(D2, T + 44), 2900 > M
+        sudo(D2, T + 61, "{{user}}", "/usr/bin/tee -a /root/.ssh/authorized_keys")
+        sudo(D2, T + 98, "{{user}}", "/usr/bin/crontab -e")
+        sudo(D2, T + 121, "{{user}}", "/usr/local/lib/.cache/{{proc}} start")
+        sudo(D2, T + 150, "{{user}}", "/bin/sh -c echo defaced > /var/www/site/index.html")
+        web(W2, T + 170, A, "GET / HTTP/1.1", 200, 63, "curl/8.5.0")
+        # the next morning
+        key(D2, 27000, "root", "10.0.0.20")
+        acc(D2, 28100, "carol", "10.0.0.31")
+        web(W2, 28200, "10.0.0.31", "GET / HTTP/1.1", 200, 63, ua)
+        web(W2, 28500, "10.0.0.20", "GET / HTTP/1.1", 200, 63, ua)
+      }'
+      cat /tmp/ir-messages /var/log/messages > /tmp/ir-all
+      cat /tmp/ir-all > /var/log/messages
+      rm -f /tmp/ir-messages /tmp/ir-all
+      # start the services
+      rc-update -q add sshd default
+      rc-update -q add nginx default
+      rc-service sshd start >/dev/null 2>&1 || true
+      rc-service nginx start >/dev/null 2>&1
+      setsid /usr/local/lib/.cache/{{proc}} start >/dev/null 2>&1 </dev/null
+intro: |
+  You are the responder. Yesterday, in the early morning, someone broke into the company's web server. The server
+  is **server** (`10.0.0.10`). The machine **laptop** (`10.0.0.20`) is your own computer; use
+  it to test the server from the outside. You are signed in as `student` on both and can use
+  `sudo` without a password.
+
+  Incident response follows five phases:
+
+  1. **Identify**: find out what happened, who did it and when.
+  2. **Contain**: stop the damage from spreading and cut off the attacker.
+  3. **Eradicate**: remove everything the attacker left behind.
+  4. **Recover**: bring the system back to a good state.
+  5. **Lessons learned**: write down what went wrong and how to prevent it next time.
+
+  You will do the first four phases in this lab. The **Network traffic** viewer on this page
+  can help you. Use these techniques only on systems you own or have written permission to
+  work on.
+tasks:
+  - title: Preserve the evidence
+    text: |
+      Cleaning up changes the system, and the attacker's traces can disappear. Before you
+      change anything, keep a copy of the log. On **server**, copy `/var/log/messages` to
+      `~/evidence/messages`. Then record its **SHA-256 hash** in `~/evidence/SHA256SUMS`, so
+      that anyone can later prove that the copy was not changed.
+    hint: |
+      `mkdir ~/evidence`, then `cp` (or `cat ... >`) to make the copy. `sha256sum messages`
+      prints a hash and a file name; save that line with `>`. Later, `sha256sum -c SHA256SUMS`
+      checks a copy against the saved hash. Run these commands from inside `~/evidence`.
+    points: 2
+    check:
+      on: server
+      run: |
+        d=/home/student/evidence
+        [ -f $d/messages ] || { echo "There is no copy of the log at ~/evidence/messages yet."; exit 1; }
+        n=$(grep -c "Failed password for {{user}} from 10.0.0.{{a}} " $d/messages)
+        [ "$n" -ge 30 ] || { echo "~/evidence/messages does not contain the attack. Did you copy the right log?"; exit 1; }
+        grep -q "Accepted password for {{user}} from 10.0.0.{{a}} " $d/messages || { echo "~/evidence/messages is missing part of the attack. Is the copy complete?"; exit 1; }
+        [ -s $d/SHA256SUMS ] || { echo "There is no ~/evidence/SHA256SUMS yet."; exit 1; }
+        h=$(sha256sum $d/messages | awk '{print $1}')
+        awk -v h="$h" 'tolower($1) == h && $2 ~ /messages$/ { f = 1 } END { exit !f }' $d/SHA256SUMS || { echo "SHA256SUMS does not hold the hash of ~/evidence/messages. Hash the copy, after you have made it."; exit 1; }
+  - title: Build the timeline
+    text: |
+      Now **identify** the attack. In the log you will find an address that tried passwords many
+      times, then got in. Create the folder `~/report` on **server** and write three files in it,
+      each with just one answer:
+
+      - `attacker.txt`: the attacker's address
+      - `account.txt`: the account the attacker logged in to
+      - `time.txt`: the time of the attacker's first successful login, like `03:41:07`
+
+      Careful: other people log in too, and some of them fail now and then.
+    hint: |
+      `grep "Failed password" /var/log/messages` shows failures; `awk '{print $NF}'` style tricks
+      and `sort | uniq -c` can count them by address. Then look for `Accepted` lines from that
+      address. In each line the third column is the time.
+    points: 2
+    check:
+      on: server
+      run: |
+        r=/home/student/report
+        for f in attacker account time; do
+          [ -s $r/$f.txt ] || { echo "~/report/$f.txt is missing or empty."; exit 1; }
+        done
+        [ "$(tr -d ' \t\r\n' < $r/attacker.txt)" = "10.0.0.{{a}}" ] || { echo "attacker.txt does not hold the attacker's address. It is the address with the most failed logins that later got in."; exit 1; }
+        [ "$(tr -d ' \t\r\n' < $r/account.txt)" = "{{user}}" ] || { echo "account.txt does not name the account that was broken into."; exit 1; }
+        [ "$(tr -d ' \t\r\n' < $r/time.txt)" = "0{{hh}}:{{mm}}:{{ss}}" ] || { echo "time.txt does not hold the time of the attacker's first successful login (HH:MM:SS)."; exit 1; }
+  - title: Contain the backdoor
+    text: |
+      Something on **server** listens on a network port that it should not, and it keeps trying
+      to call out to a computer that does not exist on this network. (The Network traffic viewer
+      shows the repeated requests for one address.) Find what runs there, stop it, and remove
+      whatever starts it again.
+    hint: |
+      `sudo ss -ltnp` shows which program listens on each port, and `ps` shows the processes.
+      `crontab -l` (as root: `sudo crontab -l`) lists scheduled jobs. Cron reads its table about
+      once a minute, so remove the job first, then stop the programs with `kill` or `pkill`.
+      One program can start another, so check that the port is closed.
+    points: 2
+    check:
+      - on: server
+        run: |
+          if pgrep -f '[/]usr/local/lib/.cache/{{proc}}' >/dev/null || ss -ltn 2>/dev/null | grep -q ':{{port}} '; then
+            echo "The backdoor is still running or still listening."; exit 1
+          fi
+          if cat /etc/crontabs/* 2>/dev/null | grep -v '^[[:space:]]*#' | grep -q '{{proc}}'; then
+            echo "It is stopped now, but something will start it again."; exit 1
+          fi
+          exit 0
+      - on: laptop
+        run: |
+          nc -z -w3 10.0.0.10 {{port}} 2>/dev/null && { echo "The odd port still answers from the laptop."; exit 1; }
+          exit 0
+  - title: Remove the attacker's access
+    text: |
+      The attacker made sure to get back in later. On **server**, close every door:
+
+      - There is an extra account that should not exist, and it has administrator rights.
+        Delete it or lock it.
+      - The attacker added a key to root's list of allowed SSH keys. Remove that key, but keep
+        the key of the real administrator.
+      - The attacker knew the password of the broken-into account. Change it or lock it.
+    hint: |
+      Look at `/etc/passwd`: which user besides root has user ID 0? `sudo deluser NAME` removes
+      an account and `sudo passwd -l NAME` locks it. Root's keys are in `/root/.ssh/authorized_keys`;
+      the last field of each line is a comment that tells you whose key it is. `sudo passwd NAME`
+      sets a new password.
+    points: 2
+    check:
+      on: server
+      run: |
+        if grep -q '^{{ghost}}:' /etc/passwd; then
+          f=$(awk -F: '$1=="{{ghost}}" {print $2}' /etc/shadow)
+          s=$(awk -F: '$1=="{{ghost}}" {print $7}' /etc/passwd)
+          case "$f" in '!'*|'*'*) ;; *) case "$s" in */nologin|*/false) ;; *) echo "The extra administrator account is still usable."; exit 1;; esac;; esac
+        fi
+        k=/root/.ssh/authorized_keys
+        grep -q 'AAAAIC7nsDVkmlrCGwtf26inV0RHuw6v' $k 2>/dev/null && { echo "The attacker's key is still in root's authorized_keys."; exit 1; }
+        grep -q 'AAAAINSys9B+7Wt/G7KQmtgUlDLk34gpQ4' $k 2>/dev/null || { echo "The real administrator's key is gone from root's authorized_keys. Keep it."; exit 1; }
+        now=$(awk -F: '$1=="{{user}}" {print $2}' /etc/shadow)
+        [ "$now" != "$(cat /root/.ir-before)" ] || { echo "The password of the broken-into account has not been changed or locked."; exit 1; }
+  - title: Restore the web page
+    text: |
+      The web site now shows the attacker's message. Backups of the site are in
+      `/var/backups`. Restore the real page from the newest backup. You can test it from
+      **laptop** by fetching `http://10.0.0.10/` with `curl`: the page must show the bakery's
+      pickup order code and nothing from the attacker.
+    hint: |
+      `ls /var/backups` lists the archives, `tar tzf FILE` shows what is inside one, and
+      `sudo tar xzf FILE -C /var/www` unpacks it. Check that the page has the right order
+      code, because an old backup has an old code.
+    check:
+      on: laptop
+      run: |
+        body=$(curl -s -m 8 http://10.0.0.10/) || { echo "The web server does not answer."; exit 1; }
+        grep -qi 'darkcrew\|owned' <<<"$body" && { echo "The attacker's message is still on the page."; exit 1; }
+        grep -q '{{code}}' <<<"$body" || { echo "The page does not show the current order code. Is it the right backup?"; exit 1; }
+  - title: Block the source
+    text: |
+      As a last layer, make the firewall on **server** drop all traffic that comes from the
+      attacker's address. Web visitors from other addresses, like your **laptop**, must still
+      reach the web site.
+    hint: |
+      Create a table with `sudo nft add table inet filter`, and an `input` chain with a hook:
+      `sudo nft add chain inet filter input '{ type filter hook input priority 0; policy accept; }'`.
+      Then add a rule with `ip saddr ADDRESS drop`. `sudo nft list ruleset` shows what is
+      active. Note that a chain without `type filter hook input` does nothing.
+    check:
+      - on: server
+        run: |
+          { nft list ruleset; iptables-save; } 2>/dev/null | grep -q '10\.0\.0\.{{a}}' || { echo "No firewall rule mentions the attacker's address yet."; exit 1; }
+      - on: laptop
+        timeout: 30
+        run: |
+          ip addr add 10.0.0.{{a}}/24 dev eth0 2>/dev/null || true
+          trap 'ip addr del 10.0.0.{{a}}/24 dev eth0 2>/dev/null' EXIT
+          if curl -s -o /dev/null -m 6 --interface 10.0.0.{{a}} http://10.0.0.10/; then
+            echo "Traffic from the attacker's address still reaches the web site."; exit 1
+          fi
+          ip addr del 10.0.0.{{a}}/24 dev eth0 2>/dev/null
+          trap - EXIT
+          [ "$(curl -s -o /dev/null -m 8 -w '%{http_code}' http://10.0.0.10/)" = 200 ] || { echo "Your laptop can no longer reach the web site. The rule is too wide."; exit 1; }

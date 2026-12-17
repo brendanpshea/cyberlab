@@ -1,0 +1,199 @@
+title: "Shell scripts: variables, tests, loops and exit codes"
+course: Linux
+level: Intermediate
+minutes: 45
+summary: Write your first Bash scripts that use arguments, arithmetic, tests, loops and exit codes.
+vars:
+  greeting: { pick: [Hello, Welcome, Good morning] }
+  fee: { min: 3, max: 40 }
+  e_empty: { min: 2, max: 4 }
+  e_missing: { min: 5, max: 7 }
+  e_usage: { min: 8, max: 9 }
+  ext: { pick: [log, txt, csv, conf] }
+machines:
+  server: { ip: none }
+intro: |
+  A **shell script** is a text file that holds commands. Bash runs them one after another, so you
+  can save work you would otherwise type again and again. Here are the basics you need.
+
+  - Edit a file with `nano`, for example `nano ~/bin/hello.sh`. Save with Ctrl+O and Enter, leave with Ctrl+X.
+  - The first line is `#!/bin/bash`. It tells Linux to run the file with Bash.
+  - Make the file executable with `chmod +x`, then run it with `./name` (or the full path).
+  - Words after the script name are **arguments**. Inside the script, `$1` is the first one and `$2` the second.
+    `$#` is how many there are.
+  - Every command ends with an **exit code**. `0` means success, any other number means a problem.
+    Show the code of the last command with `echo $?`. In a script, `exit 3` stops it with code 3.
+
+  Put all your scripts in a folder called `~/bin` (create it with `mkdir`). The checks run your
+  scripts as `student`, with inputs you have not seen, so a script that always prints the same text
+  will fail. You are signed in as `student` and can use `sudo` without a password.
+tasks:
+  - title: Your first script
+    text: |
+      Create the folder `~/bin`. Inside it, write a script called `greet.sh`. When you run
+      `~/bin/greet.sh Maria`, it must print exactly `{{greeting}}, Maria!`, and it must work for any name.
+      Make it executable and start it with the `#!` line.
+    hint: |
+      `mkdir ~/bin`, then `nano ~/bin/greet.sh`, then `chmod +x ~/bin/greet.sh`. The first argument is
+      `$1`, so `echo "text $1"` prints it.
+    check:
+      on: server
+      run: |
+        f=/home/student/bin/greet.sh
+        [ -f $f ] || { echo "The file ~/bin/greet.sh does not exist yet."; exit 1; }
+        [ "$(head -c2 $f)" = '#!' ] || { echo "greet.sh must start with a #! line."; exit 1; }
+        su - student -c "test -x $f" || { echo "greet.sh is not executable. Use chmod +x."; exit 1; }
+        for n in Ana$RANDOM Zed$RANDOM; do
+          out=$(timeout 20 su - student -c "timeout 8 $f $n" 2>/dev/null)
+          [ "$out" = "{{greeting}}, $n!" ] || { echo "For the name $n the output should be exactly: {{greeting}}, $n!"; exit 1; }
+        done
+  - title: Variables and arithmetic
+    text: |
+      Write `~/bin/total.sh`. It takes two whole numbers, adds them, adds a fixed fee of **{{fee}}**,
+      and prints only the result. For example, `total.sh 10 5` prints `{{fee+15}}`. Store the fee in a variable.
+    hint: |
+      Variables are set with `fee=5` (no spaces) and read with `$fee`. Integer arithmetic is written
+      `$(( 2 + 3 ))`, and you can put variables inside.
+    check:
+      on: server
+      run: |
+        f=/home/student/bin/total.sh
+        [ -f $f ] || { echo "The file ~/bin/total.sh does not exist yet."; exit 1; }
+        [ "$(head -c2 $f)" = '#!' ] || { echo "total.sh must start with a #! line."; exit 1; }
+        su - student -c "test -x $f" || { echo "total.sh is not executable."; exit 1; }
+        while read a b; do
+          out=$(timeout 20 su - student -c "timeout 8 $f $a $b" 2>/dev/null | tr -d ' \r')
+          [ "$out" = "$((a+b+{{fee}}))" ] || { echo "total.sh $a $b should print only $((a+b+{{fee}})), but printed: $out"; exit 1; }
+        done <<EOT
+        10 5
+        123 877
+        7 0
+        EOT
+  - title: Tests and exit codes
+    text: |
+      Write `~/bin/check-file.sh PATH`. It looks at the path it is given and reports with its exit code:
+
+      - exit **0** if PATH is a file that is not empty
+      - exit **{{e_empty}}** if PATH is an empty file
+      - exit **{{e_missing}}** if PATH does not exist
+      - with no argument, print a line that starts with `Usage` and exit **{{e_usage}}**
+    hint: |
+      `if [ -s "$1" ]; then ...` tests "exists and not empty", `[ -e "$1" ]` tests "exists", and
+      `[ $# -eq 0 ]` tests for no arguments. Use `elif` for more cases. Check your script with `echo $?`.
+    points: 2
+    check:
+      on: server
+      run: |
+        f=/home/student/bin/check-file.sh
+        [ -f $f ] || { echo "The file ~/bin/check-file.sh does not exist yet."; exit 1; }
+        [ "$(head -c2 $f)" = '#!' ] || { echo "check-file.sh must start with a #! line."; exit 1; }
+        su - student -c "test -x $f" || { echo "check-file.sh is not executable."; exit 1; }
+        d=$(mktemp -d); chmod 755 $d
+        trap 'rm -rf "$d"' EXIT
+        echo "some text" > $d/full.dat; : > $d/empty.dat; echo x > $d/other.dat
+        chmod 644 $d/*.dat
+        t() { # file, expected code, description
+          timeout 20 su - student -c "timeout 8 $f $1" >/dev/null 2>&1
+          rc=$?
+          [ $rc -eq $2 ] || { echo "$3: expected exit code $2, got $rc."; exit 1; }
+        }
+        t $d/full.dat 0 "A file with content"
+        t $d/other.dat 0 "A second file with content"
+        t $d/empty.dat {{e_empty}} "An empty file"
+        t $d/missing.dat {{e_missing}} "A file that does not exist"
+        out=$(timeout 20 su - student -c "timeout 8 $f" 2>&1); rc=$?
+        [ $rc -eq {{e_usage}} ] || { echo "With no argument: expected exit code {{e_usage}}, got $rc."; exit 1; }
+        grep -q '^Usage' <<<"$out" || { echo "With no argument the script must print a line that starts with Usage."; exit 1; }
+  - title: Loops
+    text: |
+      Write `~/bin/count-lines.sh DIR`. For every file in the folder DIR whose name ends in `.{{ext}}`,
+      print one line with the file name (without the folder) and its number of lines, like `app.{{ext}} 12`.
+      Print them sorted by name, and ignore every other file.
+    hint: |
+      `for f in "$1"/*.{{ext}}; do ... done` loops over matching files. `basename "$f"` removes the folder
+      and `wc -l < "$f"` counts lines without printing the name. Files with other names are not
+      matched by the pattern.
+    points: 2
+    check:
+      on: server
+      run: |
+        f=/home/student/bin/count-lines.sh
+        [ -f $f ] || { echo "The file ~/bin/count-lines.sh does not exist yet."; exit 1; }
+        [ "$(head -c2 $f)" = '#!' ] || { echo "count-lines.sh must start with a #! line."; exit 1; }
+        su - student -c "test -x $f" || { echo "count-lines.sh is not executable."; exit 1; }
+        base=$(mktemp -d); chmod 755 $base
+        trap 'rm -rf "$base"' EXIT
+        for round in 1 2; do
+          d=$base/r$round; mkdir $d; chmod 755 $d
+          if [ $round = 1 ]; then
+            seq 1 5 > $d/beta.{{ext}}; seq 1 12 > $d/alpha.{{ext}}; : > $d/empty.{{ext}}
+            seq 1 3 > $d/notes.dat; seq 1 4 > $d/not{{ext}}; seq 1 2 > $d/old.{{ext}}.bak
+          else
+            seq 1 40 > $d/zeta.{{ext}}; seq 1 7 > $d/mid.{{ext}}; seq 1 9 > $d/other.xyz
+          fi
+          chmod 644 $d/*
+          expected=$(cd $d; for x in $(ls | LC_ALL=C sort); do case $x in *.{{ext}}) echo "$x $(wc -l < $x)";; esac; done)
+          out=$(timeout 20 su - student -c "timeout 8 $f $d" 2>/dev/null | awk '{$1=$1; print}')
+          [ "$out" = "$expected" ] || { echo "Wrong output for a folder with these files: $(ls $d | tr '\n' ' '). Expected one line per .{{ext}} file, sorted by name."; exit 1; }
+        done
+  - title: Use another command's exit code
+    text: |
+      Write `~/bin/is-running.sh NAME`. If a process whose name is exactly NAME is running, it prints
+      `NAME is running` and exits 0. Otherwise it prints `NAME is stopped` and exits 1. For example,
+      the cron service `crond` is running on this machine. A name that only contains part of a
+      process name, like `cron`, does not count.
+    hint: |
+      `pgrep -x NAME` exits 0 if a process with exactly that name exists, and prints its number.
+      Use `if pgrep -x "$1" >/dev/null; then ... else ... fi`. Be careful with `pgrep -f`: it
+      also looks at the whole command line, including your own script.
+    points: 2
+    check:
+      on: server
+      run: |
+        f=/home/student/bin/is-running.sh
+        [ -f $f ] || { echo "The file ~/bin/is-running.sh does not exist yet."; exit 1; }
+        [ "$(head -c2 $f)" = '#!' ] || { echo "is-running.sh must start with a #! line."; exit 1; }
+        su - student -c "test -x $f" || { echo "is-running.sh is not executable."; exit 1; }
+        pgrep -x crond >/dev/null || { echo "The crond service is not running, so this check cannot work."; exit 1; }
+        out=$(timeout 20 su - student -c "timeout 8 $f crond" 2>/dev/null); rc=$?
+        [ "$out" = "crond is running" ] && [ $rc -eq 0 ] || { echo "For crond (which is running) it should print 'crond is running' and exit 0."; exit 1; }
+        for n in nosuch$RANDOM cron; do
+          out=$(timeout 20 su - student -c "timeout 8 $f $n" 2>/dev/null); rc=$?
+          [ "$out" = "$n is stopped" ] && [ $rc -eq 1 ] || { echo "For $n (which is not a running process name) it should print '$n is stopped' and exit 1."; exit 1; }
+        done
+  - title: Putting it together
+    text: |
+      Write `~/bin/backup.sh DIR`. It copies every `.{{ext}}` file in DIR to the same name with `.bak`
+      added (`app.{{ext}}` becomes `app.{{ext}}.bak`, in the same folder), then prints `Copied N files`
+      where N is the number of files it copied. If DIR does not exist, it prints an error message
+      and exits with code **{{e_missing}}**.
+    hint: |
+      Combine what you have learned: `[ -d "$1" ]` tests for a folder, a `for` loop goes over the
+      files, `cp "$f" "$f.bak"` makes a copy, and a counter works with `n=$((n+1))`.
+    points: 2
+    check:
+      on: server
+      run: |
+        f=/home/student/bin/backup.sh
+        [ -f $f ] || { echo "The file ~/bin/backup.sh does not exist yet."; exit 1; }
+        [ "$(head -c2 $f)" = '#!' ] || { echo "backup.sh must start with a #! line."; exit 1; }
+        su - student -c "test -x $f" || { echo "backup.sh is not executable."; exit 1; }
+        base=$(mktemp -d); chmod 755 $base
+        trap 'rm -rf "$base"' EXIT
+        for round in 1 2; do
+          d=$base/r$round; mkdir $d; chmod 777 $d
+          if [ $round = 1 ]; then n=3; for x in a b c; do echo "data $x $RANDOM" > $d/$x.{{ext}}; done; echo keep > $d/skip.dat
+          else n=1; echo "only $RANDOM" > $d/solo.{{ext}}; echo keep > $d/skip.dat; fi
+          chmod 644 $d/*
+          out=$(timeout 20 su - student -c "timeout 8 $f $d" 2>/dev/null); rc=$?
+          [ $rc -eq 0 ] || { echo "backup.sh should exit 0 when the folder exists, but exited $rc."; exit 1; }
+          grep -qx "Copied $n files" <<<"$out" || { echo "With $n matching files it should print: Copied $n files"; exit 1; }
+          for x in $d/*.{{ext}}; do
+            cmp -s $x $x.bak || { echo "$(basename $x).bak is missing or is not a copy of $(basename $x)."; exit 1; }
+          done
+          [ ! -e $d/skip.dat.bak ] || { echo "Only .{{ext}} files should be copied."; exit 1; }
+          [ $(ls $d/*.bak | wc -l) -eq $n ] || { echo "There should be exactly $n .bak files."; exit 1; }
+        done
+        out=$(timeout 20 su - student -c "timeout 8 $f $base/nodir" 2>&1); rc=$?
+        [ $rc -eq {{e_missing}} ] || { echo "For a folder that does not exist, expected exit code {{e_missing}}, got $rc."; exit 1; }
+        [ -n "$out" ] || { echo "For a folder that does not exist, print an error message."; exit 1; }

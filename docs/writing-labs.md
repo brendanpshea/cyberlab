@@ -1,11 +1,13 @@
 # Writing labs
 
-A lab is one file, `site/labs/NAME.yaml`. Add `NAME` to `site/labs/index.yaml` to show it
-on the home page. `site/labs/first-network.yaml` is a good one to copy.
+A lab is one file, `site/labs/NAME.yaml`. To show it to students, add `NAME` to a course's
+`labs` list in `site/labs/index.yaml`. The list is in teaching order, and a lab may appear in more
+than one course. Write `{ lab: NAME, week: 3 }` instead of `NAME` to show a week number.
+`site/labs/first-network.yaml` is a good one to copy.
 
 ```yaml
 title: Short title
-course: Networking            # groups labs on the home page: Linux, Networking or Security
+course: Networking            # the subject: Linux, Networking or Security
 level: Beginner               # Beginner, Intermediate or Advanced
 minutes: 30
 summary: One sentence for the home page.
@@ -84,6 +86,7 @@ Then run the lab without a browser. Every task must fail at first and pass once 
 node tools/test-lab.mjs NAME
 node tools/test-lab.mjs NAME --seed "another student"
 node tools/test-lab.mjs NAME --shell client "ip addr"     # look inside a machine after setup
+node tools/test-lab.mjs --all                             # every lab in index.yaml
 ```
 
 Everything under `site/` is public, including the checks. `solutions/` is listed in `.gitignore`

@@ -34,6 +34,12 @@ pre code { padding: 0; background: none; overflow-wrap: normal; }
 .card { display: flex; flex-direction: column; padding: 16px 18px; border: 1px solid var(--rule); border-radius: 8px; background: #fff; color: inherit; text-decoration: none; }
 .card:hover { border-color: var(--link); }
 .card h3 { font-size: 17px; } .card p { margin: 6px 0 12px; font-size: 15px; } .card .facts { margin: auto 0 0; font-size: 13px; }
+.code, .card .code { margin: 0 0 4px; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--soft); }
+.card h2 { font-size: 20px; margin: 0; }
+.home header a { display: inline-block; margin-bottom: 20px; }
+.labs { list-style: none; margin: 32px 0 0; padding: 0; counter-reset: lab; display: grid; gap: 12px; }
+.labs li { counter-increment: lab; display: grid; grid-template-columns: 2.2em minmax(0, 1fr); align-items: start; }
+.labs li::before { content: counter(lab); padding-top: 15px; font-size: 20px; font-weight: 600; color: var(--soft); }
 .done { display: block; color: var(--link); font-weight: 600; }
 .start h1 { margin: 20px 0 8px; } .start form { margin-top: 28px; max-width: 440px; }
 label { display: block; font-weight: 600; margin-bottom: 4px; }
