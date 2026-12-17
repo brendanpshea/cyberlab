@@ -1,0 +1,120 @@
+title: Users, groups and file permissions
+course: Linux
+level: Beginner
+minutes: 30
+summary: Create a user and a group, build a shared folder that only the group can use, and fix files with the wrong permissions.
+vars:
+  user: { pick: [maya, tomas, priya, jonas, lena] }
+  group: { pick: [labteam, designers, builders, editors] }
+  project: { pick: [reports, drafts, designs, notes] }
+  tag: { token: 6 }
+machines:
+  box:
+    ip: none
+    setup: |
+      adduser -D -s /bin/bash visitor
+      mkdir -p /srv/archive/q3
+      printf 'name,salary\nconfidential,{{tag}}\n' > /srv/archive/q3/payroll-{{tag}}.csv
+      chmod 666 /srv/archive/q3/payroll-{{tag}}.csv
+      printf '#!/bin/sh\necho "backup complete {{tag}}"\n' > /home/student/backup.sh
+      chown student:users /home/student/backup.sh
+      chmod 644 /home/student/backup.sh
+intro: |
+  Every file on Linux has an **owner**, a **group** and a set of **permissions** for three
+  kinds of people: the owner, the group, and everyone else. In this lab you will manage
+  users and groups and decide who may read, write and enter your files.
+
+  You are signed in as `student` and can use `sudo` without a password. Another user,
+  `visitor`, already exists. They are not part of your project and must stay out of it.
+tasks:
+  - title: Create a user
+    text: |
+      Create a new user called `{{user}}` with a home folder. The account does not need a
+      password.
+    hint: "`sudo adduser -D {{user}}` or `sudo useradd -m {{user}}`. Then try `id {{user}}`."
+    check:
+      on: box
+      run: |
+        id {{user}} >/dev/null 2>&1 || { echo "There is no user called {{user}} yet."; exit 1; }
+        home=$(getent passwd {{user}} | cut -d: -f6)
+        [ -n "$home" ] && [ -d "$home" ] || { echo "The user {{user}} has no home folder."; exit 1; }
+  - title: Create a group
+    text: |
+      Create a group called `{{group}}` and make `{{user}}` a member of it. Do not add
+      `visitor`.
+    hint: "`sudo addgroup {{group}}`, then `sudo adduser {{user}} {{group}}`. `id {{user}}` lists a user's groups."
+    check:
+      on: box
+      run: |
+        getent group {{group}} >/dev/null || { echo "There is no group called {{group}} yet."; exit 1; }
+        id -nG {{user}} 2>/dev/null | tr ' ' '\n' | grep -qx {{group}} || { echo "{{user}} is not a member of {{group}} yet."; exit 1; }
+        id -nG visitor | tr ' ' '\n' | grep -qx {{group}} && { echo "visitor must not be in {{group}}."; exit 1; }
+        exit 0
+  - title: A folder for the group
+    text: |
+      Make a folder `/srv/{{project}}` that belongs to the group `{{group}}`. Members of the
+      group must be able to open it and create files in it. Everyone else must not be able to
+      look inside it at all.
+    hint: |
+      `sudo mkdir /srv/{{project}}`, then `sudo chgrp` to set the group and `sudo chmod` to set the
+      permissions. Group members need read, write and execute (`x` means "enter" for a folder).
+    check:
+      on: box
+      run: |
+        d=/srv/{{project}}
+        [ -d $d ] || { echo "The folder $d does not exist yet."; exit 1; }
+        [ "$(stat -c %G $d)" = {{group}} ] || { echo "The folder does not belong to the group {{group}} yet."; exit 1; }
+        su -s /bin/sh -c "test -r $d && test -w $d && test -x $d" {{user}} || { echo "{{user}} cannot read, write and enter the folder yet."; exit 1; }
+        su -s /bin/sh -c "test -r $d || test -w $d || test -x $d" visitor && { echo "visitor can still use the folder. Others must have no access."; exit 1; }
+        exit 0
+  - title: New files join the group
+    text: |
+      When {{user}} creates a file in the shared folder, it normally gets {{user}}'s own
+      group, so the rest of the team may not be able to use it. A special permission called
+      **setgid** on a folder makes new files inside it take the folder's group instead.
+
+      Turn it on for `/srv/{{project}}`. Then, as {{user}}, create a file called `welcome.txt`
+      in that folder, and check which group it has.
+    hint: |
+      `sudo chmod g+s /srv/{{project}}` (or `2770`). To act as another user, use
+      `sudo -u {{user}} touch /srv/{{project}}/welcome.txt`. Look at the result with `ls -l`.
+    check:
+      on: box
+      run: |
+        d=/srv/{{project}}
+        [ -g $d ] || { echo "The folder does not have the setgid permission yet."; exit 1; }
+        [ -f $d/welcome.txt ] || { echo "welcome.txt does not exist in the folder yet."; exit 1; }
+        [ "$(stat -c %U $d/welcome.txt)" = {{user}} ] || { echo "welcome.txt was not created by {{user}}."; exit 1; }
+        [ "$(stat -c %G $d/welcome.txt)" = {{group}} ] || { echo "welcome.txt does not belong to the group {{group}}. Was setgid already on when it was created?"; exit 1; }
+  - title: Make a script executable
+    text: |
+      Your home folder has a script `backup.sh` that will not run. Make it run for you,
+      and make sure nobody else can change it.
+    hint: "Look at `ls -l ~/backup.sh`. The `x` permission is what allows a file to be run. `chmod u+x` adds it for the owner."
+    check:
+      on: box
+      run: |
+        f=/home/student/backup.sh
+        [ -f $f ] || { echo "backup.sh is missing."; exit 1; }
+        out=$(su -s /bin/sh -c "$f" student 2>&1) && grep -q "backup complete {{tag}}" <<<"$out" || { echo "student still cannot run backup.sh."; exit 1; }
+        mode=$(stat -c %a $f)
+        [ $(( 0$mode & 022 )) -eq 0 ] || { echo "Other people can change backup.sh. Only the owner should be able to write to it."; exit 1; }
+  - title: Lock down a leaked file
+    text: |
+      Someone left a confidential file somewhere under `/srv/archive` that every user on the
+      machine can change. Find it and make sure other users can neither read nor change it. The
+      owner must still be able to read it, and the contents must stay as they are.
+    hint: |
+      `find /srv/archive -type f -perm -o+w` lists files that others can write to. Use
+      `ls -l` to see the permissions of what you find.
+    check:
+      on: box
+      run: |
+        f=/srv/archive/q3/payroll-{{tag}}.csv
+        [ -f $f ] || { echo "The confidential file has been moved or deleted."; exit 1; }
+        grep -q "confidential,{{tag}}" $f || { echo "The contents of the file have changed."; exit 1; }
+        su -s /bin/sh -c "test -r $f" visitor && { echo "visitor can still read the file."; exit 1; }
+        su -s /bin/sh -c "test -w $f" visitor && { echo "visitor can still change the file."; exit 1; }
+        [ $(( 0$(stat -c %a $f) & 002 )) -eq 0 ] || { echo "Everyone can still write to the file."; exit 1; }
+        [ -n "$(find /srv/archive -type f -perm -o+w)" ] && { echo "Another file under /srv/archive is still writable by everyone."; exit 1; }
+        exit 0

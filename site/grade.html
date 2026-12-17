@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Read lab reports · CyberLab</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <main class="home wide">
+    <a href="./">← All labs</a>
+    <h1 style="margin-top:20px">Read lab reports</h1>
+    <p>Add the report files your students turned in. They are read on this computer and not uploaded anywhere.</p>
+    <p class="muted">Checks run on the student's own computer, so a skilled student could forge a report. The notes column points out files worth a second look, and each report lists the commands that were typed.</p>
+    <div class="drop" id="drop"><label for="files">Drop report files here, or choose them</label><input type="file" id="files" accept=".json,application/json" multiple></div>
+    <div id="results"></div>
+  </main>
+  <script type="module" src="js/grade.js"></script>
+</body>
+</html>

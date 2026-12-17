@@ -1,0 +1,18 @@
+#!/bin/sh
+# Runs lab setup and checks sent by the web page over the second serial port.
+# Request:  <id> <timeout-seconds> <base64 script>\n
+# Reply:    \036<id> <exit code> <base64 output>\n
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root LC_ALL=C.UTF-8
+D=/run/labagent
+mkdir -p -m 700 $D
+stty -F /dev/ttyS1 raw -echo
+exec </dev/ttyS1 >/dev/ttyS1 2>/dev/null
+cd /root
+printf '\036ready 0 \n'
+while IFS=' ' read -r id tmo data; do
+    [ -n "$data" ] || continue
+    printf %s "$data" | base64 -d > $D/cmd
+    timeout "$tmo" bash $D/cmd </dev/null >$D/out 2>&1
+    rc=$?
+    printf '\036%s %s %s\n' "$id" "$rc" "$(tail -c 65536 $D/out | base64 -w0)"
+done

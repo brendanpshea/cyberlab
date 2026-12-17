@@ -1,0 +1,138 @@
+title: Services, logs and scheduled jobs
+course: Linux
+level: Intermediate
+minutes: 40
+summary: Stop a runaway process, repair and enable a web server, dig an answer out of a log, install a program and schedule a job.
+vars:
+  port: { min: 8000, max: 8999 }
+  flag: { token: 8 }
+  job: { pick: [reindex, thumbnailer, cruncher] }
+  a: { min: 20, max: 99 }
+  b: { min: 2, max: 250 }
+  hour: { min: 1, max: 5 }
+  minute: { min: 10, max: 55 }
+  pkg: { pick: [tree, figlet, ncdu] }
+machines:
+  server:
+    ip: none
+    setup: |
+      # a runaway job
+      mkdir -p /opt/jobs
+      printf '#!/bin/sh\nwhile :; do :; done\n' > /opt/jobs/{{job}}.sh
+      printf '#!/bin/sh\ndate > /var/log/report-last-run\n' > /opt/jobs/report.sh
+      chmod 755 /opt/jobs/*.sh
+      nice -n 10 sh /opt/jobs/{{job}}.sh </dev/null >/dev/null 2>&1 &
+      # a web site with a broken configuration
+      mkdir -p /var/www/shop /run/nginx
+      printf '<h1>Shop status</h1>\n<p>code {{flag}}</p>\n' > /var/www/shop/index.html
+      rm -f /etc/nginx/http.d/*.conf
+      cat > /etc/nginx/http.d/shop.conf <<'EOT'
+      server {
+          listen 80;
+          server_name _;
+          root /var/www/store
+          index index.html;
+      }
+      EOT
+      # a web log
+      mkdir -p /var/log/shop
+      awk 'BEGIN {
+        o[0] = "10.9.1.5"; o[1] = "10.9.1.6"; o[2] = "10.9.1.7"
+        p[0] = "/"; p[1] = "/products"; p[2] = "/cart"; p[3] = "/about"
+        for (i = 0; i < 90; i++) {
+          if (i % 6 == 5) { ip = "10.9.{{a}}.{{b}}"; st = 401; path = "/login" }
+          else { ip = o[i % 3]; st = 200; path = p[i % 4]; if (i == 13 || i == 40 || i == 71) { st = 404; path = "/old-page" } }
+          printf "%s - - [17/Dec/2026:10:%02d:%02d +0000] \"GET %s HTTP/1.1\" %d %d\n", ip, int(i / 2), (i * 7) % 60, path, st, 300 + i * 13
+        }
+      }' > /var/log/shop/access.log
+      chmod 644 /var/log/shop/access.log
+intro: |
+  A small web server has been having a bad day. Something is eating its processor, the
+  web site will not start, and nobody has looked at its logs. You are signed in as `student`
+  and can use `sudo` without a password.
+
+  This machine is slow and has very little memory, so a busy process makes everything
+  else feel sluggish. That is useful for noticing the first problem.
+tasks:
+  - title: Stop the runaway process
+    text: |
+      One program is using all of the processor. Find it and stop it, and make sure it is
+      really gone.
+    hint: |
+      `top` shows the busiest processes (press `q` to quit), or use `ps`. `kill PID` stops a
+      process by number. The process belongs to root, so use `sudo`.
+    check:
+      on: server
+      run: |
+        pgrep -f '[/]opt/jobs/{{job}}.sh' >/dev/null && { echo "The runaway process is still running."; exit 1; }
+        exit 0
+  - title: Repair the web server
+    text: |
+      The web site is meant to be served by **nginx**, but it will not start. The web page
+      lives in `/var/www/shop`. Fix the configuration in `/etc/nginx/http.d/shop.conf`, make
+      it listen on port `{{port}}` instead of 80, and start nginx. The page must open when
+      you fetch `http://localhost:{{port}}` with `curl`.
+    hint: |
+      `sudo nginx -t` tests a configuration and points at the line that is wrong. Edit with
+      `sudo nano /etc/nginx/http.d/shop.conf`. Start the service with `sudo rc-service nginx start`
+      (use `restart` after a change).
+    points: 2
+    check:
+      on: server
+      run: |
+        pgrep -x nginx >/dev/null || { echo "nginx is not running."; exit 1; }
+        body=$(curl -s -m 8 http://127.0.0.1:{{port}}/) || { echo "Nothing answers on port {{port}}."; exit 1; }
+        grep -q "{{flag}}" <<<"$body" || { echo "Something answers on port {{port}}, but it is not the shop page."; exit 1; }
+  - title: Start nginx at boot
+    text: |
+      Services started by hand are gone after a reboot. Make nginx start automatically
+      when the machine boots.
+    hint: "`sudo rc-update add nginx` adds a service to the default runlevel. `rc-update show` lists them."
+    check:
+      on: server
+      run: |
+        [ -e /etc/runlevels/default/nginx ] || [ -e /etc/runlevels/boot/nginx ] || { echo "nginx is not set to start at boot."; exit 1; }
+  - title: Read the log
+    text: |
+      The shop keeps its web log in `/var/log/shop/access.log`. Each line starts with the
+      visitor's address, and the status code (`401` means a failed login) comes after the
+      request. One address has failed to log in many times. Write that address, and nothing
+      else, into the file `answer.txt` in your home folder.
+    hint: |
+      `grep` selects lines, `awk '{print $1}'` prints the first column, `sort | uniq -c` counts
+      repeats, and `>` writes output to a file. The busiest visitor overall is not necessarily
+      the one failing logins.
+    points: 2
+    check:
+      on: server
+      run: |
+        f=/home/student/answer.txt
+        [ -s $f ] || { echo "answer.txt is missing or empty."; exit 1; }
+        grep -qw '10\.9\.{{a}}\.{{b}}' $f || { echo "answer.txt does not contain the right address."; exit 1; }
+        grep -q '10\.9\.1\.[567]' $f && { echo "answer.txt contains more than the one address."; exit 1; }
+        [ "$(wc -l < $f)" -le 2 ] || { echo "answer.txt should contain only the address."; exit 1; }
+  - title: Install a program
+    text: |
+      There is no internet, but this machine has a small local package repository. Install the
+      program `{{pkg}}` with the package manager.
+    hint: "`sudo apk add NAME`. `apk search NAME` looks for a package."
+    check:
+      on: server
+      run: |
+        apk info -e {{pkg}} >/dev/null 2>&1 || { echo "The package {{pkg}} is not installed."; exit 1; }
+        command -v {{pkg}} >/dev/null || { echo "{{pkg}} is installed but cannot be found."; exit 1; }
+  - title: Schedule a job
+    text: |
+      The script `/opt/jobs/report.sh` should run every day at {{hour}}:{{minute}} in the
+      morning. Set that up with cron. Give the time in the 24-hour format that cron uses.
+    hint: |
+      Each cron line is `minute hour day month weekday command`. `sudo crontab -e` edits root's
+      table in `vi` (for `nano`, use `sudo EDITOR=nano crontab -e`), and `sudo crontab -l` shows it.
+    check:
+      on: server
+      run: |
+        pgrep -x crond >/dev/null || { echo "The cron service is not running."; exit 1; }
+        cat /etc/crontabs/root /etc/crontabs/student 2>/dev/null | awk '
+          /^[ \t]*#/ { next }
+          $1 ~ /^[0-9]+$/ && $2 ~ /^[0-9]+$/ && $1 + 0 == {{minute}} && $2 + 0 == {{hour}} && $3 == "*" && $4 == "*" && $5 == "*" && index($0, "/opt/jobs/report.sh") { found = 1 }
+          END { exit !found }' || { echo "No cron entry runs report.sh daily at {{hour}}:{{minute}}."; exit 1; }

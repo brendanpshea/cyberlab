@@ -1,0 +1,111 @@
+.pv-root {
+  --pv-mono: ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  background: var(--bg, #0f1419);
+  color: var(--text, #d7dde4);
+  font: 13px/1.35 system-ui, sans-serif;
+}
+.pv-root[hidden], .pv-root [hidden] { display: none; }
+.pv-root *, .pv-root *::before, .pv-root *::after { box-sizing: border-box; }
+
+.pv-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 6px;
+  padding: 4px 6px;
+  background: var(--panel, #171d24);
+  border-bottom: 1px solid var(--line, #2a333d);
+  flex: none;
+}
+.pv-select, .pv-filter, .pv-btn {
+  height: 24px;
+  font: inherit;
+  color: var(--text, #d7dde4);
+  background: var(--bg, #0f1419);
+  border: 1px solid var(--line, #2a333d);
+  border-radius: 4px;
+}
+.pv-select { padding: 0 4px; max-width: 140px; }
+.pv-filter { flex: 1 1 140px; min-width: 100px; padding: 0 8px; font-family: var(--pv-mono); font-size: 12px; }
+.pv-btn { padding: 0 9px; cursor: pointer; white-space: nowrap; }
+.pv-btn:hover { border-color: var(--accent, #5cc8a5); }
+.pv-btn.pv-on { color: var(--bg, #0f1419); background: var(--accent, #5cc8a5); border-color: var(--accent, #5cc8a5); }
+.pv-select:focus-visible, .pv-filter:focus-visible, .pv-btn:focus-visible, .pv-list:focus-visible {
+  outline: 1px solid var(--accent, #5cc8a5);
+  outline-offset: -1px;
+}
+.pv-count { margin-left: auto; color: var(--muted, #8b98a5); font-size: 12px; white-space: nowrap; }
+
+.pv-list {
+  position: relative;
+  flex: 1 1 55%;
+  min-height: 70px;
+  overflow: auto;
+  font-family: var(--pv-mono);
+  font-size: 12px;
+}
+.pv-head, .pv-rows .pv-row { display: grid; grid-template-columns: 48px 66px 118px 118px 66px 52px minmax(240px, 1fr); min-width: 720px; }
+.pv-row { height: 20px; line-height: 20px; white-space: nowrap; }
+.pv-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--panel, #171d24);
+  color: var(--muted, #8b98a5);
+  border-bottom: 1px solid var(--line, #2a333d);
+  font-family: system-ui, sans-serif;
+  height: 22px;
+  line-height: 21px;
+}
+.pv-c { padding: 0 6px; overflow: hidden; text-overflow: ellipsis; }
+.pv-c-no, .pv-c-length { text-align: right; }
+.pv-body { position: relative; min-width: 720px; }
+.pv-rows { position: absolute; left: 0; right: 0; }
+.pv-rows .pv-row { cursor: default; border-bottom: 1px solid rgba(255, 255, 255, 0.025); }
+.pv-rows .pv-row:hover { background-image: linear-gradient(rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.05)); }
+.pv-rows .pv-row.pv-sel { background: var(--accent, #5cc8a5); color: var(--bg, #0f1419); }
+.pv-empty { position: sticky; left: 0; padding: 18px 12px; color: var(--muted, #8b98a5); font-family: system-ui, sans-serif; }
+
+.pv-p-tcp { background: rgba(110, 150, 220, 0.08); }
+.pv-p-udp { background: rgba(80, 190, 200, 0.08); }
+.pv-p-icmp, .pv-p-icmpv6 { background: rgba(210, 120, 200, 0.10); }
+.pv-p-arp { background: rgba(225, 195, 80, 0.10); }
+.pv-p-dns { background: rgba(70, 170, 230, 0.11); }
+.pv-p-dhcp { background: rgba(235, 150, 70, 0.10); }
+.pv-p-http { background: rgba(110, 200, 110, 0.11); }
+.pv-p-tls { background: rgba(160, 120, 230, 0.11); }
+.pv-p-ssh, .pv-p-telnet, .pv-p-ftp { background: rgba(230, 100, 100, 0.10); }
+.pv-p-ipv6, .pv-p-ipv4, .pv-p-ethernet { background: rgba(160, 170, 180, 0.07); }
+
+.pv-detail {
+  flex: 1 1 45%;
+  min-height: 60px;
+  overflow: auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 0 14px;
+  padding: 4px 8px;
+  border-top: 1px solid var(--line, #2a333d);
+  background: var(--panel, #171d24);
+}
+.pv-tree { flex: 1 1 200px; min-width: 200px; }
+.pv-hint { color: var(--muted, #8b98a5); padding: 6px 0; }
+.pv-layer-name { cursor: pointer; padding: 1px 4px; border-radius: 3px; font-weight: 600; }
+.pv-layer-name:hover { background: rgba(255, 255, 255, 0.05); }
+.pv-layer-name.pv-layer-sel { background: rgba(92, 200, 165, 0.22); }
+.pv-dim { color: var(--muted, #8b98a5); font-weight: 400; font-size: 12px; }
+.pv-field { padding-left: 20px; font-family: var(--pv-mono); font-size: 12px; overflow-wrap: anywhere; }
+.pv-label { color: var(--muted, #8b98a5); }
+
+.pv-hex { flex: 0 0 auto; font-family: var(--pv-mono); font-size: 12px; white-space: pre; }
+.pv-hexrow { display: flex; gap: 10px; height: 17px; line-height: 17px; }
+.pv-off { color: var(--muted, #8b98a5); }
+.pv-hexbytes { width: 49ch; }
+.pv-ascii { color: var(--muted, #8b98a5); }
+.pv-byte.pv-hl { background: var(--accent, #5cc8a5); color: var(--bg, #0f1419); }

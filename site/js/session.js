@@ -1,0 +1,101 @@
+// A running lab: its machines, the network between them, and the checks.
+import { Agent } from "./agent.js";
+import { Switch } from "./switch.js";
+import { configureScript } from "./lab.js";
+
+export class Session extends EventTarget {
+  // startVm(machine, emit) must return {run, stop, serial, frame, save, destroy}
+  constructor(lab, startVm) {
+    super();
+    this.lab = lab;
+    this.switch = new Switch(lab.hubs);
+    this.machines = new Map();
+    for (const machine of lab.machines) {
+      const m = { ...machine, status: "starting" };
+      m.ready = new Promise((resolve) => { m.loaded = resolve; });
+      m.vm = startVm(m, (message) => this.#receive(m, message));
+      m.agent = new Agent((bytes) => m.vm.serial(1, bytes));
+      this.machines.set(m.name, m);
+      for (const nic of m.nics) {
+        this.switch.connect({ machine: m.name, nic: nic.name, network: nic.network, vlan: nic.vlan, send: (f) => m.vm.frame(f) });
+      }
+    }
+  }
+
+  #emit(type, detail) { this.dispatchEvent(new CustomEvent(type, { detail })); }
+  #status(m, status) { m.status = status; this.#emit("status", { machine: m.name, status }); }
+
+  #receive(m, message) {
+    if (message.type === "ready") m.loaded();
+    else if (message.type === "error") { this.#status(m, "failed"); this.#emit("problem", { machine: m.name, message: message.message }); }
+    else if (message.type === "frame") this.switch.receive(m.name, message.data);
+    else if (message.port === 1) m.agent.receive(message.data);
+    else if (m.status === "ready") this.#emit("terminal", { machine: m.name, port: message.port, data: message.data });
+  }
+
+  // resumed: the machines come from saved work, so leave their configuration alone
+  async start({ resumed = false } = {}) {
+    await Promise.all([...this.machines.values()].map(async (m) => {
+      await m.ready;
+      await m.vm.run();
+      this.#status(m, "configuring");
+      if (resumed) {
+        await m.agent.run(`date -s @${Math.floor(Date.now() / 1000)}`);
+        this.#status(m, "ready");
+        return;
+      }
+      const result = await m.agent.run(configureScript(this.lab, m), 60);
+      if (result.code !== 0) this.#problem(m, "network setup", result);
+    }));
+    if (resumed) return;
+    // Setup scripts run after every machine has its network, in the order listed.
+    for (const m of this.machines.values()) {
+      if (m.setup) {
+        const result = await m.agent.run(`set -e\n${m.setup}`, 120);
+        if (result.code !== 0) this.#problem(m, "lab setup", result);
+      }
+    }
+    await Promise.all([...this.machines.values()].map(async (m) => {
+      this.#status(m, "ready");
+      // Fresh logins pick up the new hostname, groups and files.
+      await m.agent.run("pkill -KILL -t ttyS0; pkill -KILL -t ttyS2; true");
+    }));
+  }
+
+  #problem(m, step, { code, output }) {
+    this.#emit("problem", { machine: m.name, message: `${step} failed (exit ${code}): ${output.trim()}` });
+  }
+
+  type(machine, port, data) { this.machines.get(machine).vm.serial(port, data); }
+
+  resize(machine, port, rows, cols) {
+    const size = `rows ${rows} cols ${cols}`;
+    return this.machines.get(machine).agent.run(`echo ${size} > /run/winsize.ttyS${port}; chmod 644 /run/winsize.ttyS${port}; stty -F /dev/ttyS${port} ${size}`, 5);
+  }
+
+  // Resolves to {passed, message}. A failing check may print a line to guide the student.
+  async checkTask(index) {
+    for (const check of this.lab.tasks[index].check) {
+      const result = await this.machines.get(check.on).agent.run(check.run, check.timeout ?? 20);
+      if (result.code !== 0) {
+        const message = result.code === 124
+          ? (result.noReply ? result.output : "The check took too long.")
+          : result.output.trim().split("\n").pop();
+        return { passed: false, message };
+      }
+    }
+    return { passed: true, message: "" };
+  }
+
+  async save() {
+    const list = [...this.machines.values()];
+    await Promise.all(list.map((m) => m.vm.stop()));
+    try {
+      return Object.fromEntries(await Promise.all(list.map(async (m) => [m.name, await m.vm.save()])));
+    } finally {
+      await Promise.all(list.map((m) => m.vm.run()));
+    }
+  }
+
+  destroy() { for (const m of this.machines.values()) m.vm.destroy(); }
+}

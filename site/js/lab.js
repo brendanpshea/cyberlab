@@ -1,0 +1,114 @@
+// Reads a lab definition and fills in per-student values. See docs/writing-labs.md.
+
+export function hashSeed(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return h;
+}
+
+function random(seed) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// vars: {port: {min: 8000, max: 8999}, user: {pick: [alice, bob]}, flag: {token: 8}, name: fixed}
+export function pickVars(vars = {}, seedText = "") {
+  const out = {};
+  for (const [name, rule] of Object.entries(vars)) {
+    const next = random(hashSeed(`${seedText}/${name}`)); next();
+    if (rule?.pick) out[name] = rule.pick[Math.floor(next() * rule.pick.length)];
+    else if (rule?.token) out[name] = Array.from({ length: rule.token }, () => Math.floor(next() * 16).toString(16)).join("");
+    else if (rule?.max !== undefined) out[name] = rule.min + Math.floor(next() * (rule.max - rule.min + 1));
+    else out[name] = rule;
+  }
+  return out;
+}
+
+function fill(value, vars) {
+  if (typeof value === "string") {
+    return value.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, name) => {
+      if (!(name in vars)) throw new Error(`Unknown value {{${name}}} in lab`);
+      return vars[name];
+    });
+  }
+  if (Array.isArray(value)) return value.map((v) => fill(v, vars));
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v, vars)]));
+  return value;
+}
+
+// data: the parsed YAML. seed: the student's name, so each student gets stable values.
+export function prepareLab(data, id, seed = "") {
+  const vars = pickVars(data.vars, `${id}/${seed.trim().toLowerCase()}`);
+  const { vars: _, ...rest } = data;
+  const lab = { id, course: "General", hosts: true, hubs: [], ...fill(rest, vars), vars };
+  if (!lab.title || !lab.machines || !lab.tasks?.length) throw new Error(`Lab ${id} needs title, machines and tasks`);
+
+  const networks = [];
+  let mac = 0;
+  lab.machines = Object.entries(lab.machines).map(([name, m]) => {
+    m = m ?? {};
+    // networks: {lan: 10.0.1.1/24, wan: 10.0.2.1/24} gives eth0 and eth1 in that order
+    const cards = Object.entries(m.networks ?? { [m.network ?? "lan"]: m.ip ?? "none" });
+    const nics = cards.map(([network, address], i) => {
+      if (!networks.includes(network)) networks.push(network);
+      mac++;
+      return {
+        name: `eth${i}`, network, address: address ?? "none",
+        mac: `02:00:00:00:00:${mac.toString(16).padStart(2, "0")}`,
+        vlan: cards.length > 1 ? 101 + i : 0,
+      };
+    });
+    return { name, label: m.label ?? name, gateway: m.gateway, dns: m.dns, forward: !!m.forward, setup: m.setup ?? "", nics };
+  });
+  lab.networks = networks;
+  const names = new Set(lab.machines.map((m) => m.name));
+  lab.tasks = lab.tasks.map((t, i) => {
+    const checks = [t.check].flat().filter(Boolean);
+    if (!checks.length) throw new Error(`Task ${i + 1} of ${id} has no check`);
+    for (const c of checks) if (!names.has(c.on)) throw new Error(`Task ${i + 1} of ${id} checks unknown machine "${c.on}"`);
+    return { points: 1, ...t, check: checks };
+  });
+  return lab;
+}
+
+// The script that turns a freshly restored snapshot into one particular lab machine.
+export function configureScript(lab, machine) {
+  const entropy = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(64))));
+  const interfaces = ["auto lo", "iface lo inet loopback", ""];
+  for (const nic of machine.nics) {
+    interfaces.push(`auto ${nic.name}`);
+    if (nic.address === "none") interfaces.push(`iface ${nic.name} inet manual`);
+    else if (nic.address === "dhcp") interfaces.push(`iface ${nic.name} inet dhcp`);
+    else {
+      interfaces.push(`iface ${nic.name} inet static`, `    address ${nic.address}`);
+      // The gateway belongs on the first card with an address
+      if (machine.gateway && nic === machine.nics.find((n) => n.address !== "none")) interfaces.push(`    gateway ${machine.gateway}`);
+    }
+    interfaces.push("");
+  }
+  const hosts = ["127.0.0.1\tlocalhost", "::1\tlocalhost", `127.0.1.1\t${machine.name}`];
+  if (lab.hosts) {
+    for (const m of lab.machines) {
+      const ip = m.nics.map((n) => n.address).find((a) => a.includes("/"));
+      if (ip && m !== machine) hosts.push(`${ip.split("/")[0]}\t${m.name}`);
+    }
+  }
+  const file = (path, lines) => `cat > ${path} <<'LAB_EOF'\n${lines.join("\n")}\nLAB_EOF`;
+  return [
+    `date -s @${Math.floor(Date.now() / 1000)} >/dev/null`,
+    `echo ${entropy} | base64 -d | labseed`,
+    `echo ${machine.name} > /etc/hostname; hostname ${machine.name}`,
+    file("/etc/labnet.conf", machine.nics.map((n) => `${n.name} ${n.mac} ${n.vlan}`)),
+    file("/etc/network/interfaces", interfaces),
+    file("/etc/hosts", hosts),
+    // Without a DNS server, give up on lookups quickly: many programs wait for them at startup.
+    machine.dns ? `echo nameserver ${machine.dns} > /etc/resolv.conf` : "echo options timeout:1 attempts:1 > /etc/resolv.conf",
+    machine.forward ? "echo net.ipv4.ip_forward=1 > /etc/sysctl.d/90-lab.conf; sysctl -qw net.ipv4.ip_forward=1" : "",
+    "labnet",
+    "ifup -a",
+  ].join("\n");
+}

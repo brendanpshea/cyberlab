@@ -1,0 +1,25 @@
+#!/bin/sh
+# Creates this machine's network cards from /etc/labnet.conf:  <name> <mac> <vlan>
+# vlan 0 is the physical card itself. Machines with several cards get one VLAN per
+# card, because the emulator has a single physical card; the page's switch adds and
+# removes the tags.
+CONF=/etc/labnet.conf
+[ -s $CONF ] || exit 0
+modprobe virtio_net 2>/dev/null
+while read -r name mac vlan; do
+    [ -n "$name" ] || continue
+    if [ "$vlan" = 0 ]; then
+        ip link set "$name" down
+        ip link set "$name" address "$mac"
+    else
+        modprobe 8021q
+        if [ ! -e /sys/class/net/trunk0 ]; then
+            ip link set eth0 down
+            ip link set eth0 name trunk0
+            sysctl -qw net.ipv6.conf.trunk0.disable_ipv6=1
+            ip link set trunk0 up
+        fi
+        [ -e "/sys/class/net/$name" ] ||
+            ip link add link trunk0 name "$name" address "$mac" type vlan id "$vlan"
+    fi
+done < $CONF

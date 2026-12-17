@@ -1,0 +1,44 @@
+title: Two machines, one network
+course: Networking
+level: Beginner
+minutes: 20
+summary: Find your way around two Linux machines, connect them, and serve a web page from one to the other.
+vars:
+  octet: { min: 20, max: 99 }
+machines:
+  server: { ip: 10.0.0.10/24 }
+  client: { ip: none }
+intro: |
+  Two Linux machines are plugged into the same switch. **server** is already on the
+  network at `10.0.0.10`. **client** has a network card, but nobody has given it an address.
+
+  Click a machine's tab to use it. You are signed in as `student` and can use `sudo`
+  without a password.
+tasks:
+  - title: Give the client an address
+    text: |
+      On **client**, look at the network cards with `ip addr`. Then give `eth0` the
+      address `10.0.0.{{octet}}/24` and make sure the card is up.
+    hint: "`sudo ip addr add ADDRESS/24 dev eth0`, then `sudo ip link set eth0 up`."
+    check:
+      on: client
+      run: |
+        ip -4 -o addr show dev eth0 | grep -q ' 10.0.0.{{octet}}/24 ' || { echo "eth0 does not have the address 10.0.0.{{octet}}/24 yet."; exit 1; }
+        ip link show eth0 | grep -q 'state UP\|LOWER_UP' || { echo "eth0 has the address but is not up."; exit 1; }
+  - title: Reach the server
+    text: From **client**, `ping` the server. Press `Ctrl+C` to stop.
+    hint: "`ping 10.0.0.10`"
+    check:
+      on: client
+      run: ping -c1 -W3 10.0.0.10 >/dev/null || { echo "The client cannot reach 10.0.0.10."; exit 1; }
+  - title: Serve a page
+    text: |
+      On **server**, make a folder called `site` in your home folder with an `index.html`
+      that contains the word `hello`. Serve that folder on port 8080, and leave it running.
+      Then fetch it from **client** with `curl`.
+    hint: "Inside the folder, run `httpd -f -v -p 8080`. It prints a line for every visitor."
+    check:
+      on: client
+      run: |
+        page=$(curl -s -m 8 http://10.0.0.10:8080/) || { echo "Nothing answered on port 8080 of the server."; exit 1; }
+        grep -qi hello <<<"$page" || { echo "The server answered, but the page does not contain hello."; exit 1; }

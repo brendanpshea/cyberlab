@@ -1,0 +1,14 @@
+#!/sbin/openrc-run
+description="Create the lab network cards"
+depend() {
+    need localmount
+    after modules
+    before networking
+}
+start() {
+    # The default of 8 MB makes every small file read very slow in the emulator.
+    echo 128 > /sys/block/sda/queue/read_ahead_kb
+    ebegin "Creating network cards"
+    /usr/local/sbin/labnet
+    eend $?
+}

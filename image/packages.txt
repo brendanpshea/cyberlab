@@ -1,0 +1,7 @@
+alpine-base agetty openrc linux-virt linux-firmware-none syslinux
+bash bash-completion coreutils findutils grep sed gawk diffutils file less nano vim
+shadow sudo util-linux procps-ng psmisc e2fsprogs acl attr tar gzip bzip2 xz zip unzip rsync
+mandoc man-pages coreutils-doc findutils-doc grep-doc sed-doc tar-doc shadow-doc sudo-doc
+util-linux-doc procps-ng-doc iproute2-doc openssh-doc nftables-doc nmap-doc tcpdump-doc acl-doc
+iproute2 iputils bind-tools dnsmasq nginx openssh curl netcat-openbsd tcpdump nmap nmap-scripts
+nftables iptables traceroute mtr socat tmux openssl gnupg python3 jq strace lsof busybox-extras bc mandoc-apropos hydra arp-scan

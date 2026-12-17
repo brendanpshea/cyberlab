@@ -1,0 +1,89 @@
+# Writing labs
+
+A lab is one file, `site/labs/NAME.yaml`. Add `NAME` to `site/labs/index.yaml` to show it
+on the home page. `site/labs/first-network.yaml` is a good one to copy.
+
+```yaml
+title: Short title
+course: Networking            # groups labs on the home page: Linux, Networking or Security
+level: Beginner               # Beginner, Intermediate or Advanced
+minutes: 30
+summary: One sentence for the home page.
+
+vars:                         # values that differ between students, used as {{name}} anywhere below
+  port: { min: 8000, max: 8999 }
+  user: { pick: [alice, bob, carol] }
+  flag: { token: 8 }          # 8 random hex digits
+
+machines:                     # 1 to 4 machines, shown as tabs in this order
+  server: { ip: 10.0.0.10/24 }
+  client:
+    ip: none                  # an address, none (student sets it up) or dhcp
+    gateway: 10.0.0.1
+    dns: 10.0.0.10
+    setup: |                  # bash, runs as root before the student starts; any error is reported
+      echo secret > /root/notes.txt
+  router:
+    networks: { lan: 10.0.1.1/24, wan: 10.0.2.1/24 }   # several cards: eth0, then eth1
+    forward: true             # turn on IP forwarding
+
+hosts: false                  # optional: do not put the machines' names in /etc/hosts
+hubs: [lan]                   # optional: this network shows every frame to every machine
+
+intro: |                      # Markdown, shown above the tasks
+tasks:
+  - title: Short name
+    text: |                   # Markdown: what to achieve
+    hint: Optional Markdown, hidden until the student asks.
+    points: 2                 # optional, 1 if missing
+    check:                    # one check, or a list that must all pass
+      on: client              # the machine that runs the check, as root, with bash
+      run: |
+        ping -c1 -W3 10.0.0.10 >/dev/null || { echo "The client cannot reach the server."; exit 1; }
+      timeout: 20             # optional, seconds
+```
+
+## What a check should do
+
+- **Exit code 0 means passed.** On failure the last line of output is shown to the student, so
+  print one sentence that says what is still wrong without giving away the answer.
+- **Check the result, not the commands.** Any correct solution should pass.
+- **Check from where it matters.** Test a firewall rule from another machine, and test that the
+  traffic that should still work does work.
+- **A task must not pass before the student has done anything.**
+- Earlier tasks must still pass when the lab is finished.
+- Checks must not change anything on the machine.
+- Give network commands a time limit (`curl -m 8`, `ping -W3`, `nc -w3`).
+
+## What the machines have
+
+Alpine Linux, 32-bit, 128 MB of memory, OpenRC services (`rc-service`, `rc-update`), no internet.
+The student signs in as `student` (password `student`) with passwordless `sudo`. The installed
+programs are in `image/packages.txt`. `apk add` can install the ones in `image/repo-packages.txt`.
+
+The emulator is many times slower than a real computer. Avoid RSA keys, large hashes and
+full `nmap -p-` scans. The first
+`python3` command takes up to 20 seconds and later ones about 4, so use `httpd`, `nginx`, `nc` or
+`socat` for servers, and `bash` or `awk` in checks.
+
+## Testing
+
+Write `solutions/NAME.yaml`, one list of steps per task. Steps run as `student` (or `as: root`),
+and `{{name}}` values work there too:
+
+```yaml
+- - { on: client, run: "sudo ip addr add 10.0.0.5/24 dev eth0" }
+- []                          # nothing more to do for task 2
+```
+
+Then run the lab without a browser. Every task must fail at first and pass once it is solved:
+
+```
+node tools/test-lab.mjs NAME
+node tools/test-lab.mjs NAME --seed "another student"
+node tools/test-lab.mjs NAME --shell client "ip addr"     # look inside a machine after setup
+```
+
+Everything under `site/` is public, including the checks. `solutions/` is listed in `.gitignore`
+so that answer keys are never published by accident. Back that folder up somewhere else, or, if
+the repository is private, remove the line from `.gitignore`.

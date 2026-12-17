@@ -1,0 +1,61 @@
+# CyberLab
+
+Linux, networking and security labs on real virtual machines that run inside the browser.
+There is no server: the site is a folder of static files.
+
+- Each machine is Alpine Linux running in [v86](https://github.com/copy/v86), an x86 emulator
+  written in WebAssembly, in its own web worker.
+- A virtual Ethernet switch joins the machines. Students can watch its traffic and download it
+  as a `.pcap` file. Nothing reaches the internet.
+- "Check" runs a script inside the machines, so labs grade the result and not the commands.
+
+## Try it
+
+```
+npm install
+npm start
+```
+
+Then open http://localhost:8000.
+
+## Write a lab
+
+See [docs/writing-labs.md](docs/writing-labs.md). A lab is one YAML file, and
+`node tools/test-lab.mjs NAME` tests it without a browser.
+
+## Grading
+
+Students press **Download report** and turn in the file. Open `grade.html` on the site (linked at
+the bottom of the home page) to read a batch of reports and export a CSV.
+
+The checks run on the student's computer, so reports are evidence and not proof. Edited files and
+shared sessions are flagged, and each report lists the commands that were typed, but someone who
+studies the code could forge one. For work that counts heavily, watch students finish in class.
+
+## Publish on GitHub Pages
+
+Push to a GitHub repository, then choose **Settings > Pages > Source: GitHub Actions**.
+`.github/workflows/pages.yml` publishes the `site` folder on every push to `main`.
+
+## Layout
+
+| Folder | Contents |
+|---|---|
+| `site/` | The website. No build step. |
+| `site/labs/` | The labs |
+| `site/vm/` | The machine image: a snapshot (about 34 MB, downloaded at the start of a lab) and disk pieces (loaded when needed) |
+| `site/vendor/` | Libraries copied by `npm run vendor` |
+| `image/` | Recipe for the machine image |
+| `tools/` | Local server, lab tester, image tools |
+| `solutions/` | Answer keys for the lab tester. Not in git. |
+
+## Change the machines
+
+Edit `image/packages.txt` or `image/setup.sh`, then rebuild on Windows with WSL:
+
+```
+powershell -ExecutionPolicy Bypass -File image/build-all.ps1
+```
+
+This takes about five minutes. Saved labs from the old image can no longer be opened, so do it between
+classes. Every rebuild also adds roughly 150 MB to the repository's history.

@@ -1,0 +1,5 @@
+node_modules/
+build/
+
+# Answer keys. Ignored so they are never published by accident; see docs/writing-labs.md.
+solutions/
