@@ -19,6 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node tools/test-packets.mjs
+      - run: node tools/image.mjs get
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site

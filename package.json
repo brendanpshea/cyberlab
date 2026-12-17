@@ -1,10 +1,12 @@
 {
   "name": "cyberlab",
   "private": true,
+  "repository": "github:brendanpshea/cyberlab",
   "type": "module",
   "scripts": {
     "start": "node tools/serve.mjs",
-    "vendor": "node tools/vendor.mjs"
+    "vendor": "node tools/vendor.mjs",
+    "image": "node tools/image.mjs get"
   },
   "devDependencies": {
     "@xterm/addon-fit": "^0.11.0",

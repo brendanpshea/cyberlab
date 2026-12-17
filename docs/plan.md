@@ -125,7 +125,7 @@ Size is relative effort: S, M or L.
 | 3 | **Blank second disk** on each machine, kept in saved work. Loop devices are the fallback. | L9 | M |
 | 4 | **Written questions** in the lab panel: short answers and multiple choice, included in the report. Some can be checked automatically, others are read by the instructor. | S12, and "explain why" questions everywhere | M |
 | 5 | **Course pages**: labs grouped by course and week. The home page will not work as a flat list of 41. | All | S |
-| 6 | **Keep images out of git.** Each rebuild adds about 130 MB for good, and the repository is already 270 MB. Publish images as release files that the deploy step fetches. | Frequent rebuilds | M |
+| 6 | **Keep images out of git.** Done: images are stored as GitHub release files, so a rebuild no longer makes the repository bigger. | Frequent rebuilds | Done |
 | 7 | **Unplug a cable**: a button to cut a link. The virtual switch can do it, but the page has no control for it. | N7, N15 | S |
 
 ### Debian trial
@@ -205,7 +205,7 @@ computing: large scans, RSA key generation, password cracking at scale, and long
    pages. With the live labs, each course then has five or six labs.
 2. **Debian trial**, alongside step 1, because its result decides the shape of COMP 1010.
 3. **Classroom pilot** of one live lab. Fix what it shows before writing more.
-4. **One image rebuild**: move images out of git first, then add the packages, the second disk, and
+4. **One image rebuild**: add the packages, the second disk, and
    Debian if it passed.
 5. **Labs that depend on it**: L7 to L10, L12, N7, N12, N14, S6, S8 to S11.
 6. **The rest**: written questions with S12, then L6, L11, N3, N6, N10, N11, N13, S5, and the capstones

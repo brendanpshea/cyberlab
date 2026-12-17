@@ -13,6 +13,7 @@ There is no server: the site is a folder of static files.
 
 ```
 npm install
+npm run image      # downloads the machine image, about 130 MB
 npm start
 ```
 
@@ -45,7 +46,7 @@ Push to a GitHub repository, then choose **Settings > Pages > Source: GitHub Act
 |---|---|
 | `site/` | The website. No build step. |
 | `site/labs/` | The labs |
-| `site/vm/` | The machine image: a snapshot (about 24 MB, downloaded at the start of a lab) and disk pieces (loaded when needed) |
+| `site/vm/` | The machine image, from a GitHub release: a snapshot (about 24 MB, downloaded at the start of a lab) and disk pieces (loaded when needed) |
 | `site/vendor/` | Libraries copied by `npm run vendor` |
 | `image/` | Recipe for the machine image |
 | `tools/` | Local server, lab tester, image tools |
@@ -59,9 +60,17 @@ Edit `image/packages.txt` or `image/setup.sh`, then rebuild on Windows with WSL:
 powershell -ExecutionPolicy Bypass -File image/build-all.ps1
 ```
 
-This takes about five minutes. The first time, it also builds the machines' own Linux kernel
+Then upload the new image to a GitHub release (sign in once with `gh auth login`) and commit
+`site/vm/image.json`, which tells the site which image to use:
+
+```
+node tools/image.mjs publish
+```
+
+Images are never committed. Delete a release only when no published version of the site uses it.
+
+Building takes about five minutes. The first time, it also builds the machines' own Linux kernel
 (`image/kernel.sh`), which takes about half an hour. That kernel and its lighter core tools start
 programs about twice as fast as the stock ones.
 
-Saved labs from the old image can no longer be opened, so do it between
-classes. Every rebuild also adds roughly 150 MB to the repository's history.
+Saved labs from the old image can no longer be opened, so do it between classes.
