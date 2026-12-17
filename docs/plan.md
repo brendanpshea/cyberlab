@@ -1,0 +1,224 @@
+# Plan: CyberLab for intro Linux, networking and cybersecurity
+
+Written December 17, 2026. The goal is enough labs for about one a week in each of three courses:
+COMP 1010 Linux Operating System, COMP 1080 Networking Protocols and Analysis, and COMP 2048
+Introduction to Cybersecurity.
+
+## Summary
+
+- **The platform can carry most of all three courses.** Seven labs are live. This plan lists 34
+  more. 20 of them need nothing but writing.
+- **The largest gap is mainstream Linux.** Our machines run Alpine, which has no `apt` and no
+  systemd. Linux+ and most employers expect both, so COMP 1010 needs a second, Debian-based
+  machine. Nobody has tried that here yet, and it is the biggest risk in the plan.
+- **Debian would cover 3 labs. The other 11 need small additions:** one batch of packages, a blank second disk, and written
+  questions.
+- **Some topics belong elsewhere:** Windows, Rocky Linux, Cisco IOS, Wi-Fi radio, cabling, and
+  large security tools such as a full SIEM.
+- **Recommended order:** write the labs that need nothing new, try Debian early, then do all image
+  changes in one batch. Run one lab with a real class before writing the rest.
+
+## Which exams to aim for
+
+| Course | Exam | Status |
+|---|---|---|
+| COMP 1010 | Linux+ XK0-006 | Current. CompTIA estimates retirement in 2028. |
+| COMP 1080 | Network+ N10-009 | Current. CompTIA estimates retirement in 2027. No successor appears on its page. |
+| COMP 2048 | Security+ SY0-801 | Launched November 17, 2026. The older SY0-701 retires June 11, 2027 (English). |
+
+The cyber labs below target SY0-801. They were matched to CompTIA's published domain summaries, not
+to the full objective lists, and the courses' official outcomes still need to be checked against them.
+
+## Labs
+
+**Needs** says what must exist first:
+
+- **Live**: on the site now, and passes the automated test
+- **Nothing**: can be written today
+- **Packages**, **Disk**, **Questions**, **Debian**: see [Infrastructure](#infrastructure)
+
+### Linux (COMP 1010)
+
+| # | Lab | Needs |
+|---|---|---|
+| L1 | Getting around: the shell, paths, finding files, reading the manual | Nothing |
+| L2 | Text tools: pipes, `grep`, `sed`, `awk` on real logs | Nothing |
+| L3 | Users, groups and file permissions | Live |
+| L4 | Services, logs and scheduled jobs | Live |
+| L5 | Shell scripts: variables, tests, loops, exit codes | Nothing |
+| L6 | Backups: `tar`, `rsync`, a scheduled job, and a restore that is really tested | Nothing |
+| L7 | Software with `apt`: repositories, versions, broken dependencies | Debian |
+| L8 | systemd: units, timers and the journal | Debian |
+| L9 | Disks: partitions, file systems, `/etc/fstab`, LVM, RAID | Packages, Disk |
+| L10 | Harden a server: password rules, `sudo`, SSH, `ufw` | Debian |
+| L11 | What a container is: build one from namespaces and a root folder | Nothing |
+| L12 | Git: track, undo and merge configuration changes | Packages |
+| L13 | Capstone: a server with several faults (full disk, dead service, wrong permissions, bad route) | Nothing |
+
+L4 covers a lot for one session. It may work better split in two. "First network" (N1) can also
+serve as the Linux networking lab.
+
+### Networking (COMP 1080)
+
+The chapter numbers are from the course notes.
+
+| # | Lab | Chapter | Needs |
+|---|---|---|---|
+| N1 | Two machines, one network | 1 | Live |
+| N2 | Follow one web request through the layers in the packet viewer | 1 | Nothing |
+| N3 | How a switch learns, then VLANs and a trunk | 3 | Nothing |
+| N4 | ARP: local and remote addresses, and what a wrong mask does | 4 | Nothing |
+| N5 | Subnets and routing | 4, 5 | Live |
+| N6 | NAT and port forwarding on an edge router | 5 | Nothing |
+| N7 | OSPF: three routers, one failed link | 5 | Packages |
+| N8 | DHCP and DNS | 6 | Live |
+| N9 | TCP and UDP: handshake, refused or filtered ports, loss and delay | 6 | Nothing |
+| N10 | IPv6: link-local addresses and SLAAC | 6 | Nothing |
+| N11 | HTTPS: certificates, trust and common errors | 7 | Nothing |
+| N12 | Monitoring: central syslog, SNMP and a performance baseline | 8 | Packages |
+| N13 | Zones: build a screened subnet | 11 | Nothing |
+| N14 | VPN with WireGuard, and an SSH jump host | 13 | Packages |
+| N15 | Capstone: find the faults in a network that "just stopped working" | all | Nothing |
+
+Chapters 2 (cabling) and 12 (wireless) stay with hands-on work or Packet Tracer. Chapters 9 and 10
+are covered by the cyber labs S2, S5 and S9. Chapter 14 (cloud and data center) has no lab. A VXLAN
+overlay is possible but is beyond an intro course.
+
+### Cybersecurity (COMP 2048)
+
+| # | Lab | SY0-801 domain | Needs |
+|---|---|---|---|
+| S1 | Scan your server, then lock it down | Operations | Live |
+| S2 | Sniffing passwords, then switching to SSH | Threats | Live |
+| S3 | Passwords: hashes, salts, guessing attacks and lockout | Threats | Nothing |
+| S4 | Cryptography: hashes, signatures, and your own certificate authority | General concepts | Nothing |
+| S5 | Least privilege: audit accounts and remove what is not needed | Operations | Nothing |
+| S6 | Web flaws: SQL and command injection, then the fix | Threats | Packages |
+| S7 | Incident response: rebuild a timeline from logs, contain, recover | Operations | Nothing |
+| S8 | Intrusion detection: write a rule, trigger it, tune out a false alarm | Operations | Packages |
+| S9 | On-path attack with ARP spoofing, and how to detect it | Threats | Packages |
+| S10 | Forensics: recover deleted files from a disk image and protect the evidence | Operations | Packages |
+| S11 | Ransomware drill: encrypted files, backups and encryption at rest | Architecture | Packages |
+| S12 | Risk register: turn scan results into ranked risks and a short policy | Program management | Questions |
+| S13 | Capstone: attack and defend a small company network | all | Nothing |
+
+The 14% of the exam on governance and risk is mostly reading, writing and discussion. S12 is the only
+lab for it. AI-related risks are also better handled outside the virtual machines.
+
+## Infrastructure
+
+### What already works
+
+Tested inside a lab machine on December 17: VLAN-aware bridges with spanning tree, network
+namespaces, WireGuard interfaces, bonding, GRE, VXLAN, NAT, simulated delay and loss, IPv6, file
+systems on loop devices, and creating a certificate. The namespaces matter: one machine can hold
+several light "virtual hosts", so N7 and S13 do not have to fit in four machines.
+
+### What to build
+
+Size is relative effort: S, M or L.
+
+| | Item | Unlocks | Size |
+|---|---|---|---|
+| 1 | **Debian trial.** See below. | L7, L8, L10 | M to try, L to finish |
+| 2 | **Package batch.** See below. | 10 labs | S |
+| 3 | **Blank second disk** on each machine, kept in saved work. Loop devices are the fallback. | L9 | M |
+| 4 | **Written questions** in the lab panel: short answers and multiple choice, included in the report. Some can be checked automatically, others are read by the instructor. | S12, and "explain why" questions everywhere | M |
+| 5 | **Course pages**: labs grouped by course and week. The home page will not work as a flat list of 41. | All | S |
+| 6 | **Keep images out of git.** Each rebuild adds about 130 MB for good, and the repository is already 270 MB. Publish images as release files that the deploy step fetches. | Frequent rebuilds | M |
+| 7 | **Unplug a cable**: a button to cut a link. The virtual switch can do it, but the page has no control for it. | N7, N15 | S |
+
+### Debian trial
+
+Debian 12 is the candidate. It is the last release with full 32-bit support, with security updates
+until June 30, 2028. Debian 13 has no 32-bit kernel or installer. That gives this option about 18
+months before we would need a 64-bit emulator or another plan. We would use our own kernel, so only
+the programs come from Debian.
+
+Continue only if the trial meets these targets in Chrome on a typical classroom computer:
+
+- A lab with two Debian machines is ready within 30 seconds.
+- `systemctl status` answers within about 3 seconds.
+- `apt install` of a small package from a repository on the disk finishes within a minute.
+- Two machines stay stable for a full class period.
+
+The site must also learn to offer more than one image, with each lab choosing its own. If the trial
+fails, L7, L8 and L10 move to a conventional virtual machine. The other Linux labs are unaffected.
+
+### Package batch
+
+All of these are available for our version of Alpine. The sizes are what each adds to the disk, which
+has 318 MB free.
+
+| For | Packages | MB |
+|---|---|---|
+| L9, S11 | lvm2, mdadm, parted, sfdisk, cryptsetup, quota-tools | 7 |
+| L12 | git | 7 |
+| N7 | frr | 22 |
+| N12 | rsyslog, logrotate, net-snmp, iperf3 | 6 |
+| N14 | wireguard-tools | under 1 |
+| S6 | php84 with SQLite | 8 |
+| S8 | suricata or snort | 9 to 15 |
+| S9 | an ARP spoofing tool, still to be chosen: the usual ones are not packaged | ? |
+| S10 | sleuthkit, testdisk | 37 |
+
+Together that is roughly 100 MB, so the disk does not need to grow. **Only availability and size are
+known.** Each program must still be tried at our speed and in 128 MB of memory. The intrusion
+detection tools are the most doubtful. If neither fits, S8 can use `nftables` logging and `tcpdump`.
+
+A larger set of tools was ruled out: `john`, `hashcat`, `sqlmap`, `gobuster`, `metasploit` and
+`zeek` are not packaged for 32-bit Alpine. S3 is designed around `hydra` and a small script instead.
+
+A kernel rebuild (about 30 minutes) would be needed for `auditd`, AppArmor, or memory limits on
+containers. No lab in this plan needs them.
+
+## What this platform will not do
+
+| Topic | Use instead |
+|---|---|
+| Rocky or Red Hat, `dnf`, SELinux: no 32-bit version exists | A conventional virtual machine for one session |
+| Installing Ubuntu, Rocky or Kali | Same session |
+| Windows and Active Directory | Conventional virtual machines |
+| Cisco IOS commands | Packet Tracer or real equipment |
+| Wi-Fi radio, cabling, connectors | Hands-on work |
+| Full SIEM or EDR (Wazuh, Security Onion) | A server, in a later course |
+| Anything that needs the internet | The lab machines are isolated on purpose |
+
+Our machines are also roughly 35 to 55 times slower than a real computer. Labs must avoid heavy
+computing: large scans, RSA key generation, password cracking at scale, and long Python programs.
+
+## Before using it for grades
+
+- **Try one lab with a whole class.** The site has only been tested on one computer. Watch memory on
+  8 GB machines with three-machine labs, and the first download, about 30 MB per student.
+- **Check the classroom computers**: browser version, web filtering, and whether saved work survives
+  signing out.
+- **Back up `solutions/`.** The answer keys exist on one computer only.
+- **Decide how much a report counts.** Checks run on the student's computer, so a determined student
+  could forge a report. For high stakes, have students finish in class.
+- **Test accessibility** with a screen reader and keyboard only, above all the terminal.
+- **Publish a short acceptable-use note** with the security labs: these tools are for lab machines only.
+
+## Order of work
+
+1. **Pilot set, no image changes.** Write L1, L2, L5, N2, N4, N9, S3, S4 and S7, and build the course
+   pages. With the live labs, each course then has five or six labs.
+2. **Debian trial**, alongside step 1, because its result decides the shape of COMP 1010.
+3. **Classroom pilot** of one live lab. Fix what it shows before writing more.
+4. **One image rebuild**: move images out of git first, then add the packages, the second disk, and
+   Debian if it passed.
+5. **Labs that depend on it**: L7 to L10, L12, N7, N12, N14, S6, S8 to S11.
+6. **The rest**: written questions with S12, then L6, L11, N3, N6, N10, N11, N13, S5, and the capstones
+   L13, N15 and S13.
+
+Every lab follows the same rule as today: the automated test must show each task failing at first and
+passing once solved, and then a person works through it once in a browser.
+
+## Decisions needed
+
+1. **Does COMP 1010 have to include `apt` and systemd in CyberLab?** If one conventional virtual
+   machine session can cover them, the Debian work can be dropped. Recommended: try it first.
+2. **Is one lab a week the right number**, and how long is a lab session? The live labs are planned for
+   20 to 45 minutes.
+3. **Which course comes first?** Networking is closest to complete and has full course notes to build on.
+4. **Will any lab count enough to need supervised completion?**

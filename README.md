@@ -23,6 +23,8 @@ Then open http://127.0.0.1:8000.
 See [docs/writing-labs.md](docs/writing-labs.md). A lab is one YAML file, and
 `node tools/test-lab.mjs NAME` tests it without a browser.
 
+What is planned next, for which course, is in [docs/plan.md](docs/plan.md).
+
 ## Grading
 
 Students press **Download report** and turn in the file. Open `grade.html` on the site (linked at
