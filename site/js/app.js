@@ -4,8 +4,14 @@ import { getStudent, loadProgress } from "./store.js";
 
 const app = document.getElementById("app");
 export const readYaml = async (name) => {
-  const response = await fetch(`labs/${name}.yaml`, { cache: "no-cache" });
-  if (!response.ok) throw new Error(`There is no lab called "${name}".`);
+  let response;
+  for (const wait of [1000, 3000, 0]) { // the host is sometimes unavailable for a moment
+    response = await fetch(`labs/${name}.yaml`, { cache: "no-cache" });
+    if (response.status < 500 || !wait) break;
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+  if (response.status === 404) throw new Error(`There is no lab called "${name}".`);
+  if (!response.ok) throw new Error("The site is not responding right now. Wait a minute, then reload this page.");
   return yaml.load(await response.text());
 };
 
