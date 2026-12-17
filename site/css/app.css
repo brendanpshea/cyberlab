@@ -74,6 +74,7 @@ summary { cursor: pointer; color: var(--link); }
 .panes { flex: 1; min-height: 0; position: relative; }
 .pane { position: absolute; inset: 0; }
 .pair { display: flex; gap: 1px; height: 100%; background: var(--line); }
+.work summary { color: var(--accent); }
 .terminal { flex: 1; min-width: 0; padding: 8px 4px 4px 10px; background: var(--bg); overflow: hidden; }
 .cover { position: absolute; inset: 0; display: grid; place-items: center; background: var(--bg); color: var(--muted); }
 .terminal :is(.xterm, .xterm-viewport, .xterm-scrollable-element) { background-color: var(--bg) !important; }
