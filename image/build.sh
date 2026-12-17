@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # Builds the Alpine disk image. Needs root on Linux (WSL or a GitHub Actions runner).
-#   sudo image/build.sh OUTPUT_DIR
+#   sudo image/build.sh OUTPUT_DIR [KERNEL_DIR]      (KERNEL_DIR is made by image/kernel.sh)
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 OUT=$(mkdir -p "$1" && cd "$1" && pwd)
+KERNEL=${2:-}
 ALPINE=3.25.1
 MIRROR=https://dl-cdn.alpinelinux.org/alpine
 SIZE_MB=640
@@ -35,7 +36,9 @@ cp -r "$HERE/files/." "$R/"
 find "$R/usr/local/sbin" "$R/etc/init.d/labnet" -type f -exec sed -i 's/\r$//' {} + -exec chmod 755 {} +
 cp "$HERE/packages.txt" "$HERE/repo-packages.txt" "$HERE/setup.sh" "$R/root/"
 sed -i 's/\r$//' "$R/root/"*
+if [ -n "$KERNEL" ]; then mkdir "$R/root/kernel"; cp -r "$KERNEL/." "$R/root/kernel/"; fi
 linux32 chroot "$R" /bin/sh /root/setup.sh
+rm -rf "$R/root/kernel"
 rm -f "$R/root/"{packages.txt,repo-packages.txt,setup.sh}
 
 df -h "$R" | tail -1

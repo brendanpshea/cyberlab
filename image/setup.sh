@@ -68,9 +68,23 @@ rm -f /etc/ssh/ssh_host_*
 echo 'key_types_to_generate="ed25519"' >> /etc/conf.d/sshd
 echo 'HostKey /etc/ssh/ssh_host_ed25519_key' > /etc/ssh/sshd_config.d/lab.conf
 
+# --- our own kernel and core tools, if they were built (see image/kernel.sh)
+if [ -d /root/kernel ]; then
+    apk add -q mkinitfs kmod
+    apk del -q linux-virt
+    rm -rf /lib/modules/* /boot/vmlinuz* /boot/initramfs* /boot/System.map* /boot/config*
+    cp /root/kernel/vmlinuz /boot/vmlinuz-virt
+    cp /root/kernel/config /boot/config
+    cp -r /root/kernel/lib/modules/. /lib/modules/
+    depmod "$(ls /lib/modules)"
+    cp /root/kernel/coreutils /usr/bin/coreutils.new
+    chmod 755 /usr/bin/coreutils.new
+    mv /usr/bin/coreutils.new "$(readlink -f /bin/true)"
+fi
+
 # --- boot loader, so "reboot" really reboots
 echo 'features="base ext4 ata scsi"' > /etc/mkinitfs/mkinitfs.conf
-mkinitfs "$(ls /lib/modules)"
+mkinitfs -o /boot/initramfs-virt "$(ls /lib/modules)"
 rm -f /boot/extlinux.conf /boot/*.c32
 mkdir -p /boot/extlinux
 cat > /boot/extlinux/extlinux.conf <<'EOT'

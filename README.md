@@ -43,7 +43,7 @@ Push to a GitHub repository, then choose **Settings > Pages > Source: GitHub Act
 |---|---|
 | `site/` | The website. No build step. |
 | `site/labs/` | The labs |
-| `site/vm/` | The machine image: a snapshot (about 34 MB, downloaded at the start of a lab) and disk pieces (loaded when needed) |
+| `site/vm/` | The machine image: a snapshot (about 24 MB, downloaded at the start of a lab) and disk pieces (loaded when needed) |
 | `site/vendor/` | Libraries copied by `npm run vendor` |
 | `image/` | Recipe for the machine image |
 | `tools/` | Local server, lab tester, image tools |
@@ -57,5 +57,9 @@ Edit `image/packages.txt` or `image/setup.sh`, then rebuild on Windows with WSL:
 powershell -ExecutionPolicy Bypass -File image/build-all.ps1
 ```
 
-This takes about five minutes. Saved labs from the old image can no longer be opened, so do it between
+This takes about five minutes. The first time, it also builds the machines' own Linux kernel
+(`image/kernel.sh`), which takes about half an hour. That kernel and its lighter core tools start
+programs about twice as fast as the stock ones.
+
+Saved labs from the old image can no longer be opened, so do it between
 classes. Every rebuild also adds roughly 150 MB to the repository's history.

@@ -59,7 +59,7 @@ tasks:
 
 ## What the machines have
 
-Alpine Linux, 32-bit, 128 MB of memory, OpenRC services (`rc-service`, `rc-update`), no internet.
+Alpine Linux, 32-bit, with a custom kernel, 128 MB of memory, OpenRC services (`rc-service`, `rc-update`), no internet.
 The student signs in as `student` (password `student`) with passwordless `sudo`. The installed
 programs are in `image/packages.txt`. `apk add` can install the ones in `image/repo-packages.txt`.
 
