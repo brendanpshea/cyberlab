@@ -1,0 +1,146 @@
+title: Sniffing passwords, then switching to SSH
+course: Security
+level: Intermediate
+minutes: 45
+summary: Capture a password sent in cleartext on a shared network, then replace the weak login with SSH keys.
+vars:
+  user: { pick: [dana, miguel, priya, tomas, nadia] }
+  pw: { token: 8 }
+hubs: [lan]
+machines:
+  monitor: { ip: 10.0.0.5/24 }
+  client:
+    ip: 10.0.0.20/24
+    setup: |
+      cat > /usr/local/bin/nightly-login <<'EOT'
+      #!/bin/sh
+      # Pretends to be an administrator who logs in to the server every few seconds.
+      while true; do
+        { sleep 1; echo {{user}}; sleep 1; echo {{pw}}; sleep 2; echo uptime; sleep 1; echo exit; } | nc -w8 10.0.0.10 23 >/dev/null 2>&1
+        sleep 6
+      done
+      EOT
+      chmod +x /usr/local/bin/nightly-login
+      setsid /usr/local/bin/nightly-login >/dev/null 2>&1 </dev/null &
+  server:
+    ip: 10.0.0.10/24
+    setup: |
+      adduser -D -s /bin/bash {{user}}
+      echo '{{user}}:{{pw}}' | chpasswd
+      cat > /etc/init.d/telnetd <<'EOT'
+      #!/sbin/openrc-run
+      description="Telnet remote login (cleartext)"
+      command=/usr/sbin/telnetd
+      command_args="-F -p 23"
+      command_background=true
+      pidfile=/run/telnetd.pid
+      EOT
+      chmod +x /etc/init.d/telnetd
+      rc-update -q add telnetd default
+      rc-update -q add sshd default
+      rc-service sshd start >/dev/null 2>&1 || true
+      rc-service telnetd start >/dev/null 2>&1
+intro: |
+  Three machines share one network that works like an old **hub**: every frame sent by one
+  machine is delivered to all the others, so **monitor** can see what **client** and
+  **server** say to each other. (On a modern switch this is harder, but attackers have ways,
+  and Wi-Fi works like a hub.) Every few seconds the administrator on **client** logs in to
+  **server** with **Telnet**, an old protocol that sends everything, passwords included, as
+  plain text.
+
+  You will first capture that password, then replace Telnet with **SSH**, which encrypts
+  the connection, and with **key-based login**, where a secret key file replaces the password.
+
+  Only capture traffic and test passwords on systems you own or have written permission to
+  test. Sniffing other people's traffic without permission is illegal in most places.
+
+  You are signed in as `student` on every machine and can use `sudo` without a password. The
+  **Network traffic** viewer on this page shows the same frames as `tcpdump`.
+tasks:
+  - title: Capture the password
+    text: |
+      On **monitor**, capture the traffic between **client** and **server**. Find the account
+      name and the password the administrator types. Write both, separated by a space or a new
+      line, in a file called `captured.txt` in your home folder on **monitor**.
+    hint: |
+      `sudo tcpdump -A -i eth0 port 23` prints each packet as text. Be patient, the login
+      repeats every few seconds. Telnet sends the characters you type as they are, so look for
+      short packets that contain just a word. Press `Ctrl+C` to stop.
+    points: 2
+    check:
+      on: monitor
+      run: |
+        f=/home/student/captured.txt
+        [ -f "$f" ] || { echo "There is no captured.txt in your home folder on monitor yet."; exit 1; }
+        w=$(tr -s ' \t\r\n,:' '\n\n\n\n\n\n' < "$f")
+        grep -qx '{{user}}' <<<"$w" || { echo "captured.txt does not contain the right account name yet."; exit 1; }
+        grep -qx '{{pw}}' <<<"$w" || { echo "captured.txt does not contain the right password yet."; exit 1; }
+  - title: Log in as the administrator
+    text: |
+      That is all an attacker needs. From **monitor**, log in to **server** over SSH as that
+      account, using the password you captured, and then log out again.
+    hint: "`ssh ACCOUNT@10.0.0.10`. Type `yes` when it asks about the host key."
+    check:
+      on: server
+      run: |
+        grep -q "Accepted password for {{user}} from 10.0.0.5 " /var/log/messages 2>/dev/null || { echo "The server has not seen a successful SSH login with a password from monitor yet."; exit 1; }
+  - title: Create an SSH key
+    text: |
+      A key pair has a private half that never leaves your machine, and a public half that you
+      give to servers. On **monitor**, create an **ed25519** key pair in the default place
+      (`~/.ssh`), and do not set a passphrase, so scripts can use it.
+    hint: "`ssh-keygen -t ed25519`, then press Enter to accept the file name and an empty passphrase."
+    check:
+      on: monitor
+      run: |
+        [ -f /home/student/.ssh/id_ed25519 ] && [ -f /home/student/.ssh/id_ed25519.pub ] || { echo "There is no key pair in ~/.ssh on monitor yet."; exit 1; }
+        ssh-keygen -l -f /home/student/.ssh/id_ed25519.pub 2>/dev/null | grep -q ED25519 || { echo "~/.ssh/id_ed25519.pub is not an ed25519 key."; exit 1; }
+        ssh-keygen -y -P '' -f /home/student/.ssh/id_ed25519 >/dev/null 2>&1 || { echo "The private key has a passphrase. Create it without one."; exit 1; }
+  - title: Install the key on the server
+    text: |
+      Give **server** your public key for the same account the administrator uses, so that
+      you can log in from **monitor** without typing a password.
+    hint: |
+      The public key goes on its own line in `~/.ssh/authorized_keys` of that account on the
+      server. Either use `ssh-copy-id ACCOUNT@10.0.0.10` or log in and append the line yourself.
+      The folder `~/.ssh` must be private (`chmod 700`) and the file `chmod 600`.
+    points: 2
+    check:
+      on: monitor
+      run: |
+        out=$(su - student -c "ssh -o BatchMode=yes -o PreferredAuthentications=publickey -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=8 {{user}}@10.0.0.10 whoami" 2>&1)
+        [ "$out" = "{{user}}" ] || { echo "Logging in with your key does not work yet."; exit 1; }
+  - title: Turn off password logins
+    text: |
+      A password can be guessed or sniffed, so make the SSH server on **server** accept keys
+      only. The key login from the last task must keep working.
+    hint: |
+      The setting is `PasswordAuthentication no` in `/etc/ssh/sshd_config`. Programs only read
+      their configuration when they start, so restart the service with `sudo rc-service sshd restart`.
+      Your current session stays open, but keep it until you have tested a new one.
+    points: 2
+    check:
+      on: monitor
+      run: |
+        o="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=8 -o BatchMode=yes"
+        ask=$(mktemp); printf "#!/bin/sh\necho {{pw}}\n" > $ask; chmod 755 $ask
+        out=$(SSH_ASKPASS=$ask SSH_ASKPASS_REQUIRE=force ssh $(echo $o | sed "s/-o BatchMode=yes//") -o NumberOfPasswordPrompts=1 -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive {{user}}@10.0.0.10 whoami 2>&1 </dev/null)
+        rm -f $ask
+        grep -qi "refused\|timed out\|No route" <<<"$out" && { echo "The SSH server is not answering."; exit 1; }
+        [ "$out" = "{{user}}" ] && { echo "The server still lets someone log in with a password."; exit 1; }
+        out=$(su - student -c "ssh $o {{user}}@10.0.0.10 whoami" 2>&1)
+        [ "$out" = "{{user}}" ] || { echo "Password logins are off, but logging in with your key no longer works."; exit 1; }
+  - title: Turn off Telnet
+    text: |
+      Nothing needs Telnet any more. On **server**, stop it and make sure it does not start at
+      the next boot. SSH must keep working.
+    hint: "The service is called `telnetd`. `rc-service` stops it and `rc-update` changes what starts at boot."
+    check:
+      - on: monitor
+        run: |
+          nc -z -w3 10.0.0.10 23 2>/dev/null && { echo "The server still answers on the Telnet port."; exit 1; }
+          nc -z -w3 10.0.0.10 22 || { echo "SSH on the server is not answering."; exit 1; }
+      - on: server
+        run: |
+          ls /etc/runlevels/*/telnetd >/dev/null 2>&1 && { echo "Telnet is stopped, but it would start again at boot."; exit 1; }
+          exit 0

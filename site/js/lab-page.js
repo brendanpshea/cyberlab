@@ -137,6 +137,8 @@ function runLab(app, lab, student, image, saved) {
     problems.append(h("p", {}, `${detail.machine}: ${detail.message}`));
   });
 
+  session.addEventListener("download-failed", () => say("Part of a machine could not be downloaded, so it may be stuck. Trying again… Check your internet connection."));
+
   // --- network traffic
   const trafficElement = h("div.traffic", { hidden: true });
   const viewerElement = h("div");

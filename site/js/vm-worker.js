@@ -2,6 +2,13 @@
 import { V86 } from "../vendor/libv86.mjs";
 import { createVm, diskOptions } from "./vm-core.js";
 
+// v86 only logs failed downloads. Tell the page, so that a stuck machine has an explanation.
+const logError = console.error;
+console.error = (...args) => {
+  logError(...args);
+  if (String(args[0]).startsWith("Loading the image")) self.postMessage({ type: "download-failed" });
+};
+
 let vm;
 const transferable = (data) => (data instanceof Uint8Array ? [data.buffer] : []);
 

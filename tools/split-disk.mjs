@@ -27,7 +27,7 @@ for (let at = 0; at < size; at += CHUNK) {
     params: { [zlib.constants.ZSTD_c_compressionLevel]: 17 }, pledgedSrcSize: CHUNK,
   });
   total += packed.length;
-  fs.writeFileSync(path.join(out, `disk-${at}-${at + CHUNK}.zst`), packed);
+  fs.writeFileSync(path.join(out, `disk-${at}-${at + CHUNK}.img.zst`), packed);
 }
 fs.closeSync(fd);
 fs.writeFileSync(path.join(vm, "image.json"), JSON.stringify({ version, size, chunk: CHUNK }) + "\n");

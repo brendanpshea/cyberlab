@@ -19,7 +19,8 @@ export function vmOptions({ wasm, bios, vgaBios, disk, state }) {
 }
 
 export function diskOptions(base, size, chunk) {
-  return { url: `${base}disk.zst`, size, async: true, use_parts: true, fixed_chunk_size: chunk };
+  // Keep two extensions: with only one, v86 cuts the address at an earlier dot, as in "github.io".
+  return { url: `${base}disk.img.zst`, size, async: true, use_parts: true, fixed_chunk_size: chunk };
 }
 
 // v86 prints this for every frame sent to a card that is switched off.

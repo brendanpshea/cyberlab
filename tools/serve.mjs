@@ -22,4 +22,4 @@ http.createServer((request, response) => {
     });
     response.end(data);
   });
-}).listen(port, "127.0.0.1", () => console.log(`CyberLab is at http://localhost:${port}/`));
+}).listen(port, "127.0.0.1", () => console.log(`CyberLab is at http://127.0.0.1:${port}/`));

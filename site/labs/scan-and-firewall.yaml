@@ -1,0 +1,200 @@
+title: Scan your server, then lock it down
+course: Security
+level: Intermediate
+minutes: 45
+summary: Scan a server with nmap, find and shut down a forgotten service, then write a firewall that lets in only what is needed.
+vars:
+  port: { min: 6200, max: 6299 }
+  svc: { pick: [oldreports, statview, reportd, tallyman, legacyweb] }
+machines:
+  admin: { ip: 10.0.0.5/24 }
+  server:
+    ip: 10.0.0.10/24
+    setup: |
+      mkdir -p /srv/old-reports /var/www/lab
+      echo "<h1>Company home page</h1>" > /var/www/lab/index.html
+      echo "Quarterly numbers, 2019. Nobody reads this any more." > /srv/old-reports/index.html
+      cat > /etc/nginx/http.d/default.conf <<'EOT'
+      server {
+          listen 80 default_server;
+          root /var/www/lab;
+      }
+      EOT
+      cat > /etc/init.d/{{svc}} <<'EOT'
+      #!/sbin/openrc-run
+      description="Old report viewer"
+      command=/usr/sbin/httpd
+      command_args="-f -p {{port}} -h /srv/old-reports"
+      command_background=true
+      pidfile=/run/{{svc}}.pid
+      EOT
+      chmod +x /etc/init.d/{{svc}}
+      rc-update -q add sshd default
+      rc-update -q add nginx default
+      rc-update -q add {{svc}} default
+      rc-service sshd start >/dev/null 2>&1 || true
+      rc-service nginx start >/dev/null 2>&1
+      rc-service {{svc}} start >/dev/null 2>&1
+      telnetd -p 23
+intro: |
+  A server is on the network at `10.0.0.10`. It has been running for years, and people have
+  added services to it without writing anything down. You work on **admin**, the
+  administrator's workstation (`10.0.0.5`). Your job is to find out what the server is
+  really offering to the network and to close everything that should not be there.
+
+  A **port scanner** such as `nmap` tries to connect to many ports and reports which ones
+  answer. Attackers do this first, so defenders do it too. A **firewall** is a list of rules
+  that decides which network traffic is allowed to reach a machine.
+
+  Only scan and attack systems you own or have written permission to test. Scanning a network
+  you do not have permission for can be illegal, even if you mean no harm.
+
+  You are signed in as `student` and can use `sudo` without a password.
+tasks:
+  - title: Scan the server
+    text: |
+      From **admin**, scan the server and find every open TCP port in the range 1 to 10000.
+      Write the port numbers, one per line, in a file called `open-ports.txt` in your home
+      folder on **admin**.
+    hint: |
+      `sudo nmap -p 1-10000 10.0.0.10` takes a while. `sudo` makes nmap use a faster scan
+      type. Write only the numbers, for example `22`, not the whole line.
+    points: 2
+    check:
+      on: admin
+      run: |
+        f=/home/student/open-ports.txt
+        [ -f "$f" ] || { echo "There is no open-ports.txt in your home folder on admin yet."; exit 1; }
+        got=$(tr ',' '\n' < "$f" | awk '{p=$1; sub(/\/.*/,"",p); if (p ~ /^[0-9]+$/) print p+0}' | sort -nu | tr '\n' ' ')
+        want=$(printf '%s\n' 22 23 80 {{port}} | sort -nu | tr '\n' ' ')
+        [ "$got" = "$want" ] || { echo "open-ports.txt does not match the open ports of the server yet. Is it complete, and are there only numbers of open ports in it?"; exit 1; }
+  - title: Find the forgotten service
+    text: |
+      One of the open ports belongs to a service that nobody remembers. It is not SSH, not the
+      web server and not Telnet. On **server**, find out which service listens on it. Services
+      here are managed by OpenRC. Write the name of that service, as it appears in
+      `/etc/init.d/`, in a file called `forgotten.txt` in your home folder on **server**.
+    hint: |
+      `sudo ss -ltnp` shows which program owns each listening port. `rc-status` and
+      `ls /etc/init.d` show the services; look for one you do not recognize, and read its
+      script with `cat`.
+    points: 2
+    check:
+      on: server
+      run: |
+        f=/home/student/forgotten.txt
+        [ -f "$f" ] || { echo "There is no forgotten.txt in your home folder on server yet."; exit 1; }
+        [ "$(tr -d ' \t\r\n' < "$f")" = "{{svc}}" ] || { echo "forgotten.txt does not name the forgotten service."; exit 1; }
+  - title: Shut it down for good
+    text: |
+      On **server**, stop the forgotten service and make sure it does not start again at the
+      next boot. The SSH and web services must keep running.
+    hint: "`sudo rc-service NAME stop` stops a service, and `sudo rc-update del NAME` removes it from startup."
+    points: 2
+    check:
+      on: server
+      run: |
+        nc -z -w3 127.0.0.1 {{port}} 2>/dev/null && { echo "The forgotten service is still running."; exit 1; }
+        if ls /etc/runlevels/*/{{svc}} >/dev/null 2>&1; then echo "The forgotten service is stopped, but it still starts at boot."; exit 1; fi
+        nc -z -w3 127.0.0.1 22 && nc -z -w3 127.0.0.1 80 || { echo "SSH or the web server is no longer running. Only stop the forgotten service."; exit 1; }
+  - title: Write the firewall
+    text: |
+      On **server**, set up an `nftables` firewall (`iptables` is fine too) that drops all
+      incoming traffic except:
+
+      - SSH (port 22), but only from **admin** (`10.0.0.5`)
+      - HTTP (port 80), from anywhere
+      - traffic on the loopback interface, and replies to connections the server started itself
+
+      Telnet and anything else must no longer be reachable. Careful: a rule set that blocks
+      everything is not a good firewall, since the web page and SSH must still work.
+    hint: |
+      Start with a `table inet filter` that has an `input` chain of type `filter` hook `input`
+      with `policy drop`. Then add rules: `iif lo accept`, `ct state established,related accept`,
+      `ip saddr 10.0.0.5 tcp dport 22 accept` and `tcp dport 80 accept`. Put them in a file and
+      load it with `sudo nft -f FILE`, or add the rules one by one with `sudo nft add rule ...`.
+      Try `sudo nft list ruleset` to see what is active. Use a second terminal tab or keep an
+      eye on your own SSH session so you do not lock yourself out.
+    points: 4
+    check:
+      - on: admin
+        run: |
+          pkill -f 'nc -l 9999' 2>/dev/null
+          (echo pong | timeout 25 nc -l 9999 >/dev/null 2>&1 &)
+      - on: server
+        run: |
+          pkill -f 'nc -lk 3306' 2>/dev/null; pkill -f 'nc -lk 8081' 2>/dev/null
+          (timeout 20 nc -lk 3306 >/dev/null 2>&1 </dev/null &)
+          (timeout 20 nc -lk 8081 >/dev/null 2>&1 </dev/null &)
+          sleep 1
+          nc -z -w3 127.0.0.1 3306 || { echo "Something prevents the server from talking to itself on the loopback interface (or the test could not start)."; exit 1; }
+          [ "$(nc -w3 10.0.0.5 9999 </dev/null 2>/dev/null | head -c4)" = "pong" ] || { echo "The server cannot get replies to connections it started itself."; exit 1; }
+      - on: admin
+        run: |
+          d=$(mktemp -d)
+          ip addr add 10.0.0.77/24 dev eth0 2>/dev/null
+          probe() { nc -z -w2 -s "$1" 10.0.0.10 "$2" 2>/dev/null && echo open > "$d/$3" || echo closed > "$d/$3"; }
+          probe 10.0.0.5 3306 a & probe 10.0.0.5 8081 b & probe 10.0.0.5 23 c & probe 10.0.0.77 22 e &
+          code=$(curl -s -o /dev/null -m 8 -w '%{http_code}' http://10.0.0.10/ 2>/dev/null)
+          ssh=$(nc -w3 -s 10.0.0.5 10.0.0.10 22 </dev/null 2>/dev/null | head -c3)
+          wait
+          ip addr del 10.0.0.77/24 dev eth0 2>/dev/null
+          r() { cat "$d/$1"; }
+          [ "$code" = 200 ] || { rm -rf "$d"; echo "The web server on the server is not reachable from admin."; exit 1; }
+          [ "$ssh" = SSH ] || { rm -rf "$d"; echo "SSH on the server is not reachable from admin."; exit 1; }
+          [ "$(r a)" = closed ] && [ "$(r b)" = closed ] || { rm -rf "$d"; echo "Some ports that should be blocked are still reachable from admin."; exit 1; }
+          [ "$(r c)" = closed ] || { rm -rf "$d"; echo "Telnet is still reachable from admin."; exit 1; }
+          [ "$(r e)" = closed ] || { rm -rf "$d"; echo "SSH is reachable from addresses other than admin."; exit 1; }
+          rm -rf "$d"
+      - on: server
+        run: pkill -f 'nc -lk 3306'; pkill -f 'nc -lk 8081'; exit 0
+  - title: Keep the firewall after a reboot
+    text: |
+      Rules loaded by hand disappear when the machine restarts. On **server**, make sure the
+      same firewall is loaded at boot by the service that belongs to your firewall tool.
+    hint: |
+      Alpine's nftables service reads `/etc/nftables.nft` when it starts (and the files in
+      `/etc/nftables.d/`). Put your rules there, then run `sudo rc-update add nftables`.
+      Note that the file that ships with Alpine already contains a ruleset. For iptables,
+      `sudo rc-service iptables save` and `sudo rc-update add iptables` do the same job.
+    points: 3
+    check:
+      on: server
+      run: |
+        ns=chk$$
+        cleanup() { ip netns del $ns 2>/dev/null; }
+        trap cleanup EXIT
+        live=$(nft -s list ruleset 2>/dev/null)   # -s leaves out packet counts
+        [ -n "$live" ] || [ -n "$(iptables-save 2>/dev/null | grep -- '^-A')" ] || { echo "No firewall is running yet."; exit 1; }
+        ip netns add $ns || { echo "The check could not start."; exit 1; }
+        if ls /etc/runlevels/*/iptables >/dev/null 2>&1; then
+          norm() { grep -v '^#' | sed 's/\[[0-9]*:[0-9]*\]//' | sort; }
+          [ -f /etc/iptables/rules-save ] || { echo "The iptables service is on, but no saved rules exist."; exit 1; }
+          a=$(iptables-save | norm)
+          b=$(ip netns exec $ns sh -c 'iptables-restore < /etc/iptables/rules-save && iptables-save' | norm)
+          [ "$a" = "$b" ] && exit 0
+          echo "The rules that load at boot are not the same as the rules running now."; exit 1
+        fi
+        if ls /etc/runlevels/*/nftables >/dev/null 2>&1; then
+          [ -n "$live" ] || { echo "The nftables service is on, but no rules are running now."; exit 1; }
+          b=$(ip netns exec $ns sh -c 'nft -f /etc/nftables.nft && nft -s list ruleset' 2>/dev/null)
+          [ "$live" = "$b" ] && exit 0
+          echo "The rules that load at boot are not the same as the rules running now."; exit 1
+        fi
+        echo "The firewall service is not set to start at boot."; exit 1
+  - title: Scan again
+    text: |
+      From **admin**, scan the server again, over the same range of ports. Write the open
+      ports, one per line, in `after-ports.txt` in your home folder on **admin**. The list
+      should now contain only what you meant to offer.
+    hint: "Use the same `nmap` command as before."
+    points: 1
+    check:
+      on: admin
+      run: |
+        f=/home/student/after-ports.txt
+        [ -f "$f" ] || { echo "There is no after-ports.txt in your home folder on admin yet."; exit 1; }
+        got=$(tr ',' '\n' < "$f" | awk '{p=$1; sub(/\/.*/,"",p); if (p ~ /^[0-9]+$/) print p+0}' | sort -nu | tr '\n' ' ')
+        [ "$got" = "22 80 " ] || { echo "after-ports.txt does not match what the server now offers."; exit 1; }
+        nc -z -w3 10.0.0.10 23 2>/dev/null && { echo "Telnet is still reachable, so the scan result cannot be right."; exit 1; }
+        nc -z -w3 10.0.0.10 22 && nc -z -w3 10.0.0.10 80 || { echo "SSH or HTTP is not reachable from admin."; exit 1; }

@@ -28,6 +28,7 @@ export class Session extends EventTarget {
   #receive(m, message) {
     if (message.type === "ready") m.loaded();
     else if (message.type === "error") { this.#status(m, "failed"); this.#emit("problem", { machine: m.name, message: message.message }); }
+    else if (message.type === "download-failed") this.#emit("download-failed", { machine: m.name });
     else if (message.type === "frame") this.switch.receive(m.name, message.data);
     else if (message.port === 1) m.agent.receive(message.data);
     else if (m.status === "ready") this.#emit("terminal", { machine: m.name, port: message.port, data: message.data });
