@@ -106,6 +106,11 @@ summary { cursor: pointer; color: var(--link); }
 .task details { margin-top: 8px; font-size: 14px; } .task details .markdown { margin-top: 4px; }
 .row { display: flex; align-items: baseline; gap: 12px; margin-top: 10px; }
 .feedback { margin: 0; font-size: 14px; } .feedback.good { color: var(--link); font-weight: 600; } .feedback.bad { color: var(--bad); }
+.questions { margin: 12px 0 0; padding-left: 22px; } .question { margin-bottom: 12px; } .question .markdown p { margin: 0 0 6px; }
+.question :is(input:not([type]), textarea) { width: 100%; font: inherit; padding: 6px 8px; border: 1px solid var(--rule); border-radius: 6px; }
+.question .options { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; } .choice { cursor: pointer; } .choice input { width: auto; margin: 0 4px 0 0; }
+.cables { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 14px; color: var(--text); }
+.cables .muted { flex-basis: 100%; } .cable { font-family: var(--mono); cursor: pointer; } .cable input { width: auto; }
 .problems { border-left: 3px solid var(--bad); padding: 4px 12px; margin-bottom: 16px; font-size: 14px; overflow-wrap: anywhere; }
 
 .work { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); color: var(--text); }
@@ -157,3 +162,4 @@ summary { cursor: pointer; color: var(--link); }
 .reports { width: 100%; border-collapse: collapse; font-size: 15px; } .reports :is(td, th) { text-align: left; vertical-align: top; padding: 8px 12px 8px 0; border-bottom: 1px solid var(--rule); }
 .warn { color: var(--bad); }
 .commands { font: 13px/1.5 var(--mono); max-height: 300px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.answers { margin: 4px 0 10px; font-size: 14px; } .answers dt { font-weight: 600; } .answers dd { margin: 0 0 6px 16px; white-space: pre-wrap; overflow-wrap: anywhere; }

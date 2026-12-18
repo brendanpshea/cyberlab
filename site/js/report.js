@@ -1,5 +1,7 @@
 // Lab reports. The signature catches edited files, but anyone who reads this code could forge
 // one: the checks run on the student's computer. Treat reports as evidence, not proof.
+import { isAutomatic } from "./lab.js";
+
 const KEY = "cyberlab-report-v1";
 
 async function sign(body) {
@@ -12,7 +14,13 @@ export async function makeReport({ student, lab, progress, commands }) {
   const body = {
     student, lab: lab.id, title: lab.title, session: progress.session, values: lab.vars,
     started: progress.started, finished: Date.now(),
-    tasks: lab.tasks.map((task, i) => ({ title: task.title, points: task.points, attempts: 0, hint: false, passed: null, ...progress.tasks[i] })),
+    tasks: lab.tasks.map((task, i) => ({
+      title: task.title, points: task.points, attempts: 0, hint: false, passed: null, ...progress.tasks[i],
+      // Written questions with what the student wrote; "read" ones are for the teacher to mark.
+      ...(task.questions.length && {
+        questions: task.questions.map((q, j) => ({ ask: q.ask, answer: progress.tasks[i].answers?.[j] ?? null, read: !isAutomatic(q) })),
+      }),
+    })),
     commands,
   };
   return { body, signature: await sign(body) };

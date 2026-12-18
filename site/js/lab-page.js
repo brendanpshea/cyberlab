@@ -1,5 +1,5 @@
 import { h, markdown } from "./dom.js";
-import { prepareLab } from "./lab.js";
+import { isMultiple, prepareLab } from "./lab.js";
 import { Session } from "./session.js";
 import { browserVm, loadImage } from "./browser-vm.js";
 import { createTerminal, PORTS } from "./terminals.js";
@@ -181,19 +181,79 @@ function runLab(app, lab, student, image, saved) {
   }, "Network traffic");
   trafficButton.setAttribute("aria-pressed", false);
 
+  // --- cables: labs with "cables: true" let the student unplug a machine's network card
+  progress.links ??= {};
+  const cablesElement = h("div.cables", { hidden: true, role: "group", "aria-label": "Cables" });
+  const cablesButton = lab.cables && h("button", {
+    onclick: () => {
+      cablesElement.hidden = !cablesElement.hidden;
+      cablesButton.setAttribute("aria-pressed", !cablesElement.hidden);
+    },
+  }, "Cables");
+  if (lab.cables) {
+    cablesButton.setAttribute("aria-pressed", false);
+    cablesElement.append(h("span.muted", {}, "Untick a card to unplug its cable. The machine is not told; traffic just stops."),
+      ...lab.machines.flatMap((m) => m.nics.map((n) => {
+        const box = h("input", {
+          type: "checkbox", id: `cable-${m.name}-${n.name}`, checked: progress.links[`${m.name} ${n.name}`] !== false,
+          onchange: () => {
+            session.setLink(m.name, n.name, box.checked);
+            progress.links = { ...session.links };
+            store.saveProgress(lab.id, student, progress);
+            say(`${m.label} ${n.name} ${box.checked ? "plugged in" : "unplugged"}.`);
+          },
+        });
+        return h("label.cable", { htmlFor: box.id }, box, " ", h("b", {}, m.label), ` ${n.name}`, lab.networks.length > 1 ? h("span.muted", {}, ` (${n.network})`) : null);
+      })));
+    for (const key of Object.keys(progress.links)) session.setLink(...key.split(" "), false);
+  }
+
   // --- tasks
   const problems = h("div.problems", { hidden: true, role: "alert" });
   const score = h("span.score");
   const cards = lab.tasks.map((task, i) => {
     const state = progress.tasks[i];
     const feedback = h("p.feedback", { role: "status" });
-    const check = h("button.check", { onclick: () => checkTask(i) }, "Check");
+    const check = h("button.check", { onclick: () => checkTask(i) }, task.check.length ? "Check" : "Check answers");
     const hint = task.hint && h("details", {
       ontoggle: () => { if (!state.hint) { state.hint = true; store.saveProgress(lab.id, student, progress); } },
     }, h("summary", {}, "Hint"), markdown(task.hint));
-    const card = h("li.task", {}, h("h3", {}, task.title), markdown(task.text), hint, h("div.row", {}, check, feedback));
+    const questions = task.questions.length ? questionsOf(task, i, state) : null;
+    const card = h("li.task", {}, h("h3", {}, task.title), markdown(task.text), questions, hint, h("div.row", {}, check, feedback));
     return { card, check, feedback };
   });
+
+  // Written questions: answers are kept as they are typed, and go into the report.
+  function questionsOf(task, i, state) {
+    state.answers ??= [];
+    const keep = () => store.saveProgress(lab.id, student, progress);
+    return h("ol.questions", {}, task.questions.map((q, j) => {
+      const id = `q${i}-${j}`;
+      const ask = markdown(q.ask);
+      ask.id = `${id}-ask`;
+      let field;
+      if (q.choices) {
+        const many = isMultiple(q);
+        field = h("div.options", { role: many ? "group" : "radiogroup", "aria-labelledby": ask.id }, q.choices.map((choice, k) => {
+          const value = String(choice);
+          const input = h("input", {
+            type: many ? "checkbox" : "radio", name: id, id: `${id}-${k}`, value,
+            checked: many ? (state.answers[j] ?? []).includes(value) : state.answers[j] === value,
+            onchange: () => {
+              state.answers[j] = many ? [...field.querySelectorAll("input:checked")].map((x) => x.value) : value;
+              keep();
+            },
+          });
+          return h("label.choice", { htmlFor: input.id }, input, " ", value);
+        }));
+      } else {
+        const lines = q.lines ?? (q.answer !== undefined || q.match !== undefined ? 1 : 3);
+        field = h(lines > 1 ? "textarea" : "input", { value: state.answers[j] ?? "", rows: lines, maxLength: 4000, oninput: () => { state.answers[j] = field.value; keep(); } });
+        field.setAttribute("aria-labelledby", ask.id);
+      }
+      return h("li.question", {}, ask, field);
+    }));
+  }
 
   function showProgress() {
     const total = lab.tasks.reduce((sum, t) => sum + t.points, 0);
@@ -207,7 +267,7 @@ function runLab(app, lab, student, image, saved) {
     check.disabled = true;
     feedback.className = "feedback";
     feedback.textContent = "Checking…";
-    const result = await session.checkTask(i);
+    const result = await session.checkTask(i, progress.tasks[i].answers);
     const state = progress.tasks[i];
     if (!state.passed) state.attempts++;
     const isNew = result.passed && !state.passed;
@@ -278,8 +338,8 @@ function runLab(app, lab, student, image, saved) {
       h("ol.tasks", {}, cards.map((c) => c.card))),
     divider,
     h("section.work", { "aria-label": "Machines" },
-      h("div.workbar", {}, tabs, h("span.space"), layouts, editorButton, trafficButton, h("button", { onclick: powerCycle }, "Restart machine")),
-      editorElement, panes, trafficElement));
+      h("div.workbar", {}, tabs, h("span.space"), layouts, editorButton, cablesButton, trafficButton, h("button", { onclick: powerCycle }, "Restart machine")),
+      cablesElement, editorElement, panes, trafficElement));
 
   divider.onpointerdown = (event) => {
     divider.setPointerCapture(event.pointerId);

@@ -20,8 +20,12 @@ const everyLab = () => [...new Set(read("site/labs/index.yaml").flatMap((course)
 const names = option("--all", 0) ? everyLab() : args;
 if (!names.length) { console.error("Usage: node tools/test-lab.mjs LAB_NAME"); process.exit(2); }
 
-async function solve(session, steps, vars) {
+// A step is a command ({on, run, as}), the answers to the task's questions ({answers: [...]}),
+// or a cable ({unplug: "MACHINE eth1"} or {plug: "MACHINE eth1"}).
+async function solve(session, steps, vars, answers) {
   for (const step of steps ?? []) {
+    if (step.answers) { answers.push(...fill(step.answers, vars)); continue; }
+    if (step.unplug || step.plug) { session.setLink(...(step.unplug ?? step.plug).split(" "), !step.unplug); continue; }
     const script = fill(step.run, vars);
     const user = step.as ?? "student";
     const r = await session.machines.get(step.on).agent.run(
@@ -60,17 +64,19 @@ for (const name of names) {
     if (r.passed) bad(`task ${i + 1} passes before the student does anything`);
     else console.log(`  task ${i + 1} not done yet, as expected: ${r.message || "(no message)"}`);
   }
+  const answers = [];
   for (const [i, task] of lab.tasks.entries()) {
     if (!solution) break;
-    await solve(session, solution[i], lab.vars);
+    answers[i] = [];
+    await solve(session, solution[i], lab.vars, answers[i]);
     const at = Date.now();
-    const r = await session.checkTask(i);
+    const r = await session.checkTask(i, answers[i]);
     if (r.passed) console.log(`  ok   task ${i + 1}: ${task.title} (check took ${((Date.now() - at) / 1000).toFixed(1)}s)`);
     else bad(`task ${i + 1} (${task.title}) still fails after its solution: ${r.message}`);
   }
   // Later steps must not undo earlier tasks.
   if (solution) for (const [i] of lab.tasks.entries()) {
-    const r = await session.checkTask(i);
+    const r = await session.checkTask(i, answers[i]);
     if (!r.passed) bad(`task ${i + 1} no longer passes at the end: ${r.message}`);
   }
   console.log(`  finished in ${seconds()}`);

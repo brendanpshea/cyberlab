@@ -184,10 +184,10 @@ Size is relative effort: S, M or L.
 | 1 | **Debian machine.** Trial passed; see below. Published. Left to do: time it in a classroom. | L7, L8, L10 | S |
 | 2 | **Package batch.** Tried and published; see below. | 10 labs | Done |
 | 3 | **Blank second disk** on each machine, kept in saved work. Done: every machine made from a new image has an empty 128 MB disk, `/dev/sdb`. It uses the computer's memory only for what the student writes to it. `node tools/test-disk.mjs` checks it. | L9 | Done |
-| 4 | **Written questions** in the lab panel: short answers and multiple choice, included in the report. Some can be checked automatically, others are read by the instructor. | S12, and "explain why" questions everywhere | M |
+| 4 | **Written questions** in the lab panel. Done on December 18: a task can have `questions:` with multiple choice and short answers checked automatically, and written answers that the report reader shows to the teacher. See `docs/writing-labs.md`. | S12, and "explain why" questions everywhere | Done |
 | 5 | **Course pages**: labs grouped by course and week. Done: the home page lists the courses, and each course page lists its labs in order. Week numbers are optional in `site/labs/index.yaml` and none are set yet. | All | Done |
 | 6 | **Keep images out of git.** Done: images are stored as GitHub release files, so a rebuild no longer makes the repository bigger. | Frequent rebuilds | Done |
-| 7 | **Unplug a cable**: a button to cut a link. The virtual switch can do it, but the page has no control for it. | N7, N15 | S |
+| 7 | **Unplug a cable.** Done on December 18: a lab with `cables: true` shows a Cables button with a box per network card, and answer keys can unplug cables too. | N7, N15 | Done |
 | 8 | **Podman trial.** Done on December 18: it works, with limits; see below. It is in the image recipe. Left to do: build and publish the image, then write the lab. | A real-containers lab after L11 | S |
 | 9 | **File editor in the page.** Done on December 18: the “File editor” button opens a panel above the terminal to browse folders, and open, edit and save a text file on the current machine. It works as `student`, and “Use sudo” uses the student's own sudo, so it can do no more than the student could in a terminal. It warns when the file was changed in the terminal meanwhile. Files up to 48 KB. `node tools/test-files.mjs` checks it. Not done: edits made there do not appear in the report's command list. | Every lab that edits files | Done |
 

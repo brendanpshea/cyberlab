@@ -69,11 +69,46 @@ export function prepareLab(data, id, seed = "") {
   const names = new Set(lab.machines.map((m) => m.name));
   lab.tasks = lab.tasks.map((t, i) => {
     const checks = [t.check].flat().filter(Boolean);
-    if (!checks.length) throw new Error(`Task ${i + 1} of ${id} has no check`);
+    const questions = (t.questions ?? []).map((q) => (typeof q === "string" ? { ask: q } : q));
+    if (!checks.length && !questions.length) throw new Error(`Task ${i + 1} of ${id} has no check and no questions`);
     for (const c of checks) if (!names.has(c.on)) throw new Error(`Task ${i + 1} of ${id} checks unknown machine "${c.on}"`);
-    return { points: 1, ...t, check: checks };
+    for (const q of questions) {
+      if (!q.ask) throw new Error(`A question in task ${i + 1} of ${id} has no "ask"`);
+      if (q.choices && q.answer === undefined) throw new Error(`A multiple-choice question in task ${i + 1} of ${id} has no answer`);
+      if (q.choices) for (const a of [q.answer].flat()) if (!q.choices.map(String).includes(String(a))) throw new Error(`The answer "${a}" in task ${i + 1} of ${id} is not one of its choices`);
+    }
+    return { points: 1, ...t, check: checks, questions };
   });
   return lab;
+}
+
+// --- written questions
+// {ask, choices, answer}: multiple choice; a list as answer means "choose all that apply"
+// {ask, answer} or {ask, match}: a short answer, checked automatically
+// {ask, lines}: a written answer, read by the teacher. It only has to be filled in.
+export const isAutomatic = (q) => q.answer !== undefined || q.match !== undefined;
+export const isMultiple = (q) => !!q.choices && Array.isArray(q.answer);
+const plain = (v) => String(v ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+
+function questionRight(q, given) {
+  if (q.choices) {
+    const want = [q.answer].flat().map(plain).sort().join("\n");
+    return [given ?? []].flat().map(plain).sort().join("\n") === want;
+  }
+  if (q.match !== undefined) return new RegExp(q.match, "i").test(String(given ?? "").trim());
+  return [q.answer].flat().map(plain).includes(plain(given));
+}
+
+// Resolves to {passed, message}, like a check.
+export function judgeAnswers(task, answers = []) {
+  for (const [i, q] of task.questions.entries()) {
+    const given = answers[i];
+    const empty = given === undefined || given === null || (Array.isArray(given) ? !given.length : !String(given).trim());
+    const which = task.questions.length > 1 ? `question ${i + 1}` : "the question";
+    if (empty) return { passed: false, message: `Answer ${which}.` };
+    if (isAutomatic(q) && !questionRight(q, given)) return { passed: false, message: `Your answer to ${which} is not right yet.` };
+  }
+  return { passed: true, message: "" };
 }
 
 // The script that turns a freshly restored snapshot into one particular lab machine.

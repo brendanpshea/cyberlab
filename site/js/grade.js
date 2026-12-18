@@ -18,6 +18,8 @@ function notes(r) {
   if (twins.some((o) => o.student.toLowerCase() !== r.student.toLowerCase())) list.push(`Same lab session as ${twins.map((o) => o.student).join(", ")}.`);
   else if (twins.length) list.push("Another report from the same session was added.");
   if (r.earned && !r.commands.length) list.push("No commands were recorded.");
+  const toRead = r.tasks.flatMap((t) => t.questions ?? []).filter((q) => q.read && q.answer).length;
+  if (toRead) list.push(`${toRead} written answer${toRead === 1 ? "" : "s"} to read.`);
   if (r.earned === r.total && minutes(r) < 2) list.push("Finished in under 2 minutes.");
   return list;
 }
@@ -32,7 +34,10 @@ function show() {
         ? h("tr", {}, h("td", { colSpan: 6 }, r.file), h("td.warn", {}, r.error))
         : h("tr", {},
           h("td", {}, h("details", {}, h("summary", {}, r.student),
-            h("ol", {}, r.tasks.map((t) => h("li", {}, `${t.title}: ${t.passed ? new Date(t.passed).toLocaleString() : "not done"}`))),
+            h("ol", {}, r.tasks.map((t) => h("li", {}, `${t.title}: ${t.passed ? new Date(t.passed).toLocaleString() : "not done"}`,
+              t.questions && h("dl.answers", {}, t.questions.flatMap((q) => [
+                h("dt", {}, q.ask.trim(), q.read ? h("span.warn", {}, " (read this)") : null),
+                h("dd", {}, [q.answer ?? "(no answer)"].flat().join(", "))]))))),
             h("div.commands", {}, r.commands.map((c) => `${c.time ? new Date(c.time).toLocaleTimeString() : ""} ${c.user}@${c.machine}: ${c.command}`).join("\n") || "No commands recorded."))),
           h("td", {}, r.title), h("td", {}, `${r.earned} / ${r.total}`), h("td", {}, minutes(r) ?? "–"),
           h("td", {}, r.tasks.reduce((n, t) => n + t.attempts, 0)), h("td", {}, r.tasks.filter((t) => t.hint).length),

@@ -1,7 +1,7 @@
 // A running lab: its machines, the network between them, and the checks.
 import { Agent } from "./agent.js";
 import { Switch } from "./switch.js";
-import { configureScript } from "./lab.js";
+import { configureScript, judgeAnswers } from "./lab.js";
 
 export class Session extends EventTarget {
   // startVm(machine, emit) must return {run, stop, serial, frame, save, destroy}, and may have {login, resize}
@@ -10,6 +10,7 @@ export class Session extends EventTarget {
     this.lab = lab;
     this.switch = new Switch(lab.hubs);
     this.machines = new Map();
+    this.links = {}; // "machine eth1": false for each unplugged cable
     for (const machine of lab.machines) {
       const m = { ...machine, status: "starting" };
       m.ready = new Promise((resolve) => { m.loaded = resolve; });
@@ -78,9 +79,20 @@ export class Session extends EventTarget {
     return this.machines.get(machine).agent.run(`echo ${size} > /run/winsize.ttyS${port}; chmod 644 /run/winsize.ttyS${port}; stty -F /dev/ttyS${port} ${size}`, 5);
   }
 
+  // Unplug (up = false) or plug in the cable of one network card.
+  setLink(machine, nic, up) {
+    if (!this.machines.get(machine)?.nics.some((n) => n.name === nic)) throw new Error(`${machine} has no card ${nic}`);
+    this.switch.setLink(machine, nic, up);
+    if (up) delete this.links[`${machine} ${nic}`]; else this.links[`${machine} ${nic}`] = false;
+    this.#emit("link", { machine, nic, up });
+  }
+  isPlugged(machine, nic) { return this.links[`${machine} ${nic}`] !== false; }
+
   // Resolves to {passed, message}. A failing check may print a line to guide the student.
-  async checkTask(index) {
-    for (const check of this.lab.tasks[index].check) {
+  // answers: the student's answers to the task's written questions, if it has any.
+  async checkTask(index, answers = []) {
+    const task = this.lab.tasks[index];
+    for (const check of task.check) {
       const result = await this.machines.get(check.on).agent.run(check.run, check.timeout ?? 20);
       if (result.code !== 0) {
         const message = result.code === 124
@@ -89,7 +101,7 @@ export class Session extends EventTarget {
         return { passed: false, message };
       }
     }
-    return { passed: true, message: "" };
+    return judgeAnswers(task, answers);
   }
 
   async save() {

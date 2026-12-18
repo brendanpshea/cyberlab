@@ -35,6 +35,7 @@ machines:                     # 1 to 4 machines, shown as tabs in this order
 
 hosts: false                  # optional: do not put the machines' names in /etc/hosts
 hubs: [lan]                   # optional: this network shows every frame to every machine
+cables: true                  # optional: a Cables button lets the student unplug any network card
 
 intro: |                      # Markdown, shown above the tasks
 tasks:
@@ -47,7 +48,27 @@ tasks:
       run: |
         ping -c1 -W3 10.0.0.10 >/dev/null || { echo "The client cannot reach the server."; exit 1; }
       timeout: 20             # optional, seconds
+  - title: Explain it
+    text: Markdown
+    questions:                # written questions, instead of a check or as well as one
+      - ask: Which port did the scan find open?      # Markdown; {{name}} values work
+        answer: "{{port}}"    # short answer, checked automatically (case and spaces ignored);
+                              # a list accepts any of its values; match: REGEX checks a pattern
+      - ask: Which layer does ARP belong to?
+        choices: [Physical, Data link, Network]      # multiple choice, checked automatically
+        answer: Data link     # a list here means "choose all that apply"
+      - ask: Why did the second rule never match?    # no answer: written, read by the teacher
+        lines: 4              # size of the box
 ```
+
+A task with questions passes when its checks pass, every checked answer is right, and every written
+answer is filled in. Answers go into the report, and the report reader marks written ones "read
+this", so the teacher can take points back. The answers are in the public lab file, like the checks.
+
+**Cables:** with `cables: true` the lab shows a **Cables** button with one box per network card.
+Unticking one cuts that card off the switch: the machine still thinks its link is up, as with a
+cable cut further along, so routing protocols notice only when their timers run out. Which cables
+are unplugged is kept with the student's progress.
 
 ## What the directions must do
 
@@ -136,6 +157,8 @@ and `{{name}}` values work there too:
 ```yaml
 - - { on: client, run: "sudo ip addr add 10.0.0.5/24 dev eth0" }
 - []                          # nothing more to do for task 2
+- - { unplug: "router1 eth1" }                 # or plug: ... (labs with cables: true)
+  - { answers: ["{{port}}", Data link, "Because ..."] }   # one per question, in order
 ```
 
 Then run the lab without a browser. Every task must fail at first and pass once it is solved:
