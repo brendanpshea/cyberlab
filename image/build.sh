@@ -33,6 +33,8 @@ ln -s /proc/self/fd "$R/dev/fd"
 LOOP=$(findmnt -no SOURCE "$R"); cp -a "$LOOP" "$R$LOOP"
 
 cp -r "$HERE/files/." "$R/"
+# The base image for containers: the machines are offline, so podman loads it from this file.
+mkdir -p "$R/usr/share/lab" && cp "$WORK/$TGZ" "$R/usr/share/lab/alpine.tar.gz"
 find "$R/usr/local/sbin" "$R/etc/init.d/labnet" -type f -exec sed -i 's/\r$//' {} + -exec chmod 755 {} +
 cp "$HERE/packages.txt" "$HERE/repo-packages.txt" "$HERE/setup.sh" "$R/root/"
 sed -i 's/\r$//' "$R/root/"*

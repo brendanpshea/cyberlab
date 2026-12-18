@@ -8,3 +8,4 @@ nftables iptables traceroute mtr socat tmux openssl gnupg python3 jq strace lsof
 lvm2 mdadm parted sfdisk cryptsetup quota-tools dosfstools e2fsprogs-extra lsblk git
 frr rsyslog logrotate net-snmp net-snmp-tools iperf3 wireguard-tools nmap-nping
 php84 php84-pdo_sqlite php84-sqlite3 sqlite suricata sleuthkit testdisk
+podman

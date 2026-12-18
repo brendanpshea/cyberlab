@@ -61,6 +61,14 @@ for s in devfs dmesg mdev hwdrivers; do rc-update -q add $s sysinit; done
 for s in modules sysctl hostname bootmisc syslog localmount root labnet networking; do rc-update -q add $s boot; done
 for s in killprocs mount-ro; do rc-update -q add $s shutdown; done
 rc-update -q add crond default
+
+# --- containers (podman): control groups, and a range of user IDs so student needs no sudo
+rc-update -q add cgroups boot
+echo 'student:100000:65536' > /etc/subuid
+echo 'student:100000:65536' > /etc/subgid
+printf '#!/bin/sh\n# podman without sudo expects this\nmount --make-rshared /\n' > /etc/local.d/shared-root.start
+chmod 755 /etc/local.d/shared-root.start
+rc-update -q add local default
 echo alpine > /etc/hostname
 printf 'auto lo\niface lo inet loopback\n' > /etc/network/interfaces
 printf '127.0.0.1\tlocalhost\n::1\tlocalhost\n' > /etc/hosts

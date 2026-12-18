@@ -123,7 +123,7 @@ They are in order of value. Item 1 is written (L12), and items 3 and 5 are partl
 | | Addition | Where it goes | Needs |
 |---|---|---|---|
 | 1 | **Configuration as code**: change a file in Git and let a script apply it, instead of typing on the server | L12, see below | Nothing new |
-| 2 | **Real containers**: `podman run`, images and a build file, after L11 has shown what a container is made of | A new lab after L11 | Podman in the image. The [trial](#podman-trial) passed, without port publishing or memory limits. |
+| 2 | **Real containers**: `podman run`, images and a build file, after L11 has shown what a container is made of | A new lab after L11 | The next image build. Podman is in the recipe; the [trial](#podman-trial) passed, without port publishing or memory limits. |
 | 3 | **SSH keys and secrets**: key-based sign-in, an agent, and finding a password left in a script or in Git history | L10 and S5 | Nothing new |
 | 4 | **Detection as a workflow**: central logs, an alert fires, the student triages it and writes the ticket | Links N12, S7 and S8 | Written questions |
 | 5 | **Web and name failures**: certificates issued automatically by a local authority, and DNS as the cause of an outage | N11 and N8 | Nothing new |
@@ -183,7 +183,7 @@ Size is relative effort: S, M or L.
 | 5 | **Course pages**: labs grouped by course and week. Done: the home page lists the courses, and each course page lists its labs in order. Week numbers are optional in `site/labs/index.yaml` and none are set yet. | All | Done |
 | 6 | **Keep images out of git.** Done: images are stored as GitHub release files, so a rebuild no longer makes the repository bigger. | Frequent rebuilds | Done |
 | 7 | **Unplug a cable**: a button to cut a link. The virtual switch can do it, but the page has no control for it. | N7, N15 | S |
-| 8 | **Podman trial.** Done on December 18: it works, with limits; see below. Left to do: add it to the image and write the lab. | A real-containers lab after L11 | S |
+| 8 | **Podman trial.** Done on December 18: it works, with limits; see below. It is in the image recipe. Left to do: build and publish the image, then write the lab. | A real-containers lab after L11 | S |
 | 9 | **File editor in the page.** Done on December 18: the “File editor” button opens a panel above the terminal to browse folders, and open, edit and save a text file on the current machine. It works as `student`, and “Use sudo” uses the student's own sudo, so it can do no more than the student could in a terminal. It warns when the file was changed in the terminal meanwhile. Files up to 48 KB. `node tools/test-files.mjs` checks it. Not done: edits made there do not appear in the report's command list. | Every lab that edits files | Done |
 
 ### Podman trial
@@ -213,8 +213,20 @@ The limits:
   `podman import` or `podman load`. A 3.5 MB Alpine base image was used.
 - **Docker itself was not tried.** Podman's commands are the same as Docker's for everything above.
 
-To use it: add `podman` to `image/packages.txt`, put a base image on the disk in `image/setup.sh`,
-start the `cgroups` service at boot, and run `podman` once in `tools/make-snapshot.mjs`.
+**In the recipe since December 18, not yet in the published image.** `image/packages.txt` has
+`podman`, the base image is on the disk as `/usr/share/lab/alpine.tar.gz`, control groups start at
+boot, and `student` can run containers without `sudo`. The next image build picks it up, and
+`node tools/try-packages.mjs containers` checks it. Tried on a test image with the same changes:
+
+- **Podman is not loaded before the snapshot**, so other labs pay nothing for it. A containers lab
+  should load the base image in its setup, which takes 30 to 40 s the first time:
+  `su - student -c 'podman import -q /usr/share/lab/alpine.tar.gz alpine'`.
+- **After that:** `podman run` 7 s, a small `podman build` 17 s, as `student`.
+- **Limits such as `--pids-limit` need `sudo podman`.** Without `sudo` they fail with a permission
+  error, because only root may set up control groups on these machines. Root and `student` each
+  have their own image store, so the base image must be loaded for each.
+- **`podman info` prints one warning** about a helper program (`pasta`) that crashes on 32-bit
+  systems. It is the cause of the missing container network, and is harmless otherwise.
 
 ### Debian trial
 
@@ -337,7 +349,7 @@ computing: large scans, RSA key generation, password cracking at scale, and long
    written and pass the automated test; the Podman trial passed with limits; the file editor is
    built. Left: work through the three labs in a browser, add SSH keys to L10 and a DNS outage to
    N8 or N15, the API lab, the detection workflow (needs written questions), and the
-   real-containers lab (needs Podman in the image).
+   real-containers lab (needs an image build: Podman is in the recipe).
 
 ### Still to do by hand
 

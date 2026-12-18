@@ -81,6 +81,9 @@ labs: `git`, `frr` (OSPF), `rsyslog`, `net-snmp`, `iperf3`, `wireguard-tools`, `
 `suricata`, `nping`, `sleuthkit` and `testdisk`. `docs/plan.md` lists how long each takes and what
 to avoid, and `tools/try-packages.mjs` has a working example of each.
 
+Images built after December 18 also have `podman` for real containers. It is slow to start and has
+no container network of its own, so read the Podman section of `docs/plan.md` before using it.
+
 Students can edit files in a terminal (`nano`, `vim`) or with the **File editor** button on the lab
 page, which opens a file on the current machine in a text box. It acts as `student` and has a
 "Use sudo" switch, so tasks about permissions still mean something. Write tasks so that either way

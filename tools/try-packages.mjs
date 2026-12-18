@@ -1,12 +1,13 @@
 // Tries the programs of the package batch in docs/plan.md on real lab machines: does each one
 // work at our speed and in our memory? Prints seconds on this computer's clock.
-//   node tools/try-packages.mjs [GROUP ...]      groups: disk git ospf monitor vpn arp web ids forensics
+//   node tools/try-packages.mjs [GROUP ...]      groups: disk git ospf monitor vpn arp web ids containers forensics
 import { nodeVm } from "./node-vm.mjs";
 import { prepareLab } from "../site/js/lab.js";
 import { Session } from "../site/js/session.js";
 
 const data = {
   title: "Package trial",
+  image: process.env.IMAGE, // another system from site/vm, for trying a test image
   machines: {
     r1: { networks: { left: "10.0.1.1/24", link: "10.0.12.1/24" }, forward: true },
     r2: { networks: { link: "10.0.12.2/24", right: "10.0.2.1/24", left: "10.0.1.2/24" }, forward: true },
@@ -105,6 +106,22 @@ EOT
     await run("r1", "send pings", "ping -c3 -W3 10.0.12.2 >/dev/null");
     await run("r2", "alert written to fast.log", "for i in $(seq 30); do grep -q 'LAB ping' /var/log/suricata/fast.log 2>/dev/null && exit 0; sleep 1; done; ls -la /var/log/suricata; exit 1", 60);
     await run("r2", "stop suricata", "pkill suricata; sleep 2; true");
+  },
+  async containers() {
+    const has = await session.machines.get("pc").agent.run("command -v podman", 20);
+    if (has.code) { console.log("          skipped: podman is not in this image"); return; }
+    const student = (cmd) => `su - student -c '${cmd}'`;
+    await run("pc", "control groups are on, and / is a shared mount", "mount | grep -q cgroup2 && findmnt -no PROPAGATION / | grep -qx shared");
+    await run("pc", "load the base image from the disk", student("podman import -q /usr/share/lab/alpine.tar.gz alpine >/dev/null && podman images --format {{.Repository}}"));
+    await run("pc", "podman run (first)", student("podman run --rm --network none alpine cat /etc/alpine-release"));
+    await run("pc", "podman run (again)", student("podman run --rm --network none alpine id -un"));
+    await run("pc", "a web server in a container, on the machine's network", student("podman run -d --name web --network host alpine sh -c \"while true; do printf \\\"HTTP/1.0 200 OK\\r\\n\\r\\nfrom the container\\n\\\" | nc -l -p 8080; done\" >/dev/null") + " && sleep 2 && curl -s -m 5 localhost:8080 | grep -q 'from the container'");
+    await run("r1", "reached from another machine", "curl -s -m 5 10.0.1.10:8080 | grep -q 'from the container'");
+    await run("pc", "podman ps, exec, stop, rm", student("podman ps --format {{.Names}} | grep -qx web && podman exec web true && podman stop -t 1 web >/dev/null && podman rm web >/dev/null"));
+    await run("pc", "podman build and run the result", student("mkdir -p b && cd b && printf \"FROM localhost/alpine\\nRUN echo built > /hello.txt\\nCMD [\\\"cat\\\", \\\"/hello.txt\\\"]\\n\" > Containerfile && podman build -q --network none -t mine . >/dev/null && podman run --rm --network none mine | grep -qx built"));
+    // Limits need control groups, which only root may set up on these machines.
+    await run("pc", "with sudo: a limit on processes holds", "podman import -q /usr/share/lab/alpine.tar.gz alpine >/dev/null && podman run --rm --network none --pids-limit 5 alpine sh -c 'for i in 1 2 3 4 5 6 7 8; do sleep 1 & done; wait' 2>&1 | grep -qi fork");
+    await mem("pc");
   },
   async forensics() {
     await run("pc", "make evidence: a FAT image with a deleted file", "cd /tmp && dd if=/dev/zero of=usb.img bs=1M count=16 2>/dev/null && mkfs.vfat usb.img >/dev/null && mkdir -p /mnt/usb && modprobe vfat; mount -o loop usb.img /mnt/usb && echo 'the secret plan' > /mnt/usb/plan.txt && cp /etc/services /mnt/usb/ && sync && rm /mnt/usb/plan.txt && umount /mnt/usb && sha256sum usb.img > usb.sha256");
