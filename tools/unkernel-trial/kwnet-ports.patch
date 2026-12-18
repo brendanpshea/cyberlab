@@ -1,0 +1,319 @@
+diff --git a/drivers/net/kwnet.c b/drivers/net/kwnet.c
+index 3ca58cbfa..b41207c3c 100644
+--- a/drivers/net/kwnet.c
++++ b/drivers/net/kwnet.c
+@@ -1,6 +1,6 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ /*
+- * kwnet: Ethernet device backed by the JavaScript host (unkernel).
++ * kwnet: Ethernet devices backed by the JavaScript host (unkernel).
+  *
+  * Frames are copied to and from the host through imports. The host queues
+  * received frames and raises WASM_IRQ_NET in wasm_host_irqs; the interrupt
+@@ -12,9 +12,19 @@
+  * NAPI, runs there; another CPU's frames wait in a queue that a work item
+  * on CPU 0 sends.
+  *
+- * The host terminates the link itself (a user-mode TCP/IP stack), so it does
+- * not need checksums: the device claims checksum offload and TSO, and marks
+- * received frames CHECKSUM_UNNECESSARY.
++ * With kwnet.ports=1 (the default) there is one device, and the host
++ * terminates the link itself (a user-mode TCP/IP stack), so it does not need
++ * checksums: the device claims checksum offload and TSO, and marks received
++ * frames CHECKSUM_UNNECESSARY.
++ *
++ * With kwnet.ports=N (2 to 8) there are N devices, eth0 to eth(N-1), on the
++ * one host channel: every frame to and from the host then starts with one
++ * byte, the number of the device it belongs to, before the Ethernet header.
++ * Device i has the host's MAC address with i added to its last byte.
++ *
++ * kwnet.offload=0 turns the checksum and segmentation offloads off, so that
++ * the frames the host sees are complete ones of at most the MTU, as on a
++ * wire. It is the default when ports is above 1.
+  */
+ 
+ #include <linux/etherdevice.h>
+@@ -42,29 +52,44 @@ long wasm_driver_net_recv(void *buf, size_t max)
+ 	__unkernel_import(wasm_driver_net_recv);
+ 
+ #define KWNET_MAX_FRAME	(ETH_HLEN + 65535)
++#define KWNET_MAX_PORTS	8
+ 
+ static unsigned int mtu = ETH_DATA_LEN;
+ module_param(mtu, uint, 0444);
+ MODULE_PARM_DESC(mtu, "initial MTU (default 1500)");
+ 
++static unsigned int ports = 1;
++module_param(ports, uint, 0444);
++MODULE_PARM_DESC(ports, "number of devices on the host channel (default 1; above 1, frames carry a device number byte)");
++
++static int offload = -1;
++module_param(offload, int, 0444);
++MODULE_PARM_DESC(offload, "checksum and segmentation offload (default: 1 with one port, 0 with more)");
++
+ struct kwnet {
+ 	struct net_device *dev;
+-	struct napi_struct napi;
+-	u8 *bounce;			/* TX linearisation buffer (CPU 0) */
++	unsigned int port;
+ #ifdef CONFIG_SMP
+ 	struct sk_buff_head txq;	/* frames sent from other CPUs */
+ 	struct work_struct tx_work;	/* sends them, on CPU 0 */
+ #endif
+ };
+ 
++/* One NAPI context and one bounce buffer for all the devices (CPU 0). */
++static struct net_device *kwnet_napi_dev;
++static struct napi_struct kwnet_napi;
++static struct net_device *kwnet_devs[KWNET_MAX_PORTS];
++static u8 *kwnet_bounce;	/* TX linearisation buffer */
++static bool kwnet_tagged;	/* frames carry a device number byte */
++static bool kwnet_offload;
++
+ static int kwnet_poll(struct napi_struct *napi, int budget)
+ {
+-	struct kwnet *priv = container_of(napi, struct kwnet, napi);
+-	struct net_device *dev = priv->dev;
+ 	int done = 0;
+ 
+ 	while (done < budget) {
+ 		long len = wasm_driver_net_rx_len();
++		struct net_device *dev = kwnet_devs[0];
+ 		struct sk_buff *skb;
+ 
+ 		if (len <= 0)
+@@ -76,12 +101,30 @@ static int kwnet_poll(struct napi_struct *napi, int budget)
+ 			continue;
+ 		}
+ 		wasm_driver_net_recv(skb_put(skb, len), len);
++		done++;
++		if (kwnet_tagged) {
++			unsigned int port = skb->data[0];
++
++			if (port >= ports || len < 1 + ETH_HLEN) {
++				dev->stats.rx_errors++;
++				dev_kfree_skb_any(skb);
++				continue;
++			}
++			dev = kwnet_devs[port];
++			skb_pull(skb, 1);
++			len--;
++		}
++		if (!netif_running(dev)) {
++			dev->stats.rx_dropped++;
++			dev_kfree_skb_any(skb);
++			continue;
++		}
+ 		skb->protocol = eth_type_trans(skb, dev);
+-		skb->ip_summed = CHECKSUM_UNNECESSARY;
++		if (kwnet_offload)
++			skb->ip_summed = CHECKSUM_UNNECESSARY;
+ 		dev->stats.rx_packets++;
+ 		dev->stats.rx_bytes += len;
+ 		napi_gro_receive(napi, skb);
+-		done++;
+ 	}
+ 
+ 	if (done < budget && napi_complete_done(napi, done) &&
+@@ -92,9 +135,7 @@ static int kwnet_poll(struct napi_struct *napi, int budget)
+ 
+ static irqreturn_t kwnet_irq(int irq, void *dev_id)
+ {
+-	struct kwnet *priv = netdev_priv(dev_id);
+-
+-	napi_schedule(&priv->napi);
++	napi_schedule(&kwnet_napi);
+ 	return IRQ_HANDLED;
+ }
+ 
+@@ -103,16 +144,22 @@ static void kwnet_send(struct kwnet *priv, struct sk_buff *skb)
+ {
+ 	struct net_device *dev = priv->dev;
+ 	const void *data = skb->data;
++	size_t len = skb->len;
+ 
+ 	if (skb->len > KWNET_MAX_FRAME) {
+ 		dev->stats.tx_dropped++;
+ 		goto out;
+ 	}
+-	if (skb_is_nonlinear(skb)) {
+-		skb_copy_bits(skb, 0, priv->bounce, skb->len);
+-		data = priv->bounce;
++	if (kwnet_tagged) {
++		kwnet_bounce[0] = priv->port;
++		skb_copy_bits(skb, 0, kwnet_bounce + 1, skb->len);
++		data = kwnet_bounce;
++		len++;
++	} else if (skb_is_nonlinear(skb)) {
++		skb_copy_bits(skb, 0, kwnet_bounce, skb->len);
++		data = kwnet_bounce;
+ 	}
+-	wasm_driver_net_send(data, skb->len);
++	wasm_driver_net_send(data, len);
+ 	dev->stats.tx_packets++;
+ 	dev->stats.tx_bytes += skb->len;
+ out:
+@@ -150,9 +197,6 @@ static netdev_tx_t kwnet_xmit(struct sk_buff *skb, struct net_device *dev)
+ 
+ static int kwnet_open(struct net_device *dev)
+ {
+-	struct kwnet *priv = netdev_priv(dev);
+-
+-	napi_enable(&priv->napi);
+ 	netif_carrier_on(dev);
+ 	netif_start_queue(dev);
+ 	/* Frames may have been queued while the device was down. */
+@@ -160,18 +204,19 @@ static int kwnet_open(struct net_device *dev)
+ 	kw_irq_raise(0, BIT(WASM_IRQ_NET));	/* CPU 0 looks */
+ #else
+ 	if (wasm_driver_net_rx_len() > 0)
+-		napi_schedule(&priv->napi);
++		napi_schedule(&kwnet_napi);
+ #endif
+ 	return 0;
+ }
+ 
+ static int kwnet_stop(struct net_device *dev)
+ {
++#ifdef CONFIG_SMP
+ 	struct kwnet *priv = netdev_priv(dev);
++#endif
+ 
+ 	netif_stop_queue(dev);
+ 	netif_carrier_off(dev);
+-	napi_disable(&priv->napi);
+ #ifdef CONFIG_SMP
+ 	cancel_work_sync(&priv->tx_work);
+ 	skb_queue_purge(&priv->txq);
+@@ -187,62 +232,102 @@ static const struct net_device_ops kwnet_ops = {
+ 	.ndo_validate_addr	= eth_validate_addr,
+ };
+ 
+-static int __init kwnet_init(void)
++static int __init kwnet_add(unsigned int port, const u8 *mac)
+ {
+ 	struct net_device *dev;
+ 	struct kwnet *priv;
+-	u8 mac[ETH_ALEN];
+ 	int err;
+ 
+-	if (wasm_driver_net_init(mac) < 0) {
+-		pr_info("kwnet: no host network\n");
+-		return 0;
+-	}
+-
+ 	dev = alloc_etherdev(sizeof(*priv));
+ 	if (!dev)
+ 		return -ENOMEM;
+ 	priv = netdev_priv(dev);
+ 	priv->dev = dev;
+-	priv->bounce = kvmalloc(KWNET_MAX_FRAME, GFP_KERNEL);
+-	if (!priv->bounce) {
+-		err = -ENOMEM;
+-		goto err_free;
+-	}
++	priv->port = port;
+ 
+ 	dev->netdev_ops = &kwnet_ops;
+-	dev->hw_features = NETIF_F_SG | NETIF_F_HW_CSUM | NETIF_F_TSO;
+-	dev->features = dev->hw_features | NETIF_F_RXCSUM;
++	if (kwnet_offload) {
++		dev->hw_features = NETIF_F_SG | NETIF_F_HW_CSUM | NETIF_F_TSO;
++		dev->features = dev->hw_features | NETIF_F_RXCSUM;
++	}
+ 	dev->max_mtu = 65535 - ETH_HLEN - 4;
+ 	dev->mtu = clamp_t(unsigned int, mtu, ETH_MIN_MTU, dev->max_mtu);
+-	if (is_valid_ether_addr(mac))
+-		eth_hw_addr_set(dev, mac);
+-	else
++	if (is_valid_ether_addr(mac)) {
++		u8 addr[ETH_ALEN];
++
++		ether_addr_copy(addr, mac);
++		addr[ETH_ALEN - 1] += port;
++		eth_hw_addr_set(dev, addr);
++	} else {
+ 		eth_hw_addr_random(dev);
+-	netif_napi_add(dev, &priv->napi, kwnet_poll);
++	}
+ #ifdef CONFIG_SMP
+ 	skb_queue_head_init(&priv->txq);
+ 	INIT_WORK(&priv->tx_work, kwnet_tx_work);
+ #endif
+ 	netif_carrier_off(dev);
+ 
+-	err = request_irq(WASM_IRQ_NET, kwnet_irq, 0, "kwnet", dev);
+-	if (err)
+-		goto err_napi;
++	kwnet_devs[port] = dev;
+ 	err = register_netdev(dev);
+-	if (err)
+-		goto err_irq;
++	if (err) {
++		kwnet_devs[port] = NULL;
++		free_netdev(dev);
++		return err;
++	}
+ 	netdev_info(dev, "kwnet host network, MAC %pM, MTU %u\n",
+ 		    dev->dev_addr, dev->mtu);
+ 	return 0;
++}
++
++static int __init kwnet_init(void)
++{
++	u8 mac[ETH_ALEN];
++	unsigned int i;
++	int err;
++
++	if (wasm_driver_net_init(mac) < 0) {
++		pr_info("kwnet: no host network\n");
++		return 0;
++	}
++
++	ports = clamp_t(unsigned int, ports, 1, KWNET_MAX_PORTS);
++	kwnet_tagged = ports > 1;
++	kwnet_offload = offload < 0 ? !kwnet_tagged : offload;
++
++	kwnet_bounce = kvmalloc(KWNET_MAX_FRAME + 1, GFP_KERNEL);
++	if (!kwnet_bounce)
++		return -ENOMEM;
++	kwnet_napi_dev = alloc_netdev_dummy(0);
++	if (!kwnet_napi_dev) {
++		err = -ENOMEM;
++		goto err_bounce;
++	}
++	netif_napi_add(kwnet_napi_dev, &kwnet_napi, kwnet_poll);
++
++	for (i = 0; i < ports; i++) {
++		err = kwnet_add(i, mac);
++		if (err)
++			goto err_devs;
++	}
++
++	napi_enable(&kwnet_napi);
++	err = request_irq(WASM_IRQ_NET, kwnet_irq, 0, "kwnet", kwnet_devs[0]);
++	if (err)
++		goto err_napi;
++	return 0;
+ 
+-err_irq:
+-	free_irq(WASM_IRQ_NET, dev);
+ err_napi:
+-	netif_napi_del(&priv->napi);
+-	kvfree(priv->bounce);
+-err_free:
+-	free_netdev(dev);
++	napi_disable(&kwnet_napi);
++err_devs:
++	while (i--) {
++		unregister_netdev(kwnet_devs[i]);
++		free_netdev(kwnet_devs[i]);
++		kwnet_devs[i] = NULL;
++	}
++	netif_napi_del(&kwnet_napi);
++	free_netdev(kwnet_napi_dev);
++err_bounce:
++	kvfree(kwnet_bounce);
+ 	return err;
+ }
+ device_initcall(kwnet_init);

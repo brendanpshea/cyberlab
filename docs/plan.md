@@ -22,7 +22,7 @@ Introduction to Cybersecurity.
   [how the work is done now](#closer-to-modern-work).
 - **A faster engine may be possible.** A [trial of unkernel](#unkernel-trial) on December 18 ran
   typical lab commands 3 to 20 times faster than the current engine. It is not ready to replace
-  it: as published it cannot run two live labs and about eight planned ones.
+  it yet: the gaps found were closed in a kernel we built ourselves, but no lab has run on it.
 - **Where things stand:** steps 1, 2 and 4 of the [order of work](#order-of-work) are done, and
   both images were published on December 18. What is left of them
   [needs a person](#still-to-do-by-hand): timing Debian on a classroom computer and working through
@@ -312,10 +312,10 @@ GPL-2.0) is a different kind of engine. v86 emulates a whole PC, so the Linux ke
 emulated. unkernel compiles the Linux kernel to WebAssembly, so the kernel runs at full speed, and
 only the programs are emulated. The programs are 64-bit ARM, not 32-bit x86.
 
-**Verdict: worth a second, deeper trial, not a switch now.** Lab work feels 3 to 20 times faster,
-and two machines on our own virtual network worked in the browser. But each machine has one network card, and the published kernel lacks features that labs need.
-Together that stops two live labs and about eight planned ones.
-Both can probably be fixed by building its kernel ourselves; that build was not tried.
+**Verdict: a switch looks possible, and is a project of its own.** Lab work feels 3 to 20 times
+faster, and machines on our own virtual network worked in the browser. As published, each machine
+has one network card and the kernel lacks features that labs need. A [second
+trial](#our-own-kernel) the same day fixed both by building the kernel ourselves.
 
 All timings are from the same cloud computer, both engines in Node, one machine with 128 MB,
 programs installed from Alpine 3.24. The v86 numbers are for our published image, started from its
@@ -365,9 +365,9 @@ What did not work, or is missing:
 
 | Gap | Effect on labs |
 |---|---|
-| One network card per machine | No routers or firewalls between two networks: `subnets-and-routing` and `arp` today, and N6, N7, N13 and the capstone N15 in this plan. Needs a change to the engine's network driver. |
-| No VLAN, WireGuard, RAID, LVM or disk encryption support in the kernel; no IPv6; no quotas | L9, N3, N14 and S11 cannot run. The kernel loads no modules, so each feature needs a kernel build. |
-| `iptables` matches `limit`, `multiport`, `LOG` and `REJECT` failed in the published version | The firewall labs need them. `LOG` and `REJECT` are switched on in the newer source, not yet in a release. |
+| One network card per machine | No routers or firewalls between two networks: `subnets-and-routing` and `arp` today, and N6, N7, N13 and the capstone N15 in this plan. Fixed in [our own kernel](#our-own-kernel). |
+| No VLAN, WireGuard, RAID, LVM or disk encryption support in the kernel; no IPv6; no quotas | L9, N3, N14 and S11 cannot run. The kernel loads no modules, so each feature needs a kernel build. Fixed in [our own kernel](#our-own-kernel). |
+| `iptables` matches `limit`, `multiport`, `LOG` and `REJECT` failed in the published version | The firewall labs need them. Fixed in [our own kernel](#our-own-kernel). |
 | The shipped Debian image does not run systemd | The project reports that systemd boots on Ubuntu. Not tried here. |
 | `nginx` failed to start with its default settings (it expects IPv6) | A one-line setting change. |
 | Packets leave a machine without checksums and in pieces of up to 64 KB | Other machines accept them, but the packet viewer would show bad checksums. A setting may turn this off; not tried. |
@@ -375,9 +375,31 @@ What did not work, or is missing:
 | A fault in the kernel ends the machine | The page would have to offer a restart. |
 | Version 0.3.0, mostly one author, changing daily | Formats and behaviour may change under us. |
 
-Not tried: building the kernel from source (the project says 12 minutes on Linux with clang 21 and
-5 GB of disk), systemd, Podman or Docker, our own image, a long run for stability, a real
-classroom computer, and memory use with three machines.
+Not tried: systemd, Podman or Docker, our own image, a long run for stability, a real classroom
+computer, and memory use with three machines.
+
+#### Our own kernel
+
+Later on December 18 the kernel was built from source with two changes, kept in
+[tools/unkernel-trial](../tools/unkernel-trial/README.md): a change to the network driver so that a
+machine can have up to 8 network cards, and 42 more kernel settings. The first build took 30
+minutes on a 4-core cloud computer, and a rebuild after a change about 7 minutes. The engine grew
+from 10.7 MB to 12.1 MB. Speed did not change.
+
+| Tried on the new kernel | Result |
+|---|---|
+| A router with two cards between two networks | Works: `ping` and `traceroute` show two hops, `curl` and an `nmap` scan pass through, NAT rule accepted |
+| VLAN on a trunk between two machines | Works |
+| WireGuard tunnel between two machines | Works, once checksum offload is off on every machine (a setting we added) |
+| IPv6 | Works on one machine; not tried between machines |
+| RAID 1, then LVM on top, then ext4 | Works |
+| Disk encryption | Works with `--pbkdf pbkdf2`. The default setting runs out of memory at 128 MB. |
+| Quotas (`mkfs.ext4 -O quota`, mount with `usrquota`) | Mounts; limits not tried |
+| `iptables` with `multiport`, `state`, `limit`, `mac`, `LOG`, `REJECT`; `nft` with `log`, `reject`, `limit` | Work |
+
+Left before a switch could be decided: the same tests in a browser, systemd on Debian, Podman, our
+own 64-bit ARM image with the lab packages, and one existing lab running end to end. The driver
+change is ours to maintain unless the project accepts it.
 
 A switch would mean: a new image recipe for 64-bit ARM, a new machine layer in the page in place
 of `vm-core.js` and the agent, our own kernel build with the missing features, and every lab
@@ -435,9 +457,9 @@ computing: large scans, RSA key generation, password cracking at scale, and long
    built. Left: work through the three labs in a browser, add SSH keys to L10 and a DNS outage to
    N8 or N15, the API lab, the detection workflow (needs written questions), and the
    real-containers lab (needs an image build: Podman is in the recipe).
-8. **[A faster engine](#unkernel-trial).** A first trial of unkernel on December 18 showed lab work
-   3 to 20 times faster, with gaps. Next, if wanted: build its kernel with the missing features and
-   a second network card, then run three existing labs on it.
+8. **[A faster engine](#unkernel-trial).** Two trials of unkernel on December 18 showed lab work 3
+   to 20 times faster, and our own kernel build closed the gaps found. Next, if wanted: an image
+   with the lab packages, a machine layer in the page, and three existing labs running on it.
 
 ### Still to do by hand
 
