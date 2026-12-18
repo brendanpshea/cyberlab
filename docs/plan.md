@@ -20,9 +20,11 @@ Introduction to Cybersecurity.
 - **Next for relevance:** the labs teach administration by hand on one server. A short strand on
   automation, containers and detection would bring them closer to
   [how the work is done now](#closer-to-modern-work).
-- **A faster engine may be possible.** A [trial of unkernel](#unkernel-trial) on December 18 ran
-  typical lab commands 3 to 20 times faster than the current engine. It is not ready to replace
-  it yet: the gaps found were closed in a kernel we built ourselves, but no lab has run on it.
+- **A faster engine works, side by side with the current one.** On [unkernel](#unkernel-trial)
+  typical lab commands run 3 to 20 times faster. All 19 labs start on it and the 12 with answer
+  keys pass their automated test; a lab was also solved, saved and resumed in a browser. It is
+  turned on per lab with `&engine=unkernel` once its image is published. v86 stays the default
+  until a person has worked through the labs on it.
 - **Where things stand:** steps 1, 2 and 4 of the [order of work](#order-of-work) are done, and
   both images were published on December 18. What is left of them
   [needs a person](#still-to-do-by-hand): timing Debian on a classroom computer and working through
@@ -312,10 +314,9 @@ GPL-2.0) is a different kind of engine. v86 emulates a whole PC, so the Linux ke
 emulated. unkernel compiles the Linux kernel to WebAssembly, so the kernel runs at full speed, and
 only the programs are emulated. The programs are 64-bit ARM, not 32-bit x86.
 
-**Verdict: a switch looks possible, and is a project of its own.** Lab work feels 3 to 20 times
-faster, and machines on our own virtual network worked in the browser. As published, each machine
-has one network card and the kernel lacks features that labs need. A [second
-trial](#our-own-kernel) the same day fixed both by building the kernel ourselves.
+**Verdict: it works, and the labs now run on it [side by side with v86](#running-the-labs-on-it).**
+Lab work feels 3 to 20 times faster. As published, the kernel lacks features that labs need; a
+[kernel we build ourselves](#our-own-kernel) has them.
 
 All timings are from the same cloud computer, both engines in Node, one machine with 128 MB,
 programs installed from Alpine 3.24. The v86 numbers are for our published image, started from its
@@ -381,7 +382,7 @@ computer, and memory use with three machines.
 #### Our own kernel
 
 Later on December 18 the kernel was built from source with two changes, kept in
-[tools/unkernel-trial](../tools/unkernel-trial/README.md): a change to the network driver so that a
+[tools/unkernel](../tools/unkernel/README.md): a change to the network driver so that a
 machine can have up to 8 network cards, and 42 more kernel settings. The first build took 30
 minutes on a 4-core cloud computer, and a rebuild after a change about 7 minutes. The engine grew
 from 10.7 MB to 12.1 MB. Speed did not change.
@@ -397,14 +398,49 @@ from 10.7 MB to 12.1 MB. Speed did not change.
 | Quotas (`mkfs.ext4 -O quota`, mount with `usrquota`) | Mounts; limits not tried |
 | `iptables` with `multiport`, `state`, `limit`, `mac`, `LOG`, `REJECT`; `nft` with `log`, `reject`, `limit` | Work |
 
-Left before a switch could be decided: the same tests in a browser, systemd on Debian, Podman, our
-own 64-bit ARM image with the lab packages, and one existing lab running end to end. The driver
-change is ours to maintain unless the project accepts it.
+The driver change is ours to maintain unless the project accepts it.
 
-A switch would mean: a new image recipe for 64-bit ARM, a new machine layer in the page in place
-of `vm-core.js` and the agent, our own kernel build with the missing features, and every lab
-tested again. The labs themselves and their checks should need few changes, because they are
-plain shell.
+#### Running the labs on it
+
+Built on December 18, next to v86, so nothing that works today changes. How to build and publish
+it is in [tools/unkernel/README.md](../tools/unkernel/README.md).
+
+- **The image** is Alpine 3.24 for 64-bit ARM with the same package list, accounts, OpenRC services
+  and helper scripts as the v86 image. A script builds it inside an unkernel machine, so it needs
+  no Linux. Packed for the web it is 183 MB (the v86 Alpine image: 171 MB), fetched piece by piece.
+- **The machine layer** (`site/js/unkernel-core.js`) has the same interface as the v86 one, so the
+  lab page, the switch, the checks, the file editor and the traffic view are unchanged. Checks run
+  through the engine's own command channel, and the two terminals are real terminals that follow
+  the window size. Machines with several cards use the same VLAN design as on v86, so the
+  eight-card driver change turned out not to be needed.
+- **No lab or check had to change.** Three more things were needed in the kernel: changing a
+  card's address while it is up, slow-link simulation (`tc netem`), and turning off the audit
+  thread, which blocked saving.
+
+| | v86 | unkernel |
+|---|---|---|
+| Labs that set up and show every task as not done | 19 of 19 | 19 of 19 |
+| Labs with an answer key that pass the automated test | 12 of 12 | 12 of 12 |
+| Lab ready, in the automated test (1 to 4 machines) | 18 to 33 s | 3 to 9 s |
+| Whole automated test: `arp` / `git-config` / `incident-response` | 73 / 94 / 111 s | 23 / 23 / 87 s |
+| Lab ready in a browser (headless Chromium, 2 machines) | 15 s | 5 s (10 s with 4 machines) |
+| Save a lab with 3 machines | not measured here | 0.4 s, 35 MB a machine before packing |
+| Resume a saved lab | not measured here | about 1 s |
+
+In headless Chromium a two-machine lab was solved by typing in its terminals (3 of 3 points), a
+machine was restarted, the lab was saved, the page reloaded and the saved lab continued.
+
+Left before it could become the default:
+
+1. **Publish the image** (`node tools/image.mjs publish unkernel`), so the site can load it.
+2. **A person works through the labs in a real browser** with `&engine=unkernel`, on a classroom
+   computer, including Firefox and Safari. Only Chromium was tried.
+3. **The seven labs without an answer key** only got as far as setup here.
+4. **Not built or tried yet:** a second disk for storage labs, Podman, a Debian image with systemd
+   (the Debian base of unkernel has none), a long session for stability, memory use with four
+   machines on a small laptop, and what an old browser shows (the page says the browser is too old).
+5. **Browser age:** it needs Chrome or Edge 137, Firefox 153 or Safari 27. v86 runs on older ones,
+   so v86 may have to stay as the fallback.
 
 To see it yourself: open [unkernel.dev](https://unkernel.dev/) in Chrome, or run `npx unkernel` with
 Node 24.
@@ -457,9 +493,10 @@ computing: large scans, RSA key generation, password cracking at scale, and long
    built. Left: work through the three labs in a browser, add SSH keys to L10 and a DNS outage to
    N8 or N15, the API lab, the detection workflow (needs written questions), and the
    real-containers lab (needs an image build: Podman is in the recipe).
-8. **[A faster engine](#unkernel-trial).** Two trials of unkernel on December 18 showed lab work 3
-   to 20 times faster, and our own kernel build closed the gaps found. Next, if wanted: an image
-   with the lab packages, a machine layer in the page, and three existing labs running on it.
+8. **[A faster engine](#unkernel-trial).** unkernel runs lab work 3 to 20 times faster. The image,
+   the machine layer and our own kernel are built, and every lab runs on it next to v86. Left:
+   publish the image, work through the labs in real browsers, and decide when it becomes the
+   default ([list](#running-the-labs-on-it)).
 
 ### Still to do by hand
 

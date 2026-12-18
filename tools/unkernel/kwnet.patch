@@ -1,5 +1,5 @@
 diff --git a/drivers/net/kwnet.c b/drivers/net/kwnet.c
-index 3ca58cbfa..b41207c3c 100644
+index 3ca58cbfa..3a25bdbd1 100644
 --- a/drivers/net/kwnet.c
 +++ b/drivers/net/kwnet.c
 @@ -1,6 +1,6 @@
@@ -185,7 +185,7 @@ index 3ca58cbfa..b41207c3c 100644
  #ifdef CONFIG_SMP
  	cancel_work_sync(&priv->tx_work);
  	skb_queue_purge(&priv->txq);
-@@ -187,62 +232,102 @@ static const struct net_device_ops kwnet_ops = {
+@@ -187,62 +232,104 @@ static const struct net_device_ops kwnet_ops = {
  	.ndo_validate_addr	= eth_validate_addr,
  };
  
@@ -217,6 +217,8 @@ index 3ca58cbfa..b41207c3c 100644
  	dev->netdev_ops = &kwnet_ops;
 -	dev->hw_features = NETIF_F_SG | NETIF_F_HW_CSUM | NETIF_F_TSO;
 -	dev->features = dev->hw_features | NETIF_F_RXCSUM;
++	/* "ip link set eth0 address" on a card that is up, as on real hardware */
++	dev->priv_flags |= IFF_LIVE_ADDR_CHANGE;
 +	if (kwnet_offload) {
 +		dev->hw_features = NETIF_F_SG | NETIF_F_HW_CSUM | NETIF_F_TSO;
 +		dev->features = dev->hw_features | NETIF_F_RXCSUM;

@@ -4,7 +4,7 @@ import { Switch } from "./switch.js";
 import { configureScript } from "./lab.js";
 
 export class Session extends EventTarget {
-  // startVm(machine, emit) must return {run, stop, serial, frame, save, destroy}
+  // startVm(machine, emit) must return {run, stop, serial, frame, save, destroy}, and may have {login, resize}
   constructor(lab, startVm) {
     super();
     this.lab = lab;
@@ -30,6 +30,7 @@ export class Session extends EventTarget {
     else if (message.type === "error") { this.#status(m, "failed"); this.#emit("problem", { machine: m.name, message: message.message }); }
     else if (message.type === "download-failed") this.#emit("download-failed", { machine: m.name });
     else if (message.type === "frame") this.switch.receive(m.name, message.data);
+    else if (message.type !== "serial") return;
     else if (message.port === 1) m.agent.receive(message.data);
     else if (m.status === "ready") this.#emit("terminal", { machine: m.name, port: message.port, data: message.data });
   }
@@ -59,7 +60,8 @@ export class Session extends EventTarget {
     await Promise.all([...this.machines.values()].map(async (m) => {
       this.#status(m, "ready");
       // Fresh logins pick up the new hostname, groups and files.
-      await m.agent.run("pkill -KILL -t ttyS0; pkill -KILL -t ttyS2; true");
+      if (m.vm.login) await m.vm.login();
+      else await m.agent.run("pkill -KILL -t ttyS0; pkill -KILL -t ttyS2; true");
     }));
   }
 
@@ -70,6 +72,8 @@ export class Session extends EventTarget {
   type(machine, port, data) { this.machines.get(machine).vm.serial(port, data); }
 
   resize(machine, port, rows, cols) {
+    const { vm } = this.machines.get(machine);
+    if (vm.resize) return vm.resize(port, rows, cols);
     const size = `rows ${rows} cols ${cols}`;
     return this.machines.get(machine).agent.run(`echo ${size} > /run/winsize.ttyS${port}; chmod 644 /run/winsize.ttyS${port}; stty -F /dev/ttyS${port} ${size}`, 5);
   }

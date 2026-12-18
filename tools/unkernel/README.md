@@ -1,0 +1,74 @@
+# The unkernel engine
+
+[unkernel](https://github.com/pithings/unkernel) is Linux compiled to WebAssembly. Programs inside
+it are 64-bit ARM programs. It runs the labs several times faster than v86. The labs can run on it
+side by side with v86: add `&engine=unkernel` to a lab's address. v86 stays the default until the
+unkernel image is published and every lab has been tried in a browser. The state of this work is in
+[docs/plan.md](../../docs/plan.md#unkernel-trial).
+
+It needs a browser from mid-2025 or later (Chrome or Edge 137, Firefox 153, Safari 27) and, for the
+tools here, Node 24.20 or newer.
+
+| File | What it is |
+|---|---|
+| `kwnet.patch` | Our change to unkernel's network driver (`drivers/net/kwnet.c`, GPL-2.0): a card's address can be changed while it is up, checksum offload can be turned off (`kwnet.offload=0`), and a machine can have up to 8 cards (`kwnet.ports=N`, not used by the labs). |
+| `kernel-options.config` | Lines added to unkernel's kernel settings (`arch/wasm/configs/kw_defconfig`): VLAN, WireGuard, IPv6, RAID, LVM, disk encryption, quotas, slow-link simulation and firewall matches. |
+| `build-image.mjs` | Builds the lab disk: Alpine for ARM with `image/packages.txt`, the lab accounts and OpenRC. The same recipe as `image/setup.sh`, run inside an unkernel machine, so it needs no Linux. |
+| `pack.mjs` | Puts the engine, the disk (in pieces) and a just-started machine state into `site/vm/uk-…/`, and writes `site/vm/unkernel.json`. |
+| `node-vm.mjs` | Lab machines in Node, for `node tools/test-lab.mjs --engine unkernel LAB`. |
+| `router-test.mjs` | From the first trial: three machines, the middle one with two real cards (`kwnet.ports=2`). Paths inside it point at the trial's folders. |
+
+In the site, `site/js/unkernel-core.js` is the machine (the same interface as `vm-core.js`),
+`unkernel-disk.js` reads the disk pieces, and `unkernel-worker.js` runs one machine per worker.
+
+## How a machine with several network cards works
+
+The same way as on v86: the machine has one real card, `labnet` makes one VLAN card per network on
+it, and the page's switch adds and removes the tags. The engine needs nothing special for it.
+
+## Building everything
+
+On Linux, with clang 21 or newer, Zig 0.16, Node 24.20, `flex` and `zstd`. Built from unkernel
+commit `580e63d`.
+
+1. In the unkernel checkout: `KW_SMP=0 KW_VK=0 KW_VA=0 kernel/build.sh toolchain`, then `binaryen`,
+   `kernel`, `datadisk` and `base`. The first run takes about 30 minutes on 4 cores.
+2. In `vendor/src/linux-wasm-kernel`: apply `kwnet.patch` and append `kernel-options.config` to
+   `arch/wasm/configs/kw_defconfig`. Then `kernel/build.sh kernel` and `kernel/build.sh datadisk`
+   again (about 7 minutes). The result is `vendor/build/bundle/unkernel.wasm`.
+3. The engine's web module: `npm install --no-save obuild typescript`, then `npx obuild`. It asks
+   for the graphics files, which the labs do not use: point `UNKERNEL_GL` and `UNKERNEL_VK` at the
+   ones in the published `unkernel` npm package.
+4. The disk (about 10 minutes, downloads packages from Alpine):
+   `UNKERNEL=<checkout> node tools/unkernel/build-image.mjs build/unkernel/lab.img <alpine.erofs>`.
+   `alpine.erofs` is the Alpine base image of the unkernel release.
+5. Pack: `UNKERNEL=<checkout> node tools/unkernel/pack.mjs build/unkernel/lab.img <alpine.erofs>`.
+6. Test: `UNKERNEL=<checkout> node tools/test-lab.mjs --engine unkernel --all`, then `npm start`
+   and open a lab with `&engine=unkernel`.
+7. Publish, when it is to go live: `node tools/image.mjs publish unkernel`, then commit
+   `site/vm/unkernel.json`. Do not commit that file before the image is published: the site's
+   deploy downloads every image that a `site/vm/*.json` names.
+
+The kernel is GPL-2.0. Its source is unkernel's kernel tree at the commit above plus the two files
+here, which is what the licence asks us to offer with the published image.
+
+## Without Linux
+
+Only steps 1 to 3 need Linux. Their result is the engine: the `dist` folder of the checkout. Put
+it in a folder together with `alpine.erofs` and use that folder as `UNKERNEL` for steps 4 to 7,
+on any computer with Node 24.20:
+
+```
+set UNKERNEL=C:\path\to\unkernel-engine
+node tools/unkernel/build-image.mjs build/unkernel/lab.img %UNKERNEL%\alpine.erofs
+node tools/unkernel/pack.mjs build/unkernel/lab.img %UNKERNEL%\alpine.erofs
+node tools/test-lab.mjs --engine unkernel --all
+```
+
+## Known differences from the v86 machines
+
+- Terminals are `/dev/pts/0` and `/dev/pts/1`, not `ttyS0` and `ttyS2`.
+- Disks are `/dev/wda`, `/dev/wdb` …, not `/dev/sda`. There is no second disk for storage labs yet.
+- `uname -m` says `aarch64`. Packages come from Alpine's ARM repository.
+- There are no kernel modules: everything is built in, so `lsmod` is empty and `modprobe` does nothing.
+- Starting a machine again (Restart machine, or `reboot`) keeps the disk and does a full start-up.

@@ -25,6 +25,11 @@ const sha256 = (data) => crypto.createHash("sha256").update(data).digest("hex");
 const tar = (...args) => execFileSync("tar", args, { cwd: work, stdio: "inherit" });
 
 function checkFolder(dir) {
+  if (info.engine === "unkernel") {
+    const have = fs.existsSync(path.join(dir, "disk")) ? fs.readdirSync(path.join(dir, "disk")).length : 0;
+    if (have !== info.files || !fs.existsSync(path.join(dir, "engine/unkernel.wasm")) || !fs.existsSync(path.join(dir, "state.bin"))) throw new Error(`${dir} is incomplete`);
+    return;
+  }
   const pieces = fs.readdirSync(dir).filter((f) => f.startsWith("disk-")).length;
   if (pieces !== info.size / info.chunk || !fs.existsSync(path.join(dir, "state.zst"))) throw new Error(`${dir} is incomplete`);
 }

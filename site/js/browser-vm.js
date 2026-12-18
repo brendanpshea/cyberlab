@@ -19,12 +19,25 @@ async function download(url, onProgress) {
 
 // name: "alpine" (site/vm/image.json) or another system (site/vm/NAME.json).
 // onProgress(bytesLoaded, bytesTotal or 0)
+// Adding ?engine=unkernel to the page's address runs the Alpine labs on the unkernel engine.
 export function loadImage(name = "alpine", onProgress) {
+  if (name === "alpine" && new URLSearchParams(location.search).get("engine") === "unkernel") name = "unkernel";
   if (!files.has(name)) files.set(name, (async () => {
     const response = await fetch(new URL(`../vm/${name === "alpine" ? "image" : name}.json`, import.meta.url), { cache: "no-cache" });
     if (!response.ok) throw new Error(`The ${name} machine image is missing (site/vm).`);
-    const { version, size, chunk, disk2 } = await response.json();
+    const { version, size, chunk, disk2, engine } = await response.json();
     const base = new URL(`../vm/${version}/`, import.meta.url).href;
+    if (engine === "unkernel") {
+      if (typeof WebAssembly.Suspending !== "function") throw new Error("This browser is too old for the new machine engine. Use a current Chrome, Edge, Firefox or Safari.");
+      // The kernel is compiled once and shared by every machine; the disk is fetched piece by piece.
+      const unzip = async (r) => new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+      const [kernel, disk, state] = await Promise.all([
+        download(`${base}engine/unkernel.wasm`, onProgress).then((b) => WebAssembly.compile(b)),
+        fetch(`${base}disk.json`).then((r) => r.json()),
+        fetch(`${base}state.bin`).then(unzip),
+      ]);
+      return { version, base, engine, kernel, disk: { ...disk, identity: version }, state };
+    }
     return { version, base, disk: { size, chunk, disk2 }, state: await download(`${base}state.zst`, onProgress) };
   })()
     .catch((error) => { files.delete(name); throw error; }));
@@ -33,18 +46,30 @@ export function loadImage(name = "alpine", onProgress) {
 
 // image: the result of loadImage(). saved: ArrayBuffer from an earlier save(), if resuming.
 export function browserVm(image, saved, emit) {
-  const worker = new Worker(new URL("./vm-worker.js", import.meta.url), { type: "module" });
+  const unkernel = image.engine === "unkernel";
+  const worker = new Worker(new URL(unkernel ? "./unkernel-worker.js" : "./vm-worker.js", import.meta.url), { type: "module" });
   const calls = new Map();
   let next = 1;
   worker.onmessage = ({ data: message }) => {
-    if (message.type === "done") { calls.get(message.id)?.(message.value); calls.delete(message.id); }
+    if (message.type === "done") { calls.get(message.id)?.(message); calls.delete(message.id); }
     else emit(message);
   };
   worker.onerror = (e) => emit({ type: "error", message: e.message || "The machine could not start." });
-  const state = saved ?? image.state.slice(0);
-  worker.postMessage({ type: "create", base: image.base, disk: image.disk, state }, [state]);
-  const call = (type) => new Promise((resolve) => { const id = next++; calls.set(id, resolve); worker.postMessage({ type, id }); });
+  if (unkernel) worker.postMessage({ type: "create", base: image.base, disk: image.disk, kernel: image.kernel, state: saved ? undefined : image.state, saved }, saved ? [saved] : []);
+  else {
+    const state = saved ?? image.state.slice(0);
+    worker.postMessage({ type: "create", base: image.base, disk: image.disk, state }, [state]);
+  }
+  const call = (type) => new Promise((resolve, reject) => {
+    const id = next++;
+    calls.set(id, (answer) => (answer.error ? reject(new Error(answer.error)) : resolve(answer.value)));
+    worker.postMessage({ type, id });
+  });
   return {
+    ...(unkernel && {
+      login: () => call("login"),
+      resize: (port, rows, cols) => worker.postMessage({ type: "resize", port, rows, cols }),
+    }),
     run: () => call("run"),
     stop: () => call("stop"),
     restart: () => call("restart"),
