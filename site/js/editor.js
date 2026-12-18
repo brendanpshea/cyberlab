@@ -13,6 +13,9 @@ export function createEditor(session, machine) {
   const sudo = h("input", { type: "checkbox" });
   const openButton = h("button", { type: "submit" }, "Open");
   const saveButton = h("button.primary", { type: "button", disabled: true, onclick: () => save() }, "Save");
+  // Back to the folder the open file is in, to choose another file.
+  const closeButton = h("button", { type: "button", hidden: true, title: "Close this file and show its folder",
+    onclick: () => open(file.path.replace(/\/[^/]*$/, "") || "/") }, "Close file");
   const status = h("span.note", { role: "status" });
   const text = h("textarea", { spellcheck: false, wrap: "off", hidden: true, "aria-label": "File contents" });
   const list = h("ul.entries", { hidden: true });
@@ -20,7 +23,7 @@ export function createEditor(session, machine) {
 
   const dirty = () => file !== null && text.value !== saved;
   const say = (message, bad) => { status.textContent = message; status.classList.toggle("bad", !!bad); };
-  const mark = () => { saveButton.disabled = !file || busy; saveButton.textContent = dirty() ? "Save •" : "Save"; };
+  const mark = () => { closeButton.hidden = !file; saveButton.disabled = !file || busy; saveButton.textContent = dirty() ? "Save •" : "Save"; };
   const position = () => {
     const before = text.value.slice(0, text.selectionStart).split("\n");
     where.textContent = file ? `Line ${before.length}, column ${before.at(-1).length + 1}` : "";
@@ -90,7 +93,7 @@ export function createEditor(session, machine) {
     onkeydown: (event) => { if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") { event.preventDefault(); save(); } },
   },
     h("div.editbar", {}, h("span.on", {}, machine), path, openButton,
-      h("label.sudo", { title: "Open and save as the administrator, using student's sudo" }, sudo, " Use sudo"), saveButton),
+      h("label.sudo", { title: "Open and save as the administrator, using student's sudo" }, sudo, " Use sudo"), saveButton, closeButton),
     list, text,
     h("div.editfoot", {}, status, h("span.space"), where, h("span.keys", {}, "Ctrl+S saves · Tab indents · Esc, then Tab, moves on")));
 

@@ -188,7 +188,7 @@ Size is relative effort: S, M or L.
 | 5 | **Course pages**: labs grouped by course and week. Done: the home page lists the courses, and each course page lists its labs in order. Week numbers are optional in `site/labs/index.yaml` and none are set yet. | All | Done |
 | 6 | **Keep images out of git.** Done: images are stored as GitHub release files, so a rebuild no longer makes the repository bigger. | Frequent rebuilds | Done |
 | 7 | **Unplug a cable.** Done on December 18: a lab with `cables: true` shows a Cables button with a box per network card, and answer keys can unplug cables too. | N7, N15 | Done |
-| 8 | **Podman trial.** Done on December 18: it works, with limits; see below. It is in the image recipe. Left to do: build and publish the image, then write the lab. | A real-containers lab after L11 | S |
+| 8 | **Podman trial.** Done on December 18: it works, with limits; see below. In the Alpine image published on December 18 (`f34ff663ee63`). Left to do: write the lab. | A real-containers lab after L11 | S |
 | 9 | **File editor in the page.** Done on December 18: the “File editor” button opens a panel above the terminal to browse folders, and open, edit and save a text file on the current machine. It works as `student`, and “Use sudo” uses the student's own sudo, so it can do no more than the student could in a terminal. It warns when the file was changed in the terminal meanwhile. Files up to 48 KB. `node tools/test-files.mjs` checks it. Not done: edits made there do not appear in the report's command list. | Every lab that edits files | Done |
 
 ### Podman trial
@@ -218,7 +218,7 @@ The limits:
   `podman import` or `podman load`. A 3.5 MB Alpine base image was used.
 - **Docker itself was not tried.** Podman's commands are the same as Docker's for everything above.
 
-**In the recipe since December 18, not yet in the published image.** `image/packages.txt` has
+**In the published image since December 18 (`f34ff663ee63`).** The disk grew from 800 to 1024 MB, because the build ran out of room. `image/packages.txt` has
 `podman`, the base image is on the disk as `/usr/share/lab/alpine.tar.gz`, control groups start at
 boot, and `student` can run containers without `sudo`. The next image build picks it up, and
 `node tools/try-packages.mjs containers` checks it. Tried on a test image with the same changes:
