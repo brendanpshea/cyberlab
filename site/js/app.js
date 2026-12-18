@@ -47,7 +47,7 @@ function terminalPicture() {
       line(true, "curl http://server:8080"),
       line(false, h("span.dim", {}, "<h1>hello</h1>")),
       line(true, h("span.cursor"))),
-    h("div.passed", {}, "✓ Task 2: Reach the server"));
+    h("div.screenpass", {}, "✓ Task 2: Reach the server"));
 }
 
 async function showHome() {
