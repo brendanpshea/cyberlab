@@ -14,9 +14,12 @@ Introduction to Cybersecurity.
   computer. It still has to be timed on a classroom computer.
 - **Debian covers 3 labs. The other 11 need small additions:** one batch of packages, a blank second
   disk, and written questions. The packages and the disk were built and tried on December 18, and
-  everything works. They reach the site once a new image is built and published.
+  everything works. Both are in the image published that day.
 - **Some topics belong elsewhere:** Windows, Rocky Linux, Cisco IOS, Wi-Fi radio, cabling, and
   large security tools such as a full SIEM.
+- **Next for relevance:** the labs teach administration by hand on one server. A short strand on
+  automation, containers and detection would bring them closer to
+  [how the work is done now](#closer-to-modern-work).
 - **Where things stand:** steps 1, 2 and 4 of the [order of work](#order-of-work) are done, and
   both images were published on December 18. What is left of them
   [needs a person](#still-to-do-by-hand): timing Debian on a classroom computer and working through
@@ -57,7 +60,7 @@ to the full objective lists, and the courses' official outcomes still need to be
 | L9 | Disks: partitions, file systems, `/etc/fstab`, LVM, RAID | Packages, Disk |
 | L10 | Harden a server: password rules, `sudo`, SSH, `ufw` | Debian |
 | L11 | What a container is: build one from namespaces and a root folder | Nothing |
-| L12 | Git: track, undo and merge configuration changes | Packages |
+| L12 | Git: track, undo and merge configuration changes, then apply them to two servers from a repository. See [configuration as code](#configuration-as-code). | Packages |
 | L13 | Capstone: a server with several faults (full disk, dead service, wrong permissions, bad route) | Nothing |
 
 L4 covers a lot for one session. It may work better split in two. "First network" (N1) can also
@@ -110,6 +113,53 @@ overlay is possible but is beyond an intro course.
 The 14% of the exam on governance and risk is mostly reading, writing and discussion. S12 is the only
 lab for it. AI-related risks are also better handled outside the virtual machines.
 
+## Closer to modern work
+
+Added December 18. The labs above match the exams, but they teach administration the way it was
+done by hand on one server. These additions would bring them closer to entry-level work today.
+They are in order of value. None is written yet.
+
+| | Addition | Where it goes | Needs |
+|---|---|---|---|
+| 1 | **Configuration as code**: change a file in Git and let a script apply it, instead of typing on the server | L12, see below | Nothing new |
+| 2 | **Real containers**: `podman run`, images and a build file, after L11 has shown what a container is made of | A new lab after L11 | Podman trial |
+| 3 | **SSH keys and secrets**: key-based sign-in, an agent, and finding a password left in a script or in Git history | L10 and S5 | Nothing new |
+| 4 | **Detection as a workflow**: central logs, an alert fires, the student triages it and writes the ticket | Links N12, S7 and S8 | Written questions |
+| 5 | **Web and name failures**: certificates issued automatically by a local authority, and DNS as the cause of an outage | N11 and N8 | Nothing new |
+| 6 | **Scripting against an API**: `curl` and `jq` against a small local JSON service, to read and change something | A new lab, or part of L5 | Nothing new |
+
+Not worth chasing here: cloud consoles, Kubernetes and full SIEM products. They do not fit the
+emulator, and items 1, 2, 4 and 6 teach the ideas underneath them.
+
+### Configuration as code
+
+Ansible is the usual tool, but it is written in Python and starts Python on both machines for every
+task. On our machines that is likely about a minute per run. It has not been tried. The same ideas
+can be taught with tools already in the image, in about a second per run:
+
+- **The design for L12:** a repository holds the configuration files and one `apply.sh`. The script
+  copies the files into place, checks them (`nginx -t`, `sshd -t`) and reloads a service only if
+  something changed. Students change a file, commit, apply it to two servers, break something, and
+  undo it with `git revert`. That covers desired state, repeatable runs, review and rollback.
+- **Last task: pull instead of push.** Each server runs `git pull && ./apply.sh` on a timer, so a
+  commit is the change and nobody signs in to the server. This is how GitOps works.
+- **Options not chosen:** `make` as the engine (small to add, and gives "only what changed" for
+  free); shell-based tools shaped like Ansible, which are not packaged for Alpine as far as we know;
+  and Ansible itself on Debian, worth a trial only if the name matters for the syllabus.
+
+**Where the repository lives: on a lab machine.** The lab has a small "git server" machine with the
+central copy, and two servers configured from it. Students clone, commit and push over SSH on the
+lab network, which already works.
+
+- It matches real work, where the repository is on a server such as GitHub and reached over the network.
+- It needs no new site code, and stays offline with no student accounts.
+- The repository is ordinary files on a machine, so saving and the automated checks work as they do
+  now. A check can read the commit history.
+- The cost: no web page for history and differences. Students use `git log` and `git diff`.
+
+A real GitHub account and a pull request with review cannot be done here. Plan one short session
+for that outside CyberLab, after L12.
+
 ## Infrastructure
 
 ### What already works
@@ -125,13 +175,15 @@ Size is relative effort: S, M or L.
 
 | | Item | Unlocks | Size |
 |---|---|---|---|
-| 1 | **Debian machine.** Trial passed; see below. Left to do: publish the image, time it in a classroom. | L7, L8, L10 | S |
-| 2 | **Package batch.** Tried and added to the recipe; see below. Left to do: build and publish the image. | 10 labs | Done |
+| 1 | **Debian machine.** Trial passed; see below. Published. Left to do: time it in a classroom. | L7, L8, L10 | S |
+| 2 | **Package batch.** Tried and published; see below. | 10 labs | Done |
 | 3 | **Blank second disk** on each machine, kept in saved work. Done: every machine made from a new image has an empty 128 MB disk, `/dev/sdb`. It uses the computer's memory only for what the student writes to it. `node tools/test-disk.mjs` checks it. | L9 | Done |
 | 4 | **Written questions** in the lab panel: short answers and multiple choice, included in the report. Some can be checked automatically, others are read by the instructor. | S12, and "explain why" questions everywhere | M |
 | 5 | **Course pages**: labs grouped by course and week. Done: the home page lists the courses, and each course page lists its labs in order. Week numbers are optional in `site/labs/index.yaml` and none are set yet. | All | Done |
 | 6 | **Keep images out of git.** Done: images are stored as GitHub release files, so a rebuild no longer makes the repository bigger. | Frequent rebuilds | Done |
 | 7 | **Unplug a cable**: a button to cut a link. The virtual switch can do it, but the page has no control for it. | N7, N15 | S |
+| 8 | **Podman trial.** Can a machine run a real container (`podman run`, an image, a small build file) in 128 MB? It probably needs a kernel rebuild. Run it like the Debian trial, with targets set first. | A real-containers lab after L11 | M to try |
+| 9 | **File editor in the page**: a panel beside the terminal to open, edit and save a file on a machine. Files would travel through the agent that runs the checks. Build it only if the classroom pilot shows students losing time in `nano`. | Every lab that edits files | M |
 
 ### Debian trial
 
@@ -249,6 +301,9 @@ computing: large scans, RSA key generation, password cracking at scale, and long
 5. **Labs that depend on it**, once the images are published: L7 to L10, L12, N7, N12, N14, S6, S8 to S11.
 6. **The rest**: written questions with S12, then L6, L11, N3, N6, N10, N11, N13, S5, and the capstones
    L13, N15 and S13.
+7. **[Closer to modern work](#closer-to-modern-work).** Fold items 1, 3 and 5 into their labs as
+   those are written. Run the Podman trial alongside the written questions, because its result
+   decides whether a real-containers lab is possible.
 
 ### Still to do by hand
 
