@@ -1,5 +1,5 @@
 // Splits a disk image into small compressed pieces that the browser downloads on demand.
-//   node tools/split-disk.mjs DISK.img
+//   node tools/split-disk.mjs DISK.img [NAME]      NAME is alpine (the default) or debian
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -7,7 +7,9 @@ import zlib from "node:zlib";
 
 const CHUNK = 256 * 1024;
 const image = process.argv[2];
+const name = process.argv[3] ?? "alpine";
 const vm = path.resolve(import.meta.dirname, "../site/vm");
+const infoFile = path.join(vm, name === "alpine" ? "image.json" : `${name}.json`);
 const fd = fs.openSync(image);
 const size = fs.fstatSync(fd).size;
 const chunk = Buffer.alloc(CHUNK);
@@ -17,7 +19,8 @@ const read = (at) => { chunk.fill(0); fs.readSync(fd, chunk, 0, CHUNK, at); retu
 const hash = crypto.createHash("sha256");
 for (let at = 0; at < size; at += CHUNK) hash.update(read(at));
 const version = hash.digest("hex").slice(0, 12);
-fs.rmSync(vm, { recursive: true, force: true, maxRetries: 5 });
+// Remove this system's previous build, and leave other systems alone.
+if (fs.existsSync(infoFile)) fs.rmSync(path.join(vm, JSON.parse(fs.readFileSync(infoFile, "utf8")).version), { recursive: true, force: true, maxRetries: 5 });
 const out = path.join(vm, version);
 fs.mkdirSync(out, { recursive: true });
 
@@ -30,5 +33,5 @@ for (let at = 0; at < size; at += CHUNK) {
   fs.writeFileSync(path.join(out, `disk-${at}-${at + CHUNK}.img.zst`), packed);
 }
 fs.closeSync(fd);
-fs.writeFileSync(path.join(vm, "image.json"), JSON.stringify({ version, size, chunk: CHUNK }) + "\n");
+fs.writeFileSync(infoFile, JSON.stringify({ version, size, chunk: CHUNK }) + "\n");
 console.log(`${size / CHUNK} pieces, ${(total / 1e6).toFixed(1)} MB compressed`);

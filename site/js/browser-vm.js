@@ -1,5 +1,5 @@
 // Starts machines in workers. The snapshot is downloaded once and shared by all of them.
-let files;
+const files = new Map();
 
 async function download(url, onProgress) {
   const response = await fetch(url);
@@ -17,17 +17,18 @@ async function download(url, onProgress) {
   return new Blob(chunks).arrayBuffer();
 }
 
+// name: "alpine" (site/vm/image.json) or another system (site/vm/NAME.json).
 // onProgress(bytesLoaded, bytesTotal or 0)
-export function loadImage(onProgress) {
-  files ??= (async () => {
-    const response = await fetch(new URL("../vm/image.json", import.meta.url), { cache: "no-cache" });
-    if (!response.ok) throw new Error("The machine image is missing (site/vm).");
+export function loadImage(name = "alpine", onProgress) {
+  if (!files.has(name)) files.set(name, (async () => {
+    const response = await fetch(new URL(`../vm/${name === "alpine" ? "image" : name}.json`, import.meta.url), { cache: "no-cache" });
+    if (!response.ok) throw new Error(`The ${name} machine image is missing (site/vm).`);
     const { version, size, chunk } = await response.json();
     const base = new URL(`../vm/${version}/`, import.meta.url).href;
     return { version, base, disk: { size, chunk }, state: await download(`${base}state.zst`, onProgress) };
   })()
-    .catch((error) => { files = undefined; throw error; });
-  return files;
+    .catch((error) => { files.delete(name); throw error; }));
+  return files.get(name);
 }
 
 // image: the result of loadImage(). saved: ArrayBuffer from an earlier save(), if resuming.

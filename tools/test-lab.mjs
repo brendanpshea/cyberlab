@@ -37,7 +37,7 @@ for (const name of names) {
   const bad = (text) => { failures++; console.log(`  FAIL ${text}`); };
   console.log(`\n${name}`);
   const lab = prepareLab(read(`site/labs/${name}.yaml`), name, seed);
-  const session = new Session(lab, (machine, emit) => nodeVm({}, emit));
+  const session = new Session(lab, (machine, emit) => nodeVm({ image: lab.image }, emit));
   session.addEventListener("problem", (e) => bad(`${e.detail.machine}: ${e.detail.message}`));
   await session.start();
   console.log(`  ready after ${seconds()}, values ${JSON.stringify(lab.vars)}`);

@@ -1,0 +1,6 @@
+systemd systemd-sysv udev dbus kmod
+sudo bash-completion less nano vim-tiny man-db manpages file tree
+procps psmisc util-linux adduser passwd login cron logrotate
+iproute2 iputils-ping ifupdown netbase curl netcat-openbsd dnsutils
+openssh-server openssh-client ufw nftables iptables
+libpam-pwquality apt-utils ca-certificates

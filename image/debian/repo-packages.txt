@@ -1,0 +1,1 @@
+figlet cowsay sl ncdu htop nginx-light tcpdump nmap rsync git

@@ -13,13 +13,15 @@ V86.prototype.zstd_decompress_worker = async (size, data) => new Uint8Array(zlib
 const cache = new Map();
 const cached = (file) => { if (!cache.has(file)) cache.set(file, buffer(file)); return cache.get(file); };
 
-const image = () => JSON.parse(fs.readFileSync(path.join(ROOT, "site/vm/image.json"), "utf8"));
-export const imageDir = () => path.join(ROOT, "site/vm", image().version);
+// "alpine" is described by site/vm/image.json, any other system by site/vm/NAME.json.
+export const imageFile = (name = "alpine") => path.join(ROOT, "site/vm", name === "alpine" ? "image.json" : `${name}.json`);
+const image = (name) => JSON.parse(fs.readFileSync(imageFile(name), "utf8"));
+export const imageDir = (name) => path.join(ROOT, "site/vm", image(name).version);
 
-// fresh: boot from the disk instead of starting from the snapshot
-export function nodeVm({ fresh = false }, emit) {
-  const { size, chunk } = image();
-  const dir = imageDir();
+// fresh: boot from the disk instead of starting from the snapshot. image: which system to run
+export function nodeVm({ fresh = false, image: name = "alpine" }, emit) {
+  const { size, chunk } = image(name);
+  const dir = imageDir(name);
   return createVm(V86, {
     wasm: { wasm_path: path.join(ROOT, "node_modules/v86/build/v86.wasm") },
     bios: { buffer: cached(path.join(ROOT, "image/bios/seabios.bin")) },

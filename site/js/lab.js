@@ -45,7 +45,7 @@ export function fill(value, vars) {
 export function prepareLab(data, id, seed = "") {
   const vars = pickVars(data.vars, `${id}/${seed.trim().toLowerCase()}`);
   const { vars: _, ...rest } = data;
-  const lab = { id, course: "General", hosts: true, hubs: [], ...fill(rest, vars), vars };
+  const lab = { id, course: "General", image: "alpine", hosts: true, hubs: [], ...fill(rest, vars), vars };
   if (!lab.title || !lab.machines || !lab.tasks?.length) throw new Error(`Lab ${id} needs title, machines and tasks`);
 
   const networks = [];

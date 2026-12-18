@@ -19,6 +19,8 @@ vars:                         # values that differ between students, used as {{n
                               # numbers also work as {{port+1}} and {{port-1}}
                               # put quotes around one-line values that contain {{ }}
 
+image: debian                 # optional: the system every machine runs; Alpine if missing
+
 machines:                     # 1 to 4 machines, shown as tabs in this order
   server: { ip: 10.0.0.10/24 }
   client:
@@ -64,6 +66,13 @@ tasks:
 Alpine Linux, 32-bit, with a custom kernel, 128 MB of memory, OpenRC services (`rc-service`, `rc-update`), no internet.
 The student signs in as `student` (password `student`) with passwordless `sudo`. The installed
 programs are in `image/packages.txt`. `apk add` can install the ones in `image/repo-packages.txt`.
+
+A lab with `image: debian` gets Debian 12 instead: systemd (`systemctl`, `journalctl`), `apt`, `ufw`
+and the same `student` account. Its programs are in `image/debian/packages.txt`, and `apt install`
+can install the ones in `image/debian/repo-packages.txt` from a repository on the disk. Debian is
+slower than Alpine: allow about 30 seconds for a small `apt install` and 10 for turning on `ufw`.
+All machines in one lab run the same system. Use Debian only when the lab is about `apt`, systemd
+or other things Alpine does not have.
 
 The emulator is many times slower than a real computer. Avoid RSA keys, large hashes and
 full `nmap -p-` scans. The first

@@ -19,7 +19,7 @@ export async function showLab(app, id, data) {
   document.title = `${data.title} · CyberLab`;
   // A download now means less waiting later. Errors show up when the lab starts.
   const progressText = h("span");
-  loadImage((loaded, total) => {
+  loadImage(data.image, (loaded, total) => {
     progressText.textContent = total ? `${Math.round((100 * loaded) / total)}%` : `${(loaded / 1e6).toFixed(0)} MB`;
   }).catch(() => {});
 
@@ -45,7 +45,7 @@ export async function showLab(app, id, data) {
       for (const b of choices.querySelectorAll("button")) b.disabled = true;
       try {
         message.replaceChildren("Downloading the machine image… ", progressText);
-        const image = await loadImage();
+        const image = await loadImage(data.image);
         let saved = null;
         if (resume) {
           message.textContent = "Opening your saved machines…";

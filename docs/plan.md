@@ -10,7 +10,8 @@ Introduction to Cybersecurity.
   more. 11 of them need nothing but writing.
 - **The largest gap is mainstream Linux.** Our machines run Alpine, which has no `apt` and no
   systemd. Linux+ and most employers expect both, so COMP 1010 needs a second, Debian-based
-  machine. Nobody has tried that here yet, and it is the biggest risk in the plan.
+  machine. A Debian 12 machine was tried on December 18 and met all four targets on a development
+  computer. It still has to be timed on a classroom computer.
 - **Debian would cover 3 labs. The other 11 need small additions:** one batch of packages, a blank second disk, and written
   questions.
 - **Some topics belong elsewhere:** Windows, Rocky Linux, Cisco IOS, Wi-Fi radio, cabling, and
@@ -121,7 +122,7 @@ Size is relative effort: S, M or L.
 
 | | Item | Unlocks | Size |
 |---|---|---|---|
-| 1 | **Debian trial.** See below. | L7, L8, L10 | M to try, L to finish |
+| 1 | **Debian machine.** Trial passed; see below. Left to do: publish the image, time it in a classroom. | L7, L8, L10 | S |
 | 2 | **Package batch.** See below. | 10 labs | S |
 | 3 | **Blank second disk** on each machine, kept in saved work. Loop devices are the fallback. | L9 | M |
 | 4 | **Written questions** in the lab panel: short answers and multiple choice, included in the report. Some can be checked automatically, others are read by the instructor. | S12, and "explain why" questions everywhere | M |
@@ -136,15 +137,34 @@ until June 30, 2028. Debian 13 has no 32-bit kernel or installer. That gives thi
 months before we would need a 64-bit emulator or another plan. We would use our own kernel, so only
 the programs come from Debian.
 
-Continue only if the trial meets these targets in Chrome on a typical classroom computer:
+The trial ran on December 18, 2026, and passed. The recipe is in `image/debian/`. The targets were
+set for Chrome on a typical classroom computer. These results are from headless Chrome on a
+four-core cloud server, so **repeat the first three on a classroom computer** before writing labs.
 
-- A lab with two Debian machines is ready within 30 seconds.
-- `systemctl status` answers within about 3 seconds.
-- `apt install` of a small package from a repository on the disk finishes within a minute.
-- Two machines stay stable for a full class period.
+| Target | Result |
+|---|---|
+| A lab with two Debian machines is ready within 30 seconds | 4 seconds after the download. The download is 32 MB, against 24 MB for Alpine. |
+| `systemctl status` answers within about 3 seconds | 1.2 seconds |
+| `apt install` of a small package from a repository on the disk finishes within a minute | 11 seconds for `figlet` |
+| Two machines stay stable for a full class period | 50 minutes with a check every 30 seconds: no failures, free memory steady at 76 of 111 MB. This ran in Node, not in a browser. |
 
-The site must also learn to offer more than one image, with each lab choosing its own. If the trial
-fails, L7, L8 and L10 move to a conventional virtual machine. The other Linux labs are unaffected.
+What else the trial showed:
+
+- **It boots our kernel unchanged.** systemd 252 starts cleanly with no failed units. A lab chooses
+  the system with `image: debian`, and the site and the lab tester load the right image.
+- **Debian is slower than Alpine at the same job.** Installing `figlet` takes 11 seconds with `apt`
+  and 5 with `apk`. Installing `nginx-light` takes 73 seconds, most of it in the package's own
+  setup scripts. Turning on `ufw` with two rules takes 13 seconds, and `systemctl daemon-reload`
+  takes 5. Labs must be planned around these waits.
+- **Memory is enough.** A started machine uses about 30 MB of its 128.
+- **Two changes made `apt` usable:** removing the step where `apt` asks packages their questions in
+  advance (7 seconds on every install), and loading `apt` once before the snapshot is taken.
+- **The disk image is bigger:** 300 MB compressed against 130 MB, loaded piece by piece as needed.
+- **Not included:** a per-user systemd (`systemctl --user`), to save memory and sign-in time.
+
+The Debian image is not published yet, so no lab can use it. To publish it, build it, run
+`node tools/image.mjs publish debian` and commit `site/vm/debian.json` (see the README).
+`node tools/debian-trial.mjs` repeats the measurements.
 
 ### Package batch
 
@@ -206,10 +226,11 @@ computing: large scans, RSA key generation, password cracking at scale, and long
    N4, N9, S3, S4 and S7 are written and pass the automated test, and the course pages are built.
    Each course now has five or six labs. A person still has to work through each new lab once in a
    browser.
-2. **Debian trial**, alongside step 1, because its result decides the shape of COMP 1010.
+2. **Debian trial.** Done on December 18: it passed on a development computer. Still to do: publish
+   the image and repeat the timings in Chrome on a classroom computer.
 3. **Classroom pilot** of one live lab. Fix what it shows before writing more.
 4. **One image rebuild**: add the packages, the second disk, and
-   Debian if it passed.
+   publish Debian.
 5. **Labs that depend on it**: L7 to L10, L12, N7, N12, N14, S6, S8 to S11.
 6. **The rest**: written questions with S12, then L6, L11, N3, N6, N10, N11, N13, S5, and the capstones
    L13, N15 and S13.
@@ -219,8 +240,8 @@ passing once solved, and then a person works through it once in a browser.
 
 ## Decisions needed
 
-1. **Does COMP 1010 have to include `apt` and systemd in CyberLab?** If one conventional virtual
-   machine session can cover them, the Debian work can be dropped. Recommended: try it first.
+1. **Does COMP 1010 have to include `apt` and systemd in CyberLab?** The trial shows it can, if
+   the timings hold on classroom computers. Recommended: yes, with L7, L8 and L10 on Debian.
 2. **Is one lab a week the right number**, and how long is a lab session? The live labs are planned for
    20 to 45 minutes.
 3. **Which course comes first?** Networking is closest to complete and has full course notes to build on.

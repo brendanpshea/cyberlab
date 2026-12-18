@@ -74,3 +74,25 @@ Building takes about five minutes. The first time, it also builds the machines' 
 programs about twice as fast as the stock ones.
 
 Saved labs from the old image can no longer be opened, so do it between classes.
+
+### The Debian machine
+
+Labs with `image: debian` run Debian 12 with systemd and `apt`. Its recipe is in `image/debian/`. It
+reuses the kernel from the Alpine image, so build that one first:
+
+```
+powershell -ExecutionPolicy Bypass -File image/debian/build-all.ps1
+node tools/image.mjs publish debian
+```
+
+The second command uploads the image and writes `site/vm/debian.json`, which you commit. On Linux,
+run the steps yourself as root (needs `debootstrap`, `extlinux` and `zstd`):
+
+```
+node tools/join-disk.mjs build/alpine/disk.img
+bash image/debian/build.sh build/debian build/alpine/disk.img
+node tools/split-disk.mjs build/debian/disk.img debian
+node tools/make-snapshot.mjs debian
+```
+
+`node tools/debian-trial.mjs one` then times `systemctl`, `apt` and `ufw` on the new image.
