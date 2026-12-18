@@ -46,8 +46,8 @@ to the full objective lists, and the courses' official outcomes still need to be
 **Needs** says what must exist first:
 
 - **Live**: on the site now, and passes the automated test. The nine labs added in step 1 of the
-  [order of work](#order-of-work), and L12, N11 and S5 from step 7, have not yet been worked through
-  by a person in a browser.
+  [order of work](#order-of-work), L12, N11 and S5 from step 7, and the twelve from step 5 have not
+  yet been worked through by a person in a browser.
 - **Nothing**: can be written today
 - **Packages**, **Disk**, **Questions**, **Debian**: see [Infrastructure](#infrastructure)
 
@@ -61,10 +61,10 @@ to the full objective lists, and the courses' official outcomes still need to be
 | L4 | Services, logs and scheduled jobs | Live |
 | L5 | Shell scripts: variables, tests, loops, exit codes | Live |
 | L6 | Backups: `tar`, `rsync`, a scheduled job, and a restore that is really tested | Nothing |
-| L7 | Software with `apt`: repositories, versions, broken dependencies | Debian |
-| L8 | systemd: units, timers and the journal | Debian |
-| L9 | Disks: partitions, file systems, `/etc/fstab`, LVM, RAID | Packages, Disk |
-| L10 | Harden a server: password rules, `sudo`, SSH, `ufw` | Debian |
+| L7 | Software with `apt`: repositories, versions, broken dependencies | Live |
+| L8 | systemd: units, timers and the journal | Live |
+| L9 | Disks: partitions, file systems, `/etc/fstab`, LVM, RAID | Live |
+| L10 | Harden a server: password rules, `sudo`, SSH, `ufw` | Live |
 | L11 | What a container is: build one from namespaces and a root folder | Nothing |
 | L12 | Git: configuration as code. Clone, read history, revert a bad commit, branch and merge, then let a web server pull and apply its own configuration. See [configuration as code](#configuration-as-code). | Live |
 | L13 | Capstone: a server with several faults (full disk, dead service, wrong permissions, bad route) | Nothing |
@@ -84,14 +84,14 @@ The chapter numbers are from the course notes.
 | N4 | ARP: local and remote addresses, and what a wrong mask does | 4 | Live |
 | N5 | Subnets and routing | 4, 5 | Live |
 | N6 | NAT and port forwarding on an edge router | 5 | Nothing |
-| N7 | OSPF: three routers, one failed link | 5 | Packages |
+| N7 | OSPF: three routers, one failed link | 5 | Live |
 | N8 | DHCP and DNS | 6 | Live |
 | N9 | TCP and UDP: handshake, refused or filtered ports, loss and delay | 6 | Live |
 | N10 | IPv6: link-local addresses and SLAAC | 6 | Nothing |
 | N11 | HTTPS: trust a CA, read a certificate, diagnose the three common errors, renew automatically | 7 | Live |
-| N12 | Monitoring: central syslog, SNMP and a performance baseline | 8 | Packages |
+| N12 | Monitoring: central syslog, SNMP and a performance baseline | 8 | Live |
 | N13 | Zones: build a screened subnet | 11 | Nothing |
-| N14 | VPN with WireGuard, and an SSH jump host | 13 | Packages |
+| N14 | VPN with WireGuard, and an SSH jump host | 13 | Live |
 | N15 | Capstone: find the faults in a network that "just stopped working" | all | Nothing |
 
 Chapters 2 (cabling) and 12 (wireless) stay with hands-on work or Packet Tracer. Chapters 9 and 10
@@ -107,12 +107,12 @@ overlay is possible but is beyond an intro course.
 | S3 | Passwords: hashes, salts, guessing attacks and lockout | Threats | Live |
 | S4 | Cryptography: hashes, signatures, and your own certificate authority | General concepts | Live |
 | S5 | Least privilege: audit accounts, sudo rules and file rights, switch to SSH keys, find secrets left in files and in Git history | Operations | Live |
-| S6 | Web flaws: SQL and command injection, then the fix | Threats | Packages |
+| S6 | Web flaws: SQL and command injection, then the fix | Threats | Live |
 | S7 | Incident response: rebuild a timeline from logs, contain, recover | Operations | Live |
-| S8 | Intrusion detection: write a rule, trigger it, tune out a false alarm | Operations | Packages |
-| S9 | On-path attack with ARP spoofing, and how to detect it | Threats | Packages |
-| S10 | Forensics: recover deleted files from a disk image and protect the evidence | Operations | Packages |
-| S11 | Ransomware drill: encrypted files, backups and encryption at rest | Architecture | Packages |
+| S8 | Intrusion detection: write a rule, trigger it, tune out a false alarm | Operations | Live |
+| S9 | On-path attack with ARP spoofing, and how to detect it | Threats | Live |
+| S10 | Forensics: recover deleted files from a disk image and protect the evidence | Operations | Live |
+| S11 | Ransomware drill: encrypted files, backups and encryption at rest | Architecture | Live |
 | S12 | Risk register: turn scan results into ranked risks and a short policy | Program management | Questions |
 | S13 | Capstone: attack and defend a small company network | all | Nothing |
 
@@ -490,7 +490,9 @@ computing: large scans, RSA key generation, password cracking at scale, and long
 4. **One image rebuild.** The Alpine image with the packages and the second disk was built and
    published on December 18 (version `be35e0367969`), and all 16 labs pass on it. The Debian image
    was published the same day.
-5. **Labs that depend on it**, once the images are published: L7 to L10, L12, N7, N12, N14, S6, S8 to S11.
+5. **Labs that depend on it.** Done on December 18: L7 to L10, N7, N12, N14, S6 and S8 to S11 are
+   written and pass the automated test (L12 was done earlier). They use the new written questions,
+   and N7 uses the Cables button. Each still needs a person to work through it in a browser.
 6. **The rest**: written questions with S12, then L6, L11, N3, N6, N10, N11, N13, S5, and the capstones
    L13, N15 and S13.
 7. **[Closer to modern work](#closer-to-modern-work).** Started on December 18. Done: L12

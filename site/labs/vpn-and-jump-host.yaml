@@ -1,0 +1,227 @@
+title: "A VPN between two sites, and an SSH jump host"
+course: Networking
+level: Advanced
+minutes: 45
+summary: Reach a hidden server through a jump host with SSH, log in with keys, then join two offices with a WireGuard tunnel.
+vars:
+  n: { min: 20, max: 99 }
+  wgport: { min: 51000, max: 51999 }
+  code: { token: 8 }
+machines:
+  pca:
+    networks: { office-a: "10.{{n}}.1.10/24" }
+    gateway: 10.{{n}}.1.1
+  gwa:
+    networks: { office-a: "10.{{n}}.1.1/24", internet: "172.16.{{n}}.1/24" }
+    forward: true
+    setup: |
+      rc-update -q add sshd default
+      rc-service sshd start >/dev/null 2>&1 || true
+  gwb:
+    networks: { internet: "172.16.{{n}}.2/24", office-b: "10.{{n}}.2.1/24" }
+    forward: true
+    setup: |
+      rc-update -q add sshd default
+      rc-service sshd start >/dev/null 2>&1 || true
+  files:
+    networks: { office-b: "10.{{n}}.2.20/24" }
+    gateway: 10.{{n}}.2.1
+    setup: |
+      echo {{code}} > /home/student/code.txt
+      chown student: /home/student/code.txt
+      rc-update -q add sshd default
+      rc-service sshd start >/dev/null 2>&1 || true
+hosts: false
+intro: |
+  A company has two offices. Each has its own private network and a **gateway**, the router that
+  connects it to the **internet** (the network in the middle, `172.16.{{n}}.0/24`). Private addresses
+  such as `10.{{n}}.2.20` are not routed on the internet, so the two offices cannot see each other.
+
+  | Machine | Where | Address |
+  | --- | --- | --- |
+  | **pca** | office A | `10.{{n}}.1.10` |
+  | **gwa** | gateway of A | `10.{{n}}.1.1` and, on the internet, `172.16.{{n}}.1` |
+  | **gwb** | gateway of B | `172.16.{{n}}.2` on the internet and `10.{{n}}.2.1` |
+  | **files** | office B | `10.{{n}}.2.20` |
+
+  You will reach the file server in two ways. First with a **jump host**: a machine that is reachable
+  from outside and that you log in through to get to the machines behind it. Then with a **VPN**
+  (virtual private network): an encrypted tunnel that carries traffic from one office to the other
+  across the internet, so the two private networks act as one.
+
+  **Your setup.** You are signed in as `student` (password `student`) and can use `sudo` without a
+  password. Each machine has the terminals Terminal 1 and Terminal 2. A word in CAPITALS in a command is a
+  placeholder: replace it with your own value. Names of machines are not known to the network: use
+  addresses.
+tasks:
+  - title: Reach the file server through the jump host
+    text: |
+      **files** has a file `code.txt` in its home folder, but **gwa** cannot reach `files` directly:
+      it has no route to office B. **gwb** can reach both. Use gwb as the jump host.
+
+      On **gwa**, run this command with the right addresses:
+
+      ```
+      ssh -J student@JUMP_ADDRESS student@TARGET_ADDRESS
+      ```
+
+      `-J` (jump) makes ssh connect to the jump host first and carry the second connection through
+      it. The first time, ssh asks you to trust each machine's **host key** (type `yes`). Then it asks
+      for the password of each login, which is `student`. Use the address of gwb on the **internet**
+      as the jump host, and the address of `files` as the target.
+
+      **If ssh says** `channel 0: open failed: administratively prohibited`, the jump host refuses to
+      pass connections on. A jump host must allow **TCP forwarding**. On **gwb**, open
+      `/etc/ssh/sshd_config` with the **File editor** (tick **Use sudo**), change the line
+      `AllowTcpForwarding no` to `AllowTcpForwarding yes`, save, and run `sudo rc-service sshd restart`.
+      Your login stays open. Then try the `ssh -J` command again.
+
+      Once logged in on `files`, read the file with `cat code.txt`, then leave with `exit`.
+
+      **Save your answer:** on **gwa**, write the code into the file `code.txt` in your home folder,
+      for example with `echo CODE > code.txt`.
+    hint: "On gwa, after allowing forwarding on gwb: `ssh -J student@172.16.{{n}}.2 student@10.{{n}}.2.20`. After logging in, `cat code.txt` shows the code, and `exit` leaves."
+    check:
+      - on: gwa
+        run: |
+          grep -qw '{{code}}' /home/student/code.txt 2>/dev/null || { echo "code.txt on gwa does not hold the code from files yet."; exit 1; }
+      - on: files
+        run: |
+          grep -q "Accepted .* for student from 10.{{n}}.2.1 " /var/log/messages 2>/dev/null || { echo "files has not seen a login through the jump host gwb yet."; exit 1; }
+  - title: Log in with keys
+    text: |
+      Typing two passwords is slow, and a password can be guessed. Use an **SSH key pair** instead: a
+      private key that stays on your machine and a public key that you give to the servers. On
+      **gwa**:
+
+      1. Create an **ed25519** key (a modern, small, fast key type) with no passphrase:
+
+         ```
+         ssh-keygen -t ed25519
+         ```
+
+         Press Enter at every question to accept the default file and an empty passphrase.
+      2. Install the public key on the jump host. `ssh-copy-id` logs in once with the password and
+         adds your public key to the file `~/.ssh/authorized_keys` of that account:
+
+         ```
+         ssh-copy-id student@JUMP_ADDRESS
+         ```
+
+      3. Install it on `files` too. The option `-o ProxyJump=...` does the same as `-J`:
+
+         ```
+         ssh-copy-id -o ProxyJump=student@JUMP_ADDRESS student@TARGET_ADDRESS
+         ```
+
+      Test with the `ssh -J` command from the last task: it should log in without asking for a
+      password. Type `exit` to come back.
+    hint: "Both addresses are the ones from the last task: gwb on the internet, `172.16.{{n}}.2`, and files, `10.{{n}}.2.20`. If `ssh-keygen` says the file exists, answer `n` and keep the old key."
+    points: 2
+    check:
+      on: gwa
+      timeout: 40
+      run: |
+        out=$(su - student -c "ssh -J student@172.16.{{n}}.2 -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=15 student@10.{{n}}.2.20 whoami" 2>&1)
+        [ "$(echo "$out" | tail -1)" = student ] || { echo "Logging in to files through gwb with a key does not work yet."; exit 1; }
+  - title: Build the WireGuard tunnel
+    text: |
+      **WireGuard** is a small, fast VPN built into Linux. Each end has a key pair, and each end is
+      told the other's **public** key, so only the two gateways can read the tunnel. The tunnel is a
+      network card, `wg0`, with its own addresses: use `10.200.{{n}}.1` for **gwa** and `10.200.{{n}}.2` for
+      **gwb**, both with the prefix `/24`. Use the UDP port **{{wgport}}** on both gateways.
+
+      Do these steps on **gwa**, then on **gwb** with the other addresses:
+
+      1. Make the key pair. `wg genkey` makes a private key, and `wg pubkey` turns it into the public
+         key. Keep the private file secret (`umask 077` makes new files private):
+
+         ```
+         umask 077; wg genkey | tee private.key | wg pubkey > public.key
+         cat public.key
+         ```
+
+      2. Show the **public** key of the other gateway on its tab and copy it. (On **gwa** you can also
+         fetch it with `ssh student@172.16.{{n}}.2 cat public.key`.)
+      3. Make the card and set it up. An example with other values; replace PEER_PUBLIC_KEY with
+         the other gateway's public key, and the endpoint is the other gateway's address on the
+         internet:
+
+         ```
+         sudo modprobe wireguard
+         sudo ip link add wg0 type wireguard
+         sudo ip addr add 10.77.0.1/24 dev wg0
+         sudo wg set wg0 listen-port 51234 private-key ~/private.key peer PEER_PUBLIC_KEY allowed-ips 10.77.0.2/32 endpoint 192.0.2.2:51234
+         sudo ip link set wg0 up
+         ```
+
+         `allowed-ips` lists the addresses that may come from, and are sent to, that peer. For now
+         it is the other end's tunnel address with `/32`, which means exactly one address.
+
+      Then ping the other end's tunnel address with `ping -c 3 ADDRESS`. `sudo wg show` shows the
+      peer, and a `latest handshake` line once the two ends have met.
+
+      **Warning:** the private key is a secret. Never paste it anywhere or send it to the other end.
+    hint: "On gwa the address of wg0 is `10.200.{{n}}.1/24`, and the endpoint of the peer is `172.16.{{n}}.2:{{wgport}}`. On gwb it is the opposite: `10.200.{{n}}.2/24` and `172.16.{{n}}.1:{{wgport}}`. Each side needs the other's public key, not its own."
+    points: 3
+    check:
+      - on: gwb
+        run: |
+          [ "$(wg show wg0 listen-port 2>/dev/null)" = "{{wgport}}" ] || { echo "gwb has no wg0 listening on UDP port {{wgport}} yet."; exit 1; }
+      - on: gwa
+        timeout: 40
+        run: |
+          ping -c3 -W4 10.200.{{n}}.2 >/dev/null 2>&1 || { echo "gwa gets no answer from 10.200.{{n}}.2 through the tunnel yet."; exit 1; }
+          wg show wg0 latest-handshakes | awk '{if ($2>0) ok=1} END {exit !ok}' || { echo "gwa has not finished a handshake with its peer yet."; exit 1; }
+  - title: Join the two offices
+    text: |
+      The tunnel works, but only between the gateways. Now let the offices use it: **pca** should reach
+      **files** at `10.{{n}}.2.20`, and **files** should reach **pca**.
+
+      The gateways already forward packets. Two things are still missing on each gateway:
+
+      - The peer must be allowed to carry the other office's network. Add it to `allowed-ips`, with a
+        comma between values. This replaces the old list, so repeat the tunnel address too. The
+        example is for another network:
+
+        ```
+        sudo wg set wg0 peer PEER_PUBLIC_KEY allowed-ips 10.77.0.2/32,192.168.50.0/24
+        ```
+
+        Get the peer's key from `sudo wg show`.
+      - A **route** that sends the other office's network into the tunnel (WireGuard does not add it
+        for you):
+
+        ```
+        sudo ip route add 192.168.50.0/24 dev wg0
+        ```
+
+      Do both on **gwa** (the network of office B is `10.{{n}}.2.0/24`) and on **gwb** (the network of
+      office A is `10.{{n}}.1.0/24`). Then, from **pca**, run `ping -c 3 10.{{n}}.2.20`.
+    hint: "On gwa: `allowed-ips 10.200.{{n}}.2/32,10.{{n}}.2.0/24` and `sudo ip route add 10.{{n}}.2.0/24 dev wg0`. On gwb: `allowed-ips 10.200.{{n}}.1/32,10.{{n}}.1.0/24` and `sudo ip route add 10.{{n}}.1.0/24 dev wg0`."
+    points: 2
+    check:
+      - on: gwa
+        run: |
+          ip route get 10.{{n}}.2.20 | grep -q "dev wg0" || { echo "gwa does not send traffic for office B into the tunnel yet."; exit 1; }
+      - on: pca
+        timeout: 40
+        run: |
+          ping -c3 -W4 10.{{n}}.2.20 >/dev/null 2>&1 || { echo "pca gets no answer from files yet."; exit 1; }
+      - on: files
+        timeout: 40
+        run: |
+          ping -c3 -W4 10.{{n}}.1.10 >/dev/null 2>&1 || { echo "files gets no answer from pca yet."; exit 1; }
+  - title: What does the internet see?
+    text: |
+      On **gwa**, run `sudo tcpdump -n -i eth1 udp` (`eth1` is the card on the internet). From **pca**
+      ping `10.{{n}}.2.20` at the same time. The ping goes through the tunnel, so tcpdump shows
+      something other than ICMP packets. Stop it with `Ctrl+C`.
+    questions:
+      - ask: Which UDP port do the tunnel packets use?
+        answer: "{{wgport}}"
+      - ask: Do the packets on the internet side show the addresses `10.{{n}}.1.10` and `10.{{n}}.2.20`?
+        choices: [Yes, No]
+        answer: "No"
+      - ask: In your own words, what makes the tunnel safe to cross the internet, and why is a jump host still useful when a VPN exists?
+        lines: 5

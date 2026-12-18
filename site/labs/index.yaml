@@ -27,9 +27,12 @@
     - web-request-layers
     - arp
     - subnets-and-routing
+    - ospf
     - dhcp-and-dns
     - tcp-and-udp
     - https-certificates
+    - monitoring
+    - vpn-and-jump-host
 
 - id: security
   code: COMP 2048

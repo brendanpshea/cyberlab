@@ -1,0 +1,216 @@
+title: "OSPF: routes that update themselves"
+course: Networking
+level: Advanced
+minutes: 45
+summary: Let three routers in a triangle learn their routes with OSPF, then unplug a cable and watch the traffic take the other way round.
+vars:
+  n: { min: 20, max: 99 }
+machines:
+  pc:
+    networks: { lan1: "10.{{n}}.1.10/24" }
+    gateway: 10.{{n}}.1.1
+  r1:
+    networks: { lan1: "10.{{n}}.1.1/24", l12: "10.{{n}}.12.1/24", l13: "10.{{n}}.13.1/24" }
+    forward: true
+  r2:
+    networks: { l12: "10.{{n}}.12.2/24", l23: "10.{{n}}.23.2/24" }
+    forward: true
+  r3:
+    networks: { l13: "10.{{n}}.13.3/24", l23: "10.{{n}}.23.3/24", lan3: "10.{{n}}.3.1/24" }
+    forward: true
+cables: true
+intro: |
+  A **router** passes traffic between networks. Each router keeps a **routing table**, a list that says
+  "to reach this network, send the packets to that neighbour". In the earlier routing lab you typed
+  routes by hand. That is called **static routing**, and it does not scale: when a link breaks, nobody
+  updates the lists.
+
+  **Dynamic routing** lets the routers talk to each other and fill in their tables by themselves.
+  **OSPF** (Open Shortest Path First) is a dynamic routing protocol used inside one organisation. Every
+  router tells its neighbours which networks it is connected to. Soon every router knows the whole map
+  and picks the shortest path. When a link goes silent, the routers draw the map again.
+
+  This lab has three routers joined in a triangle, and a PC behind the first one:
+
+  ```
+                      r2
+                     /  \
+   pc --- r1 -------      ------- r3 --- (network lan3)
+              \_______________/
+  ```
+
+  | Link between | Network | Addresses |
+  | --- | --- | --- |
+  | pc and r1 | `10.{{n}}.1.0/24` | pc `.10`, r1 `.1` |
+  | r1 and r2 | `10.{{n}}.12.0/24` | r1 `.1`, r2 `.2` |
+  | r1 and r3 | `10.{{n}}.13.0/24` | r1 `.1`, r3 `.3` |
+  | r2 and r3 | `10.{{n}}.23.0/24` | r2 `.2`, r3 `.3` |
+  | behind r3 | `10.{{n}}.3.0/24` | r3 `.1` |
+
+  The routers forward packets already, but they know only the networks they are directly connected to.
+  The PC uses r1 as its default route.
+
+  **Your setup.** You are signed in as `student` and can use `sudo` without a password. Each machine
+  has the terminals Terminal 1 and Terminal 2. A word in CAPITALS in a command is a placeholder:
+  replace it with your own value. Change a file with the **File editor** button (tick **Use sudo** for
+  system files). `ip -br addr` lists the cards of a machine with their addresses, one per line.
+
+  **The software.** The routers run **FRR**, a routing program. It runs as a service, and its command
+  line is `vtysh` (for example `sudo vtysh -c 'show ip ospf neighbor'`). OSPF is slow to settle, as on
+  real equipment: starting FRR takes 15 to 60 seconds and new neighbours need about 40 seconds to agree.
+  Be patient, and run a `show` command again after a little while.
+tasks:
+  - title: Start OSPF on r1
+    text: |
+      Turn on OSPF on **r1** and tell it which networks to take part in. Do the same three steps on
+      each router in the next task.
+
+      1. FRR is made of small programs, called daemons, and only the ones marked `yes` in
+         `/etc/frr/daemons` start. Open that file and change the line `ospfd=no` to `ospfd=yes`.
+      2. Write the OSPF settings in `/etc/frr/frr.conf`. Give the router a **router ID**, a name in the
+         form of an address that identifies it, and list each network it is connected to. **Area 0** is
+         the backbone, the one area a small network needs. An example for a router on `192.168.5.0/24`
+         and `192.168.6.0/24` (not your answer):
+
+         ```
+         router ospf
+          ospf router-id 9.9.9.9
+          network 192.168.5.0/24 area 0
+          network 192.168.6.0/24 area 0
+         ```
+
+         Start the lines after the first with one space.
+      3. Start the service with `sudo rc-service frr start`. It can take up to a minute: wait for the prompt to come back.
+
+      Use the router ID `{{n}}.0.0.1` for **r1**, and list all three of its networks (use `ip -br addr`
+      to see them). Then run `sudo vtysh -c 'show ip ospf'`: the first lines show the router ID.
+    hint: "`/etc/frr/frr.conf` on r1 has the lines `router ospf`, ` ospf router-id {{n}}.0.0.1` and one ` network ... area 0` line for each of `10.{{n}}.1.0/24`, `10.{{n}}.12.0/24` and `10.{{n}}.13.0/24`."
+    check:
+      on: r1
+      timeout: 60
+      run: |
+        end=$(( $(date +%s) + 25 )); while [ $(date +%s) -lt $end ]; do timeout 8 vtysh -c 'show ip ospf' 2>&1 | grep -qF "Router ID: {{n}}.0.0.1" && break; sleep 1; done
+        out=$(timeout 8 vtysh -c 'show ip ospf' 2>&1)
+        echo "$out" | grep -qF "Router ID: {{n}}.0.0.1" || { echo "OSPF is not running on r1 with the router ID {{n}}.0.0.1 yet."; exit 1; }
+        timeout 8 vtysh -c 'show ip ospf interface' 2>&1 | grep -c 'is up' | awk '{exit !($1>=3)}' || { echo "r1 does not run OSPF on all three of its networks yet."; exit 1; }
+  - title: Start OSPF on r2 and r3, and find the neighbours
+    text: |
+      Repeat the three steps of the last task on **r2** and on **r3**. Use the router ID `{{n}}.0.0.2`
+      for r2 and `{{n}}.0.0.3` for r3, and list every network the router is connected to, including
+      `10.{{n}}.3.0/24` on r3.
+
+      Two routers that share a network and run OSPF become **neighbours**. They send each other short
+      "hello" messages every 10 seconds and then swap what they know. On **r2**, which is in the middle of the triangle, run:
+
+      ```
+      sudo vtysh -c 'show ip ospf neighbor'
+      ```
+
+      Each neighbour's **State** should become `Full`, which means the two have the same map. r2 should
+      list two neighbours (r1 and r3). This takes up to a minute.
+    hint: "On r2 the networks are `10.{{n}}.12.0/24` and `10.{{n}}.23.0/24`. On r3 they are `10.{{n}}.13.0/24`, `10.{{n}}.23.0/24` and `10.{{n}}.3.0/24`. Do not forget `ospfd=yes` and `sudo rc-service frr start` on each router."
+    points: 2
+    check:
+      - on: r2
+        timeout: 60
+        run: |
+          end=$(( $(date +%s) + 25 )); while [ $(date +%s) -lt $end ]; do timeout 8 vtysh -c 'show ip ospf' 2>&1 | grep -qF "Router ID: {{n}}.0.0.2" && break; sleep 1; done
+          timeout 8 vtysh -c 'show ip ospf' 2>&1 | grep -qF "Router ID: {{n}}.0.0.2" || { echo "OSPF is not running on r2 with the router ID {{n}}.0.0.2 yet."; exit 1; }
+      - on: r3
+        timeout: 60
+        run: |
+          end=$(( $(date +%s) + 25 )); while [ $(date +%s) -lt $end ]; do timeout 8 vtysh -c 'show ip ospf' 2>&1 | grep -qF "Router ID: {{n}}.0.0.3" && break; sleep 1; done
+          timeout 8 vtysh -c 'show ip ospf' 2>&1 | grep -qF "Router ID: {{n}}.0.0.3" || { echo "OSPF is not running on r3 with the router ID {{n}}.0.0.3 yet."; exit 1; }
+      - on: r2
+        timeout: 130
+        run: |
+          end=$(( $(date +%s) + 100 ))
+            while [ $(date +%s) -lt $end ]; do
+            [ "$(timeout 8 vtysh -c 'show ip ospf neighbor' 2>/dev/null | grep -c Full)" -ge 2 ] && exit 0
+            sleep 1
+          done
+          echo "r2 does not have two neighbours in the state Full yet. Wait a little and check r1 and r3."; exit 1
+  - title: Routes arrive by themselves
+    text: |
+      Nobody typed a route on any machine, yet each router should now know every network. Look at the
+      routing table of **r1**:
+
+      - `ip route` is the kernel's table. Routes that OSPF added are marked `proto ospf` (or `zebra`),
+        and `metric` is the cost of the path.
+      - `sudo vtysh -c 'show ip route'` shows the same table with a letter for the source: `C` for
+        connected, `O` for OSPF.
+
+      Find the route to the network behind r3, `10.{{n}}.3.0/24`. Then, from **pc**, ping r3's address
+      on that network (`10.{{n}}.3.1`) with `ping -c 3 ADDRESS`. The pc knows only its default route, so
+      r1 must pass the packet on, and r3 must know the way back to the pc.
+    hint: "If the ping fails, wait a bit and run `ip route` on r1 again. The route to `10.{{n}}.3.0/24` appears only after the neighbours are Full. Check also that `ip route` on r3 lists `10.{{n}}.1.0/24`."
+    check:
+      - on: r1
+        timeout: 60
+        run: |
+          for i in $(seq 40); do [ -n "$(ip route show 10.{{n}}.3.0/24)" ] && break; sleep 1; done
+          [ -n "$(ip route show 10.{{n}}.3.0/24)" ] || { echo "r1 has not learned the route to 10.{{n}}.3.0/24 yet."; exit 1; }
+      - on: r3
+        timeout: 60
+        run: |
+          for i in $(seq 40); do [ -n "$(ip route show 10.{{n}}.1.0/24)" ] && break; sleep 1; done
+          [ -n "$(ip route show 10.{{n}}.1.0/24)" ] || { echo "r3 has not learned the route to the pc's network yet."; exit 1; }
+      - on: pc
+        timeout: 30
+        run: |
+          ping -c2 -W3 10.{{n}}.3.1 >/dev/null 2>&1 || { echo "The pc gets no answer from 10.{{n}}.3.1."; exit 1; }
+  - title: See the path
+    text: |
+      On **pc**, run `traceroute -n 10.{{n}}.3.1`. `traceroute` shows the path that packets take: each
+      numbered line is one **hop**, a router that handled the packet. `-n` shows numbers, not names.
+
+      OSPF chose the shortest path. Answer the questions below from what traceroute shows. (With the
+      destination, the last line is the destination itself.)
+    hint: "Count the numbered lines of the traceroute. The first one is the router that is the pc's gateway."
+    questions:
+      - ask: How many lines (hops) does the traceroute from pc to `10.{{n}}.3.1` show?
+        answer: "2"
+      - ask: Which address does the first hop show?
+        answer: "10.{{n}}.1.1"
+  - title: Unplug a cable
+    text: |
+      Now one link fails. Press the **Cables** button on this page. It lists every network card of every
+      machine with a box. Untick the box of the card that connects **r1** to **r3**, which is the
+      cable of the shortest path. (`ip -br addr` on r1 shows which card has the address
+      `10.{{n}}.13.1`.)
+
+      The cable is cut somewhere between the routers, so r1 still thinks its card is working. It finds
+      out only because the hello messages from r3 stop coming. When nothing has been heard for the
+      **dead interval** (40 seconds by default), the neighbour is declared dead. The routers then draw
+      the map again and use the way around the triangle.
+
+      Watch it happen on **r1**: run `sudo vtysh -c 'show ip ospf neighbor'` every few seconds until
+      only one neighbour is left, then `traceroute -n 10.{{n}}.3.1` on **pc**. The traffic should now
+      take three hops, through r2.
+
+      The check waits up to two minutes for the routers to settle.
+    hint: "Open Cables, find the box for r1 and the card that has `10.{{n}}.13.1`, and untick it. Then wait about 40 seconds. Unplugging a different card does not change the shortest path."
+    points: 2
+    check:
+      on: pc
+      timeout: 140
+      run: |
+        end=$(( $(date +%s) + 110 ))
+        while [ $(date +%s) -lt $end ]; do
+          out=$(traceroute -n -q1 -w2 -m5 10.{{n}}.3.1 2>/dev/null)
+          if echo "$out" | awk '$1==2{print $2}' | grep -qx "10.{{n}}.12.2" && echo "$out" | awk '$1==3{print $2}' | grep -qx "10.{{n}}.3.1"; then exit 0; fi
+          sleep 1
+        done
+        echo "Traffic from the pc to 10.{{n}}.3.1 still does not go through r2. Is the r1 to r3 cable unplugged, and did you wait for the dead interval?"; exit 1
+  - title: Explain what happened
+    text: |
+      Answer from what you saw in the last task. Look at `sudo vtysh -c 'show ip ospf neighbor'` on
+      **r1** and at `ip route` if you need to.
+    hint: "The dead interval is the number of seconds without hello messages after which a neighbour is declared dead."
+    questions:
+      - ask: How many seconds is the default dead interval?
+        answer: "40"
+      - ask: How many hops does the path from pc to `10.{{n}}.3.1` have after the failure?
+        answer: "3"
+      - ask: The ping did not fail for long, and you typed no route. Explain in two or three sentences what the routers did, and why static routes would have needed you to act.
+        lines: 5

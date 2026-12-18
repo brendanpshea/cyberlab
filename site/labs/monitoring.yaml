@@ -1,0 +1,189 @@
+title: "Monitoring: central logs, SNMP and a performance baseline"
+course: Networking
+level: Advanced
+minutes: 45
+summary: Send a server's logs to a central collector, ask it questions with SNMP, and measure normal throughput with iperf3 so you can spot a problem later.
+vars:
+  n: { min: 20, max: 99 }
+  tag: { token: 6 }
+  comm: { pick: [bluefin, redwood, maple, granite, copper, juniper] }
+  loc: { pick: [Rack-12, Rack-40, Basement, Annex-3, Roof-2] }
+  rate: { min: 10, max: 30 }
+machines:
+  collector:
+    ip: "10.{{n}}.0.10/24"
+    setup: |
+      # Once rsyslog runs, messages from other machines are also kept here with the sender's address.
+      cat > /etc/rsyslog.d/00-remote.conf <<'EOF'
+      template(name="remote" type="string" string="%fromhost-ip% %syslogtag%%msg%\n")
+      if $fromhost-ip != "127.0.0.1" then { action(type="omfile" file="/var/log/remote.log" template="remote") }
+      EOF
+  web:
+    ip: "10.{{n}}.0.20/24"
+    setup: |
+      tc qdisc add dev eth0 root tbf rate {{rate}}mbit burst 64kbit latency 500ms
+hosts: false
+intro: |
+  A network that nobody watches fails in silence. **Monitoring** means collecting evidence while
+  everything works, so that you can see what changed when something breaks. This lab has three
+  parts, on two machines:
+
+  | Machine | Address | Role |
+  | --- | --- | --- |
+  | **collector** | `10.{{n}}.0.10` | the monitoring server |
+  | **web** | `10.{{n}}.0.20` | a server that is being monitored |
+
+  - **Central logging.** Every program writes messages to the **system log** through a service called
+    `syslog`. If each server keeps its own log, an attacker or a crash can destroy the evidence, and
+    nobody looks at ten separate files. So servers **forward** their messages over the network to
+    one collector. This lab uses `rsyslog`, which receives and sends syslog messages on **UDP port 514**.
+  - **SNMP** (Simple Network Management Protocol) lets a monitoring server ask a device for facts and
+    counters: its name, its location, how many bytes each network card has carried.
+  - **A baseline** is a measurement of normal performance, such as how fast data moves between two
+    machines. Next month, a slow link is only noticed if you know what "fast" was.
+
+  **Your setup.** You are signed in as `student` and can use `sudo` without a password. Each machine
+  has the terminals Terminal 1 and Terminal 2. A word in CAPITALS in a command is a placeholder:
+  replace it with your own value. Change a file with the **File editor** button (tick **Use sudo**
+  for system files), or with `echo TEXT > FILE`. Services are started with `sudo rc-service NAME start`.
+tasks:
+  - title: Make the collector listen for logs
+    text: |
+      On **collector**, set up `rsyslog` to receive messages from the network.
+
+      1. The machine already runs a simpler syslog service, called `syslog`. Two services cannot
+         both write the log, so stop it: `sudo rc-service syslog stop`.
+      2. Tell rsyslog to listen on UDP port 514. Make the file `/etc/rsyslog.d/listen.conf` with these two
+         lines (a plain text file, no spaces at the start):
+
+         ```
+         module(load="imudp")
+         input(type="imudp" port="514")
+         ```
+
+      3. Start the service: `sudo rc-service rsyslog start`.
+
+      `ss -uln` lists the UDP ports that are open. Port 514 should be in the list.
+    hint: "Create `/etc/rsyslog.d/listen.conf` with the two lines from the text, run `sudo rc-service syslog stop` and then `sudo rc-service rsyslog start`. Check with `ss -uln | grep 514`."
+    check:
+      on: collector
+      run: |
+        ss -uln | grep -q ':514 ' || { echo "Nothing listens on UDP port 514 on collector yet."; exit 1; }
+  - title: Forward the web server's logs
+    text: |
+      Now make **web** send a copy of every message to the collector. On **web**:
+
+      1. Stop the old service with `sudo rc-service syslog stop`.
+      2. Make the file `/etc/rsyslog.d/forward.conf` with one line. `*.*` means "every kind of message",
+         and a single `@` means UDP. An example for another server:
+
+         ```
+         *.* @192.168.50.9:514
+         ```
+
+      3. Start `sudo rc-service rsyslog start`.
+      4. Send a test message. `logger` writes one line to the system log, and `-t NAME` sets the tag
+         (the program name shown in the log):
+
+         ```
+         logger -t shop "order {{tag}} placed"
+         ```
+
+      On **collector**, look in `/var/log/messages` (for example `grep shop /var/log/messages`). Your
+      message should be there, although it was written on web. The collector also keeps every message
+      that came over the network in `/var/log/remote.log`, with the address of the machine that sent it.
+    hint: "The forward line on web is `*.* @10.{{n}}.0.10:514`. If the message does not arrive, check on collector that port 514 is open, and on web that rsyslog is running (`sudo rc-service rsyslog status`). Send the logger line again after fixing it."
+    points: 2
+    check:
+      on: collector
+      timeout: 30
+      run: |
+        for i in 1 2 3 4 5 6 7 8; do
+          grep -qs "^10\.{{n}}\.0\.20 shop.*order {{tag}} placed" /var/log/remote.log && exit 0
+          sleep 2
+        done
+        echo "collector has not received the test message from web yet."; exit 1
+  - title: Let SNMP answer questions about web
+    text: |
+      On **web**, run an **SNMP agent**, a small server called `snmpd` that answers questions about the
+      machine. Every fact has a number, its **OID**, and a name in the **MIB** (the dictionary of OIDs). A
+      question is allowed only with the right **community string**, which works like a shared password.
+
+      1. Write `/etc/snmp/snmpd.conf` with three lines. Use the community `{{comm}}`, and allow questions
+         from the addresses of this network, `10.{{n}}.0.0/24`. An example for another network:
+
+         ```
+         rocommunity secret 192.168.50.0/24
+         syslocation Server room 1
+         syscontact admin@example.org
+         ```
+
+         `rocommunity` means a read-only community. Give the machine the location `{{loc}}` (one word).
+      2. Start the service: `sudo rc-service snmpd start`.
+
+      From **collector**, ask for the location with `snmpget`:
+
+      ```
+      snmpget -v2c -c COMMUNITY ADDRESS sysLocation.0
+      ```
+
+      `-v2c` picks the protocol version and `-c` gives the community string.
+    hint: "The file needs `rocommunity {{comm}} 10.{{n}}.0.0/24` and `syslocation {{loc}}`. The question is `snmpget -v2c -c {{comm}} 10.{{n}}.0.20 sysLocation.0`."
+    points: 2
+    check:
+      on: collector
+      timeout: 30
+      run: |
+        out=$(snmpget -v2c -c {{comm}} -t 3 -r 1 10.{{n}}.0.20 sysLocation.0 2>&1)
+        echo "$out" | grep -q "{{loc}}" || { echo "collector gets no right answer from web's SNMP agent yet."; exit 1; }
+  - title: Walk the tree
+    text: |
+      `snmpwalk` asks for a whole branch of the tree, not one value. From **collector** run:
+
+      ```
+      snmpwalk -v2c -c {{comm}} 10.{{n}}.0.20 ifDescr
+      ```
+
+      `ifDescr` is the table of **interfaces** (network cards), one line each. Try also `ifInOctets` and
+      `ifOutOctets`: the bytes that came in and went out of each interface since the machine started.
+      These counters are what real monitoring tools draw as graphs. Use `snmpget` with `sysName.0` to
+      ask for the machine's name.
+    hint: "Count the lines of `snmpwalk -v2c -c {{comm}} 10.{{n}}.0.20 ifDescr`. One of them is the loopback card `lo`."
+    questions:
+      - ask: How many interfaces does web report in `ifDescr`?
+        answer: "2"
+      - ask: Which name does `sysName.0` return?
+        answer: web
+      - ask: Which counter would you graph to see how much data the server sends to its users?
+        choices: [ifInOctets, ifOutOctets, ifDescr]
+        answer: ifOutOctets
+  - title: Measure the baseline with iperf3
+    text: |
+      `iperf3` measures how much data two machines can send each other per second.
+      One side is the **server**, the other the **client**.
+
+      1. On **collector**, start the server in the background: `iperf3 -s -D` (`-D` means "daemon").
+      2. On **web**, run the client for five seconds: `iperf3 -c 10.{{n}}.0.10 -t 5`. `-c` gives the server's
+         address and `-t` the number of seconds.
+      3. Read the bandwidth in the last lines, in **Mbits/sec**. The `sender` line is the one to use.
+
+      **Save your answer:** write the number of Mbits/sec, only the number, into `baseline.txt` in the
+      home folder of **web**, for example with `echo 12.3 > baseline.txt`. Run the test twice if the
+      two values differ a little and use either.
+    hint: "The number is on the line that ends in `sender`, in the column before `Mbits/sec`. Without a running server on collector, the client says `Connection refused`."
+    points: 2
+    check:
+      on: web
+      run: |
+        f=/home/student/baseline.txt
+        [ -s "$f" ] || { echo "There is no baseline.txt on web yet."; exit 1; }
+        v=$(tr -d ' \r\n' < "$f")
+        awk -v v="$v" 'BEGIN { exit !(v+0 >= {{rate}}*0.5 && v+0 <= {{rate}}*1.2) }' || { echo "The number in baseline.txt does not look like what iperf3 measures between web and collector."; exit 1; }
+  - title: Read the result
+    text: |
+      Think about what you built and answer briefly.
+    questions:
+      - ask: Next month the same iperf3 test gives a third of today's number. Why is today's number useful, and what would you check first?
+        lines: 4
+      - ask: Why is it better to have the web server's logs on the collector than only on the web server itself?
+        lines: 4
