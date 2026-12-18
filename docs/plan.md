@@ -23,10 +23,10 @@ Introduction to Cybersecurity.
 - **A faster engine works, side by side with the current one.** On [unkernel](#unkernel-trial)
   typical lab commands run 3 to 20 times faster. All 19 labs start on it and the 12 with answer
   keys pass their automated test; a lab was also solved, saved and resumed in a browser. It is
-  turned on per lab with `&engine=unkernel` once its image is published. v86 stays the default
-  until a person has worked through the labs on it.
+  turned on per lab with `&engine=unkernel`; its image was published on December 18. v86 stays
+  the default until a person has worked through the labs on it.
 - **Where things stand:** steps 1, 2 and 4 of the [order of work](#order-of-work) are done, and
-  both images were published on December 18. What is left of them
+  all three images (Alpine, Debian, unkernel) were published on December 18. What is left of them
   [needs a person](#still-to-do-by-hand): timing Debian on a classroom computer and working through
   the pilot labs in a browser. Then run one lab with a real class before writing the rest.
 
@@ -432,9 +432,8 @@ machine was restarted, the lab was saved, the page reloaded and the saved lab co
 
 Left before it could become the default:
 
-1. **Publish the image**, so the site can load it. The built image waits on the temporary branch
-   `unkernel-image`; the commands to turn it into a release are in
-   [tools/unkernel/README.md](../tools/unkernel/README.md#publishing-the-image-that-was-built-in-the-cloud).
+1. **Publish the image.** Done on December 18 (version `uk-0c2a0f887c43`), from the temporary
+   branch `unkernel-image`. The `arp` lab passed its automated test on it on the Windows computer.
 2. **A person works through the labs in a real browser** with `&engine=unkernel`, on a classroom
    computer, including Firefox and Safari. Only Chromium was tried.
 3. **The seven labs without an answer key** only got as far as setup here.
@@ -496,17 +495,15 @@ computing: large scans, RSA key generation, password cracking at scale, and long
    N8 or N15, the API lab, the detection workflow (needs written questions), and the
    real-containers lab (needs an image build: Podman is in the recipe).
 8. **[A faster engine](#unkernel-trial).** unkernel runs lab work 3 to 20 times faster. The image,
-   the machine layer and our own kernel are built, and every lab runs on it next to v86. Left:
-   publish the image, work through the labs in real browsers, and decide when it becomes the
+   the machine layer and our own kernel are built, every lab runs on it next to v86, and the image
+   is published. Left: work through the labs in real browsers, and decide when it becomes the
    default ([list](#running-the-labs-on-it)).
 
 ### Still to do by hand
 
-Both v86 images were built on the Windows computer and published on December 18. These need a person:
+All three images were published from the Windows computer on December 18. These need a person:
 
-0. **Publish the unkernel image** from the `unkernel-image` branch: nine commands in
-   [tools/unkernel/README.md](../tools/unkernel/README.md#publishing-the-image-that-was-built-in-the-cloud).
-   Then try a lab with `&engine=unkernel` added to its address.
+0. **Try a lab on unkernel in a browser:** add `&engine=unkernel` to a lab's address.
 1. **Time Debian in Chrome on a classroom computer:** start a two-machine lab with `image: debian`
    and time `systemctl status` and `sudo apt install -y figlet` against the targets in
    [Debian trial](#debian-trial).

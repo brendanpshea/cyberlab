@@ -54,7 +54,13 @@ here, which is what the licence asks us to offer with the published image.
 
 ## Publishing the image that was built in the cloud
 
-The image built on December 18 (`uk-0c2a0f887c43`) is on the temporary branch `unkernel-image`,
+Done on December 18: `uk-0c2a0f887c43` is published and named in `site/vm/unkernel.json`. These
+notes are for the next image built in the cloud. Commit `site/vm/unkernel.json` to the branch with
+the image: the December 18 branch lacked it, and it had to be written by hand as
+`{"engine":"unkernel","version":"uk-…","files":N}`, where N is the length of `present` in the
+image's `disk.json`.
+
+The image built on December 18 (`uk-0c2a0f887c43`) was on the temporary branch `unkernel-image`,
 because it is too big for `main` and release files have to be uploaded from a signed-in computer.
 On that computer, in the repository folder (needs `gh auth login` once):
 
@@ -82,7 +88,7 @@ section.
 Only steps 1 to 3 need Linux. Their result is the engine: the `dist` folder of the checkout. Put
 it in a folder together with `alpine.erofs` (the `unkernel-engine` folder on the `unkernel-image`
 branch is exactly that) and use that folder as `UNKERNEL` for steps 4 to 7, on any computer with
-Node 24.20:
+Node 24.20 (Node 24.13 also works with `node --experimental-wasm-jspi`):
 
 ```
 set UNKERNEL=C:\path\to\unkernel-engine
