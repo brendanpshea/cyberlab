@@ -3,8 +3,9 @@
 Linux, networking and security labs on real virtual machines that run inside the browser.
 There is no server: the site is a folder of static files.
 
-- Each machine is Alpine Linux running in [v86](https://github.com/copy/v86), an x86 emulator
-  written in WebAssembly, in its own web worker.
+- Each machine is Alpine Linux on [unkernel](https://github.com/pithings/unkernel), Linux compiled
+  to WebAssembly, in its own web worker. Debian labs, and browsers too old for unkernel, use
+  [v86](https://github.com/copy/v86), an x86 emulator, which is several times slower.
 - A virtual Ethernet switch joins the machines. Students can watch its traffic and download it
   as a `.pcap` file. Nothing reaches the internet.
 - "Check" runs a script inside the machines, so labs grade the result and not the commands.
@@ -13,7 +14,7 @@ There is no server: the site is a folder of static files.
 
 ```
 npm install
-npm run image      # downloads the machine image, about 130 MB
+npm run image      # downloads the machine images, about 600 MB in all
 npm start
 ```
 
@@ -22,7 +23,8 @@ Then open http://127.0.0.1:8000.
 ## Write a lab
 
 See [docs/writing-labs.md](docs/writing-labs.md). A lab is one YAML file, and
-`node tools/test-lab.mjs NAME` tests it without a browser.
+`node tools/test-lab.mjs NAME` tests it without a browser (on unkernel with Node 24.20 or newer,
+otherwise on v86).
 
 What is planned next, for which course, is in [docs/plan.md](docs/plan.md).
 

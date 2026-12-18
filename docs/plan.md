@@ -20,11 +20,10 @@ Introduction to Cybersecurity.
 - **Next for relevance:** the labs teach administration by hand on one server. A short strand on
   automation, containers and detection would bring them closer to
   [how the work is done now](#closer-to-modern-work).
-- **A faster engine works, side by side with the current one.** On [unkernel](#unkernel-trial)
-  typical lab commands run 3 to 20 times faster. All 19 labs start on it and the 12 with answer
-  keys pass their automated test; a lab was also solved, saved and resumed in a browser. It is
-  turned on per lab with `&engine=unkernel`; its image was published on December 18. v86 stays
-  the default until a person has worked through the labs on it.
+- **A faster engine is now the default.** On [unkernel](#unkernel-trial) typical lab commands run
+  3 to 20 times faster and a lab is ready in about 5 seconds instead of 15. Since December 18
+  every Alpine lab uses it. v86 stays for the Debian labs and as the fallback for older browsers;
+  `&engine=v86` in a lab's address forces it.
 - **Where things stand:** steps 1, 2 and 4 of the [order of work](#order-of-work) are done, and
   all three images (Alpine, Debian, unkernel) were published on December 18. What is left of them
   [needs a person](#still-to-do-by-hand): timing Debian on a classroom computer and working through
@@ -430,12 +429,20 @@ it is in [tools/unkernel/README.md](../tools/unkernel/README.md).
 In headless Chromium a two-machine lab was solved by typing in its terminals (3 of 3 points), a
 machine was restarted, the lab was saved, the page reloaded and the saved lab continued.
 
-Left before it could become the default:
+**unkernel became the default on December 18**, at the course owner's decision, for every Alpine
+lab: in the page when the browser can run it, and in the lab tester when Node is 24.20 or newer.
+On the published image (`uk-3175b319743b`) all 29 Alpine labs set up and show every task as not
+done, and the 12 with an answer key here pass. One lab needed a change: `passwords` failed two
+runs in three, because newer OpenSSH refuses an address for a while after many failed logins, and
+on the faster engine the attacker's own login came inside that time. The lab's server now turns
+that off (the lab teaches its own limit in the last task). It would have hit students too.
+
+What was open before the switch, and where it stands:
 
 1. **Publish the image.** Done on December 18 (version `uk-0c2a0f887c43`), from the temporary
    branch `unkernel-image`. The `arp` lab passed its automated test on it on the Windows computer.
-2. **A person works through the labs in a real browser** with `&engine=unkernel`, on a classroom
-   computer, including Firefox and Safari. Only Chromium was tried.
+2. **A person works through the labs in a real browser**, on a classroom computer, including
+   Firefox and Safari. Still open: only headless Chromium was tried.
 3. **The seven labs without an answer key** only got as far as setup here.
 4. **Second disk and Podman: done on December 18** (image `uk-3175b319743b`). Every machine has
    the empty 128 MB disk as `/dev/sdb`, and the storage lab passes on it in 12 s (40 s on v86).
@@ -445,8 +452,9 @@ Left before it could become the default:
    **Not built or tried yet:** a Debian image with systemd
    (the Debian base of unkernel has none), a long session for stability, memory use with four
    machines on a small laptop, and what an old browser shows (the page says the browser is too old).
-5. **Browser age:** it needs Chrome or Edge 137, Firefox 153 or Safari 27. v86 runs on older ones,
-   so v86 may have to stay as the fallback.
+5. **Browser age:** it needs Chrome or Edge 137, Firefox 153 or Safari 27. An older browser gets
+   v86 automatically. Work saved on one engine cannot be continued on the other: the page says the
+   machines were updated and offers "Start over".
 
 To see it yourself: open [unkernel.dev](https://unkernel.dev/) in Chrome, or run `npx unkernel` with
 Node 24.
@@ -503,8 +511,8 @@ computing: large scans, RSA key generation, password cracking at scale, and long
    real-containers lab (needs an image build: Podman is in the recipe).
 8. **[A faster engine](#unkernel-trial).** unkernel runs lab work 3 to 20 times faster. The image,
    the machine layer and our own kernel are built, every lab runs on it next to v86, and the image
-   is published. Left: work through the labs in real browsers, and decide when it becomes the
-   default ([list](#running-the-labs-on-it)).
+   is published. **Default since December 18.** Left: work through the labs in real browsers,
+   including Firefox and Safari ([list](#running-the-labs-on-it)).
 
 ### Still to do by hand
 

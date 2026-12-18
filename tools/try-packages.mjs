@@ -1,8 +1,8 @@
 // Tries the programs of the package batch in docs/plan.md on real lab machines: does each one
 // work at our speed and in our memory? Prints seconds on this computer's clock.
 //   node tools/try-packages.mjs [GROUP ...]      groups: disk git ospf monitor vpn arp web ids containers forensics
-//   --engine unkernel   run on the unkernel engine (see tools/unkernel/README.md)
-import { nodeVm } from "./node-vm.mjs";
+//   --engine v86   run on the old v86 engine (the default is unkernel, as on the site)
+import { chooseEngine } from "./engine.mjs";
 import { prepareLab } from "../site/js/lab.js";
 import { Session } from "../site/js/session.js";
 
@@ -16,11 +16,9 @@ const data = {
   },
   tasks: [{ title: "x", check: { on: "pc", run: "true" } }],
 };
-const at = process.argv.indexOf("--engine");
-const engine = at < 0 ? "v86" : process.argv.splice(at, 2)[1];
-const startVm = engine === "unkernel" ? (await import("./unkernel/node-vm.mjs")).unkernelVm : nodeVm;
+const startVm = await chooseEngine(process.argv);
 const lab = prepareLab(data, "try-packages", "trial");
-const session = new Session(lab, (m, emit) => startVm({ image: lab.image }, emit));
+const session = new Session(lab, startVm(lab));
 session.addEventListener("problem", (e) => console.log("PROBLEM", e.detail.machine, e.detail.message));
 await session.start();
 let failed = 0;

@@ -1,11 +1,12 @@
 // Runs a lab without a browser: every task must fail at first and pass once solved.
 //   node tools/test-lab.mjs LAB_NAME [LAB_NAME...]   (or --all)
 //   --seed NAME   use another student's values      --shell MACHINE "COMMAND"   run one command and stop
-//   --engine unkernel   run on the unkernel engine (see tools/unkernel/README.md)
+//   --engine v86   run Alpine labs on the old v86 engine (the default is unkernel, as on the site)
 import fs from "node:fs";
 import path from "node:path";
 import * as yaml from "js-yaml";
-import { nodeVm, ROOT } from "./node-vm.mjs";
+import { ROOT } from "./node-vm.mjs";
+import { chooseEngine } from "./engine.mjs";
 import { fill, prepareLab } from "../site/js/lab.js";
 import { Session } from "../site/js/session.js";
 
@@ -13,8 +14,7 @@ const args = process.argv.slice(2);
 const option = (name, count) => { const i = args.indexOf(name); return i < 0 ? null : args.splice(i, count + 1).slice(1); };
 const seed = option("--seed", 1)?.[0] ?? "test student";
 const shell = option("--shell", 2);
-const engine = option("--engine", 1)?.[0] ?? "v86";
-const startVm = engine === "unkernel" ? (await import("./unkernel/node-vm.mjs")).unkernelVm : nodeVm;
+const startVm = await chooseEngine(args);
 const read = (file) => yaml.load(fs.readFileSync(path.join(ROOT, file), "utf8"));
 const everyLab = () => [...new Set(read("site/labs/index.yaml").flatMap((course) => course.labs.map((item) => item.lab ?? item)))];
 const names = option("--all", 0) ? everyLab() : args;
@@ -44,7 +44,7 @@ for (const name of names) {
   const bad = (text) => { failures++; console.log(`  FAIL ${text}`); };
   console.log(`\n${name}`);
   const lab = prepareLab(read(`site/labs/${name}.yaml`), name, seed);
-  const session = new Session(lab, (machine, emit) => startVm({ image: lab.image }, emit));
+  const session = new Session(lab, startVm(lab));
   session.addEventListener("problem", (e) => bad(`${e.detail.machine}: ${e.detail.message}`));
   await session.start();
   console.log(`  ready after ${seconds()}, values ${JSON.stringify(lab.vars)}`);

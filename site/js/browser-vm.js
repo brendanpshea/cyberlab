@@ -19,9 +19,11 @@ async function download(url, onProgress) {
 
 // name: "alpine" (site/vm/image.json) or another system (site/vm/NAME.json).
 // onProgress(bytesLoaded, bytesTotal or 0)
-// Adding ?engine=unkernel to the page's address runs the Alpine labs on the unkernel engine.
+// Alpine labs run on the unkernel engine. A browser that is too old for it gets the v86 engine,
+// and so does a page with ?engine=v86 in its address (for comparing the two).
+const canRunUnkernel = typeof WebAssembly.Suspending === "function" && typeof DecompressionStream === "function";
 export function loadImage(name = "alpine", onProgress) {
-  if (name === "alpine" && new URLSearchParams(location.search).get("engine") === "unkernel") name = "unkernel";
+  if (name === "alpine" && canRunUnkernel && new URLSearchParams(location.search).get("engine") !== "v86") name = "unkernel";
   if (!files.has(name)) files.set(name, (async () => {
     const response = await fetch(new URL(`../vm/${name === "alpine" ? "image" : name}.json`, import.meta.url), { cache: "no-cache" });
     if (!response.ok) throw new Error(`The ${name} machine image is missing (site/vm).`);

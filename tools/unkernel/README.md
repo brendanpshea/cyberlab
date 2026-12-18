@@ -1,9 +1,10 @@
 # The unkernel engine
 
 [unkernel](https://github.com/pithings/unkernel) is Linux compiled to WebAssembly. Programs inside
-it are 64-bit ARM programs. It runs the labs several times faster than v86. The labs can run on it
-side by side with v86: add `&engine=unkernel` to a lab's address. v86 stays the default until the
-unkernel image is published and every lab has been tried in a browser. The state of this work is in
+it are 64-bit ARM programs. It runs the labs several times faster than v86. Since December 18 it
+is the default for every Alpine lab, on the site and in `tools/test-lab.mjs`. v86 remains for
+Debian labs, for browsers too old for unkernel, and for comparing: add `&engine=v86` to a lab's
+address, or `--engine v86` to the tester. The history of this work is in
 [docs/plan.md](../../docs/plan.md#unkernel-trial).
 
 It needs a browser from mid-2025 or later (Chrome or Edge 137, Firefox 153, Safari 27) and, for the
