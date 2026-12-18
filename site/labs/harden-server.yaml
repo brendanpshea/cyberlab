@@ -1,0 +1,263 @@
+title: Harden a server
+course: Linux
+level: Advanced
+minutes: 45
+summary: Set password rules, limit who can use sudo, switch SSH to keys, close root and password sign-in, and build a firewall with ufw.
+image: debian
+vars:
+  minlen: { pick: [12, 14, 16] }
+  days: { min: 45, max: 90 }
+  contractor: { pick: [dana, felix, harper] }
+  intern: { pick: [ivan, noor, kofi] }
+  ops: { pick: [opsbot, deploybot, watcher] }
+  web: { min: 8100, max: 8199 }
+  old: { min: 8200, max: 8299 }
+  tries: { pick: [2, 3, 4] }
+machines:
+  admin:
+    ip: 10.0.0.5/24
+  server:
+    ip: 10.0.0.10/24
+    setup: |
+      # accounts
+      for u in {{contractor}} {{intern}} {{ops}}; do
+        useradd -m -s /bin/bash $u
+        echo "$u:Welcome1" | chpasswd
+      done
+      usermod -aG sudo {{intern}}
+      echo '{{ops}} ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/90-{{ops}}
+      chmod 440 /etc/sudoers.d/90-{{ops}}
+      echo 'root:root' | chpasswd
+      # two services: a web page that is needed, and an old viewer that is not
+      mkdir -p /srv/web /srv/old
+      echo "Company home page" > /srv/web/index.html
+      echo "Old reports" > /srv/old/index.html
+      cat > /usr/local/bin/serve <<'EOT'
+      #!/bin/bash
+      # serve PORT FOLDER: answer every connection with the page of the folder
+      while :; do
+        { printf 'HTTP/1.0 200 OK\r\n\r\n'; cat "$2/index.html"; } | nc -l -p "$1" -q1 >/dev/null 2>&1
+      done
+      EOT
+      chmod 755 /usr/local/bin/serve
+      nohup /usr/local/bin/serve {{web}} /srv/web >/dev/null 2>&1 </dev/null &
+      nohup /usr/local/bin/serve {{old}} /srv/old >/dev/null 2>&1 </dev/null &
+      # SSH, with passwords and root sign-in allowed, as on a fresh server
+      ssh-keygen -q -t ed25519 -N '' -f /etc/ssh/ssh_host_ed25519_key
+      cat > /etc/ssh/sshd_config.d/lab.conf <<'EOT'
+      HostKey /etc/ssh/ssh_host_ed25519_key
+      PermitRootLogin yes
+      PasswordAuthentication yes
+      EOT
+      systemctl start ssh
+intro: |
+  A new server is on the network at `10.0.0.10`. It was set up quickly: weak passwords are allowed,
+  an intern can use `sudo`, anyone may try to sign in over SSH, and every port is open. **Hardening**
+  means closing everything that is not needed. In this lab you harden **server** in layers: passwords,
+  administrator rights, SSH and the firewall.
+
+  There are two machines:
+
+  - **server** is the machine you harden.
+  - **admin** is your workstation. You sign in to the server from it, and you test from it what an
+    outsider can do.
+
+  **Warning:** Hardening can lock you out of your own server. When a task changes how you sign in,
+  keep Terminal 1 open on **server**, open Terminal 2 on **admin** and test the new login there. Close
+  the first one only when the test works.
+
+  **Before you start:**
+
+  - You are signed in as `student` on both machines, and can use `sudo` (run one command as the
+    administrator, `root`) without a password. The password of `student` is `student`.
+  - Edit files with the **File editor** button (tick **Use sudo** for system files), or with `nano`
+    (`Ctrl+O` then Enter saves, `Ctrl+X` leaves).
+  - A word in CAPITALS in an example, such as `NAME`, is a placeholder: replace it with your own value.
+  - This machine is slow. Services restart in a few seconds and `ufw enable` takes about 15.
+tasks:
+  - title: Set a password rule
+    text: |
+      Short passwords are easy to guess. Make **server** refuse any new password shorter than
+      {{minlen}} characters.
+
+      Debian checks new passwords with the module `pam_pwquality`, which is already active. Its settings
+      are in `/etc/security/pwquality.conf` on **server**. Each setting is one line `name = value`, and
+      a line that starts with `#` is a comment (ignored). For example, `minlen = 8` would make 8 the
+      shortest password. Find the line for `minlen`, remove its `#` and set the new number, or add a
+      new line at the end. Use the **File editor** with **Use sudo**.
+
+      `sudo passwd {{contractor}}` lets you test it: a password that is too short is refused (press
+      `Ctrl+C` to stop).
+    hint: |
+      The line is `minlen = {{minlen}}`, with no `#` in front.
+    check:
+      on: server
+      run: |
+        v=$(cat /etc/security/pwquality.conf /etc/security/pwquality.conf.d/*.conf 2>/dev/null | sed 's/#.*//' | awk -F= '$1 ~ /^[ \t]*minlen[ \t]*$/ {gsub(/[ \t]/,"",$2); v=$2} END {print v}')
+        [ -n "$v" ] || { echo "No minlen setting is active yet."; exit 1; }
+        [ "$v" -ge {{minlen}} ] 2>/dev/null || { echo "The shortest password is $v characters; it must be at least {{minlen}}."; exit 1; }
+        grep -q 'pam_pwquality' /etc/pam.d/common-password || { echo "The pam_pwquality line is missing from /etc/pam.d/common-password."; exit 1; }
+  - title: Make a password expire
+    text: |
+      The contractor account **{{contractor}}** exists and its password never expires. Make it expire
+      after {{days}} days, and warn the user 7 days before.
+
+      - `sudo chage -l NAME` shows the password ageing settings of an account.
+      - `sudo chage -M DAYS NAME` sets the **maximum** number of days a password may be used.
+      - `sudo chage -W DAYS NAME` sets how many days before the end the user is warned.
+    hint: |
+      `sudo chage -M {{days}} -W 7 {{contractor}}`, then `sudo chage -l {{contractor}}`.
+    check:
+      on: server
+      run: |
+        m=$(chage -l {{contractor}} 2>/dev/null | awk -F: '/Maximum/ {gsub(/ /,"",$2); print $2}')
+        w=$(chage -l {{contractor}} 2>/dev/null | awk -F: '/warning/ {gsub(/ /,"",$2); print $2}')
+        [ "$m" = "{{days}}" ] || { echo "The password of {{contractor}} is not set to expire after {{days}} days."; exit 1; }
+        [ "$w" = 7 ] || { echo "The warning time of {{contractor}} is not 7 days."; exit 1; }
+  - title: Limit who can use sudo
+    text: |
+      Two accounts have more administrator rights than they need:
+
+      - **{{intern}}** is a member of the group `sudo`, so can run anything as `root`. Take the intern out
+        of that group.
+      - **{{ops}}** is a service account that may run any command without a password. It only needs
+        to restart the SSH service. Change its rule so that it can run only that one command.
+
+      Commands:
+
+      - `groups NAME` lists the groups of an account, and `sudo deluser NAME GROUP` removes an
+        account from a group.
+      - The rule of {{ops}} is in the file `/etc/sudoers.d/90-{{ops}}`. A rule has this form: USER may
+        run COMMAND as root without a password:
+
+        ```
+        USER ALL=(root) NOPASSWD: COMMAND
+        ```
+
+        COMMAND is a full path and its arguments, for example `/usr/bin/apt update`. `which systemctl`
+        shows the full path of a command.
+      - Edit sudo files with `sudo EDITOR=nano visudo -f FILE`, which checks the syntax before saving.
+        A mistake in a sudo file can break `sudo` for everybody.
+      - `sudo -l -U NAME` shows what an account may run, and `sudo visudo -c` checks all sudo files.
+    hint: |
+      The one command is `/usr/bin/systemctl restart ssh`. Replace the whole rule line, then run
+      `sudo -l -U {{ops}}`: only that command may be listed.
+    points: 2
+    check:
+      on: server
+      run: |
+        id -nG {{intern}} | tr ' ' '\n' | grep -qx sudo && { echo "{{intern}} is still in the group sudo."; exit 1; }
+        visudo -c >/dev/null 2>&1 || { echo "The sudo configuration has a syntax error (check it with visudo -c)."; exit 1; }
+        out=$(sudo -l -U {{ops}} 2>&1)
+        grep -q 'systemctl restart ssh' <<<"$out" || { echo "{{ops}} may not restart the SSH service with sudo."; exit 1; }
+        awk '/\) *(NOPASSWD: *)?ALL *$/ || /: *ALL *$/ || /\*/ {f=1} END {exit !f}' <<<"$out" && { echo "{{ops}} can still run more than the one command."; exit 1; }
+        exit 0
+  - title: Sign in to SSH with a key
+    text: |
+      Passwords can be guessed; a **key pair** cannot. On **admin**, create an **ed25519** key pair for
+      `student` (in `~/.ssh`, no passphrase), and install the public key for the account `student` on
+      **server** (at `10.0.0.10`), so that you can sign in without a password.
+
+      1. `ssh-keygen -t ed25519` creates the pair: a private key (stays on admin) and a public key
+         (goes to the server). Press Enter to accept the file name, and Enter twice for no passphrase.
+      2. `ssh-copy-id student@10.0.0.10` adds the public key to `~/.ssh/authorized_keys` on the
+         server. Type `yes` if it asks about the host, then the password `student` (nothing shows).
+      3. `ssh student@10.0.0.10` signs in. It must not ask for a password. Type `exit` to come back.
+    questions:
+      - ask: Which key must never leave your own machine?
+        choices: ["The private key (id_ed25519)", "The public key (id_ed25519.pub)"]
+        answer: "The private key (id_ed25519)"
+    hint: "Run the three commands in order on **admin**."
+    check:
+      on: admin
+      timeout: 60
+      run: |
+        k=/home/student/.ssh/id_ed25519
+        [ -f "$k" ] && [ -f "$k.pub" ] || { echo "There is no ed25519 key pair in ~/.ssh on admin yet."; exit 1; }
+        out=$(su - student -c "ssh -o BatchMode=yes -o PreferredAuthentications=publickey -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=8 student@10.0.0.10 whoami" 2>&1 </dev/null)
+        [ "$out" = student ] || { echo "Signing in to server with your key does not work yet."; exit 1; }
+  - title: Close root and password sign-in
+    text: |
+      Now that keys work, change the SSH server on **server** so that it:
+
+      - refuses sign-in as `root` over SSH,
+      - refuses passwords (keys only), and
+      - allows only {{tries}} password or key attempts per connection.
+
+      The settings are in `/etc/ssh/sshd_config` and in files of the folder `/etc/ssh/sshd_config.d`
+      (this server has `lab.conf` there). When a setting appears twice, the **first** one that is read
+      counts, and files in `sshd_config.d` are read first. The setting names are:
+
+      ```
+      PermitRootLogin no
+      PasswordAuthentication no
+      MaxAuthTries 3
+      ```
+
+      The last one is only an example number. After editing:
+
+      1. `sudo sshd -t` tests the files. It prints nothing when they are correct.
+      2. `sudo sshd -T` prints the settings that are really in force. Look at them with
+         `sudo sshd -T | grep -i -e permitroot -e passwordauth -e maxauth`.
+      3. `sudo systemctl restart ssh` makes the SSH server read them again.
+
+      **Careful: a mistake can lock you out.** Keep Terminal 1 on **server** open. In Terminal 2 on
+      **admin**, run `ssh student@10.0.0.10`: it must still sign in with your key. Close Terminal 1
+      only after that works.
+    questions:
+      - ask: Why is it safer to refuse sign-in as `root` directly, even with a strong password?
+        lines: 3
+    hint: |
+      Edit `/etc/ssh/sshd_config.d/lab.conf`: set `PermitRootLogin no` and `PasswordAuthentication no`,
+      and add `MaxAuthTries {{tries}}`. Check with `sudo sshd -T`, then `sudo systemctl restart ssh`.
+    points: 2
+    check:
+      on: server
+      timeout: 60
+      run: |
+        t=$(sshd -T 2>/dev/null) || { echo "The SSH configuration has an error (sudo sshd -t shows it)."; exit 1; }
+        grep -qi '^permitrootlogin no$' <<<"$t" || { echo "Root can still sign in over SSH (or the SSH server was not restarted)."; exit 1; }
+        grep -qi '^passwordauthentication no$' <<<"$t" || { echo "Password sign-in is not turned off in the configuration."; exit 1; }
+        grep -qi '^maxauthtries {{tries}}$' <<<"$t" || { echo "MaxAuthTries is not {{tries}}."; exit 1; }
+        systemctl is-active --quiet ssh || { echo "The SSH server is not running."; exit 1; }
+        # what the running server does
+        pw=$(ssh -o BatchMode=yes -o PubkeyAuthentication=no -o PreferredAuthentications=password -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5 student@127.0.0.1 true 2>&1 </dev/null)
+        grep -qi 'permission denied' <<<"$pw" || { echo "The running SSH server did not refuse a password sign-in (restart it)."; exit 1; }
+        exit 0
+  - title: Build a firewall with ufw
+    text: |
+      Last layer. Two things listen on **server**: a web page on port **{{web}}** that people need, and
+      an old report viewer on port **{{old}}** that nobody needs. Use `ufw` (a simple firewall) so
+      that from **admin**:
+
+      - SSH (port 22) still works,
+      - port {{web}} works, and
+      - everything else, including port {{old}}, is blocked.
+
+      `ufw` works with rules, and each rule is `allow` or `deny` for one port:
+
+      - `sudo ufw default deny incoming` blocks everything that comes in unless a rule allows it.
+      - `sudo ufw allow 22/tcp` allows TCP traffic to port 22.
+      - `sudo ufw enable` turns the firewall on (answer `y`); it takes about 15 seconds.
+      - `sudo ufw status verbose` shows the state and the rules.
+      - `nc -zv -w3 10.0.0.10 PORT` on **admin** tests whether a port answers.
+
+      **Careful: add the SSH rule before you run `sudo ufw enable`**, or the firewall will cut your
+      own connection. Test from Terminal 2 on **admin** before you close Terminal 1.
+    questions:
+      - ask: Why is "deny everything, then allow what is needed" safer than "allow everything, then block bad ports"?
+        lines: 3
+    hint: |
+      `sudo ufw default deny incoming`, `sudo ufw allow 22/tcp`, `sudo ufw allow {{web}}/tcp`, then
+      `sudo ufw enable`. Do not add a rule for {{old}}: the default blocks it.
+    points: 2
+    check:
+      on: admin
+      timeout: 60
+      run: |
+        nc -z -w4 10.0.0.10 22 2>/dev/null || { echo "SSH (port 22) on server does not answer."; exit 1; }
+        nc -z -w4 10.0.0.10 {{web}} 2>/dev/null || { echo "The web page on port {{web}} does not answer."; exit 1; }
+        nc -z -w4 10.0.0.10 {{old}} 2>/dev/null && { echo "Port {{old}} is still reachable from outside."; exit 1; }
+        out=$(su - student -c "ssh -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=8 student@10.0.0.10 'sudo ufw status'" 2>&1 </dev/null)
+        grep -q 'Status: active' <<<"$out" || { echo "ufw is not turned on."; exit 1; }
+        exit 0

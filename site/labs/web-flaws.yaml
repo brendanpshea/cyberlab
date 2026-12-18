@@ -1,0 +1,250 @@
+title: "Web flaws: SQL injection and command injection"
+course: Security
+level: Intermediate
+minutes: 45
+summary: Attack a small web page with SQL injection and command injection, then fix both flaws in the code and check that normal use still works.
+vars:
+  port: { min: 8000, max: 8899 }
+  role: { pick: [reader, editor, auditor, intern] }
+  pw: { token: 8 }
+  flag: { token: 8 }
+machines:
+  attacker: { ip: 10.0.0.20/24 }
+  web:
+    ip: 10.0.0.10/24
+    setup: |
+      mkdir -p /srv/app
+      echo 'flag-{{flag}}' > /etc/web-secret.txt
+      sqlite3 /srv/app/app.db "create table users(name text, pw text, role text); insert into users values('guest','guest','{{role}}'),('admin','{{pw}}','owner');"
+      cat > /srv/app/index.php <<'EOT'
+      <?php
+      // Looks up one user and prints "name: role".
+      header('Content-Type: text/plain');
+      $db = new PDO('sqlite:/srv/app/app.db');
+      $name = $_GET['name'] ?? '';
+      $sql = "select name, role from users where name = '" . $name . "'";
+      echo "Query: ", $sql, "\n";
+      $rows = $db->query($sql);
+      if ($rows) {
+          foreach ($rows as $row) {
+              echo $row['name'], ": ", $row['role'], "\n";
+          }
+      }
+      EOT
+      cat > /srv/app/ping.php <<'EOT'
+      <?php
+      // Pings a host once and prints the result.
+      header('Content-Type: text/plain');
+      $host = $_GET['host'] ?? '';
+      echo shell_exec("ping -c1 -W1 " . $host . " 2>&1");
+      EOT
+      setsid php84 -S 0.0.0.0:{{port}} -t /srv/app >/var/log/php.log 2>&1 </dev/null &
+      for i in $(seq 30); do ss -tln | grep -q ":{{port}} " && break; sleep 1; done
+intro: |
+  **web** runs a small web site written in **PHP** (a language for web pages) with a **SQLite**
+  database (a database kept in one file). It has two pages, on port `{{port}}`:
+
+  - `/index.php` looks up a user by name.
+  - `/ping.php` pings a host and shows the result, like a status tool for administrators.
+
+  Both pages have a classic flaw. A web page that builds a command or a database query by gluing
+  the visitor's text into it can be tricked into running what the visitor wrote. You will exploit
+  the flaws from **attacker**, then fix the code on **web**, then show that the attacks stop and
+  normal use still works.
+
+  **Warning:** Attack only your own lab machines, as here. Trying these tricks on a site you do
+  not own or have written permission to test is illegal, even if "it was only a test".
+
+  **Before you start:**
+
+  - You are signed in as `student` on every machine and can use `sudo` without a password.
+  - Each machine has a tab and two terminals, **Terminal 1** and **Terminal 2**.
+  - To save text in a file, use `echo TEXT > FILE` or the **File editor** button. On **web**, the
+    site is in `/srv/app` and belongs to root, so switch on "Use sudo" in the File editor to edit it.
+  - A word in CAPITALS in an example is a placeholder: replace it with your own value.
+  - `curl` is a program that fetches a web address and prints the answer. The PHP server reads the
+    files again on every request, so a saved change takes effect at once.
+tasks:
+  - title: Use the page normally
+    text: |
+      Look up the user `guest` the way a normal visitor would, and find out its role.
+
+      On **attacker**, run:
+
+      ```
+      curl -s 'http://10.0.0.10:{{port}}/index.php?name=guest'
+      ```
+
+      - `curl -s` fetches the address and prints the answer (`-s` hides the progress bar).
+      - Everything after the `?` is the **query string**. `name=guest` gives the page the value
+        `guest`. Keep the quotes: without them the shell treats the `?` and `&` as special.
+
+      The first line, `Query:`, is the **SQL** (the language of databases) that the page sent to the
+      database. This page prints it so you can learn from it. Notice where your text `guest` sits:
+      between two single quotes.
+
+      **Save your answer:** the role of `guest` in the file `role.txt` in the home folder on **attacker**.
+    hint: "The answer line looks like `guest: ROLE`. Use `echo ROLE > role.txt`."
+    check:
+      on: attacker
+      run: |
+        f=/home/student/role.txt
+        [ -s "$f" ] || { echo "role.txt is missing or empty in the home folder on attacker."; exit 1; }
+        [ "$(tr -d ' \t\r\n' < "$f")" = "{{role}}" ] || { echo "That is not the role of guest yet."; exit 1; }
+  - title: SQL injection
+    text: |
+      The page puts your text straight into the SQL. If your text contains a single quote, you can
+      end the string early and add your own SQL. This is **SQL injection**. Use it to read the
+      **password of the user `admin`**, which the page never shows.
+
+      The page runs `select name, role from users where name = 'YOUR TEXT'`. The table `users` has
+      three columns: `name`, `pw` (the password) and `role`.
+
+      1. Test the idea first. Send the text `x' or '1'='1`. The condition `'1'='1'` is always
+         true, so the page prints **every** user, not only the one you asked for.
+      2. Then use `union`. `select A, B from users union select C, D from users` joins two result
+         lists. The page prints two columns, so your own `select` must also give two columns. Ask
+         for the `pw` column in the place of the first one.
+      3. End your text with `--`, which starts a comment in SQL, so the database ignores the rest
+         of the original query (the closing quote).
+
+      Typing special characters in a web address is error-prone, so let `curl` encode them:
+
+      ```
+      curl -s -G 'http://10.0.0.10:{{port}}/index.php' --data-urlencode "name=x' or '1'='1"
+      ```
+
+      - `-G` puts the data in the query string.
+      - `--data-urlencode` converts spaces, quotes and other special characters for you.
+
+      **Save your answer:** the password of `admin` in the file `admin-pw.txt` in the home folder
+      on **attacker**.
+    hint: |
+      Try `x' union select pw, role from users where name='admin' --` as the value of `name`. The
+      password appears on a line `PASSWORD: owner`. The space after `--` matters.
+    points: 2
+    check:
+      on: attacker
+      run: |
+        f=/home/student/admin-pw.txt
+        [ -s "$f" ] || { echo "admin-pw.txt is missing or empty in the home folder on attacker."; exit 1; }
+        [ "$(tr -d ' \t\r\n' < "$f")" = "{{pw}}" ] || { echo "That is not the password of admin yet."; exit 1; }
+  - title: Command injection
+    text: |
+      `/ping.php?host=ADDRESS` runs the command `ping -c1 -W1 ADDRESS` on the server and prints
+      what it says. Try it:
+
+      ```
+      curl -s 'http://10.0.0.10:{{port}}/ping.php?host=127.0.0.1'
+      ```
+
+      The page glues your text into a command line, so the same trick works there. In the shell,
+      `;` ends one command and starts the next. If you send `127.0.0.1; COMMAND`, the server runs the
+      ping and then your COMMAND, and the page prints both outputs. This is **command injection**.
+      It is worse than SQL injection, because it runs programs as the web server's user (here
+      `root`).
+
+      Use it to read the file `/etc/web-secret.txt` on **web**. Use `--data-urlencode` as before,
+      because `;` and spaces need encoding:
+
+      ```
+      curl -s -G 'http://10.0.0.10:{{port}}/ping.php' --data-urlencode "host=127.0.0.1; cat /etc/hostname"
+      ```
+
+      (`cat FILE` prints a file. `/etc/hostname` is only an example.)
+
+      **Save your answer:** the text in `/etc/web-secret.txt` in the file `secret.txt` in the home
+      folder on **attacker**.
+    hint: "Replace `cat /etc/hostname` with `cat /etc/web-secret.txt`. The secret is on the last line of the output."
+    points: 2
+    check:
+      on: attacker
+      run: |
+        f=/home/student/secret.txt
+        [ -s "$f" ] || { echo "secret.txt is missing or empty in the home folder on attacker."; exit 1; }
+        [ "$(tr -d ' \t\r\n' < "$f")" = "flag-{{flag}}" ] || { echo "That is not the text of /etc/web-secret.txt yet."; exit 1; }
+  - title: Fix the SQL injection
+    text: |
+      Now be the developer. Edit `/srv/app/index.php` on **web** so that the visitor's text can
+      never become part of the SQL. The cure is a **prepared statement**: you send the SQL with a
+      `?` where the value goes, and the value separately. The database never reads the value as SQL.
+
+      In PHP with PDO, the pattern is:
+
+      ```php
+      $stmt = $db->prepare("select name, role from users where name = ?");
+      $stmt->execute([$name]);
+      foreach ($stmt as $row) { ... }
+      ```
+
+      - `prepare` sends the SQL with the placeholder `?`.
+      - `execute([$name])` sends the value on its own.
+
+      Replace the glued query in `index.php` with this. You may keep or drop the `Query:` line. The
+      server needs no restart.
+
+      The page must still work: `?name=guest` must still show the role of `guest`, but the injection
+      from the last task must show nothing.
+    hint: "Delete the line that builds `$sql` and the `query($sql)` call, and use `prepare` and `execute` as in the example. The `foreach` then loops over `$stmt` instead of `$rows`."
+    points: 2
+    check:
+      on: web
+      run: |
+        get() { curl -s -m 15 -G "http://127.0.0.1:{{port}}/index.php" --data-urlencode "$1"; }
+        out=$(get "name=guest") || { echo "The page does not answer."; exit 1; }
+        grep -q "^guest: {{role}}\$" <<<"$out" || { echo "A normal lookup of guest no longer shows its role."; exit 1; }
+        out=$(get "name=x' or '1'='1")
+        grep -q "^guest: \|^admin: " <<<"$out" && { echo "The 'or 1=1' trick still returns users."; exit 1; }
+        out=$(get "name=x' union select pw, role from users where name='admin' -- ")
+        grep -q "{{pw}}" <<<"$out" && { echo "The union trick still leaks the admin password."; exit 1; }
+        out=$(get "name=admin")
+        grep -q "^admin: owner" <<<"$out" || { echo "A normal lookup of admin no longer works."; exit 1; }
+        exit 0
+  - title: Fix the command injection
+    text: |
+      Edit `/srv/app/ping.php` on **web** so that the visitor's text cannot add commands. There are
+      two good defences, and the best code uses both:
+
+      - **Allow-list:** accept only what you expect and refuse the rest. A host name or address
+        uses only letters, digits, dots and dashes. In PHP, `preg_match('/^[A-Za-z0-9.-]+$/', $host)`
+        is true only when the whole text uses just those characters.
+      - **Escaping:** `escapeshellarg($host)` wraps the text in quotes so that the shell treats it
+        as one word and never as commands.
+
+      Example of the shape, with a made-up variable:
+
+      ```php
+      if (!preg_match('/^[A-Za-z0-9.-]+$/', $thing)) { echo "Bad input\n"; exit; }
+      echo shell_exec("ls " . escapeshellarg($thing));
+      ```
+
+      Apply this to `$host` in `ping.php`. A normal request, such as `host=127.0.0.1`, must still
+      show the ping result, and `host=127.0.0.1; cat /etc/web-secret.txt` must no longer print the
+      secret.
+    hint: "Check `$host` with `preg_match` before the `shell_exec` line, print a message and `exit;` if it does not match, and write `escapeshellarg($host)` in the command instead of `$host`."
+    points: 2
+    check:
+      on: web
+      run: |
+        get() { curl -s -m 20 -G "http://127.0.0.1:{{port}}/ping.php" --data-urlencode "$1"; }
+        out=$(get "host=127.0.0.1") || { echo "The page does not answer."; exit 1; }
+        grep -q "1 packets transmitted\|bytes from" <<<"$out" || { echo "A normal ping of 127.0.0.1 no longer shows a result."; exit 1; }
+        for p in '127.0.0.1; cat /etc/web-secret.txt' '127.0.0.1 && cat /etc/web-secret.txt' '$(cat /etc/web-secret.txt)' '`cat /etc/web-secret.txt`' '127.0.0.1 | cat /etc/web-secret.txt' $'127.0.0.1\ncat /etc/web-secret.txt'; do
+          out=$(get "host=$p")
+          grep -q "flag-{{flag}}" <<<"$out" && { echo "Some injected command still runs and prints the secret."; exit 1; }
+        done
+        exit 0
+  - title: Why the fixes work
+    text: |
+      Answer these questions in your own words. They are about the fixes you just made.
+    questions:
+      - ask: Which of these is the main idea behind a prepared statement?
+        choices:
+          - The database checks the text for bad words and removes them
+          - The SQL and the value travel separately, so the value is never read as SQL
+          - The page encrypts the value before it reaches the database
+        answer: The SQL and the value travel separately, so the value is never read as SQL
+      - ask: Why is an allow-list (accept only letters, digits, dots and dashes) usually safer than a block-list (refuse `;` and `&`)?
+        lines: 4
+      - ask: In the command injection, the secret file was read although the page only meant to ping. Which fact about how the web server runs made this so damaging? Name one change that would limit the damage even if the flaw stayed.
+        lines: 4

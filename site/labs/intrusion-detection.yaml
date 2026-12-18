@@ -1,0 +1,228 @@
+title: "Intrusion detection with Suricata"
+course: Security
+level: Intermediate
+minutes: 40
+summary: Write an intrusion detection rule, trigger it from another machine, read the alert, and tune out a false alarm caused by a harmless machine.
+vars:
+  area: { pick: [admin, backup, panel, private] }
+  tag: { token: 4 }
+  tag2: { token: 4 }
+  o: { min: 31, max: 99 }
+  p2: { min: 6000, max: 6999 }
+machines:
+  sensor:
+    ip: 10.0.0.10/24
+    setup: |
+      mkdir -p /srv/www /var/lib/suricata/rules /var/log/suricata
+      echo "Welcome to the intranet" > /srv/www/index.html
+      mkdir -p /srv/www/{{area}}
+      echo "status ok" > /srv/www/{{area}}/status
+      echo "login page" > /srv/www/{{area}}/index.html
+      httpd -p 80 -h /srv/www
+      echo "# Write your Suricata rules in this file, one rule per line." > /var/lib/suricata/rules/suricata.rules
+      cat > /usr/local/bin/ids-restart <<'EOT'
+      #!/bin/sh
+      # Stops Suricata if it runs, then starts it again with the rules file, and waits until it is ready.
+      kill $(pidof suricata) 2>/dev/null
+      for i in 1 2 3 4 5 6 7 8; do pidof suricata >/dev/null || break; sleep 1; done; kill -9 $(pidof suricata) 2>/dev/null; sleep 1
+      rm -f /run/suricata.pid
+      echo "Starting Suricata, please wait..."
+      : > /var/log/suricata/suricata.log
+      suricata -c /etc/suricata/suricata.yaml -i eth0 -D >/tmp/suri.log 2>&1
+      for i in $(seq 120); do
+        grep -qi 'engine started\|threads created' /var/log/suricata/suricata.log 2>/dev/null && { echo "Suricata is running."; exit 0; }
+        sleep 1
+      done
+      echo "Suricata did not start. The last lines of its log:"
+      tail -5 /var/log/suricata/suricata.log /tmp/suri.log
+      exit 1
+      EOT
+      chmod +x /usr/local/bin/ids-restart
+  attacker: { ip: 10.0.0.20/24 }
+  office:
+    ip: "10.0.0.{{o}}/24"
+    setup: |
+      cat > /usr/local/bin/health-check <<'EOT'
+      #!/bin/sh
+      # The office's monitoring program: every few seconds it asks the intranet whether it is alive.
+      while true; do
+        wget -q -O /dev/null -T 3 http://10.0.0.10/{{area}}/status
+        sleep 5
+      done
+      EOT
+      chmod +x /usr/local/bin/health-check
+      setsid /usr/local/bin/health-check >/dev/null 2>&1 </dev/null &
+intro: |
+  An **intrusion detection system (IDS)** watches network traffic and writes an **alert** when a
+  packet matches a **rule**. It does not block anything; it only tells the people in charge.
+  **Suricata** is a widely used IDS. In this lab it runs on **sensor**, which also hosts a small
+  intranet web site on port 80. All traffic here is between your own lab machines.
+
+  There are three machines on one network: **sensor** (`10.0.0.10`), **attacker** (`10.0.0.20`) and
+  **office** (`10.0.0.{{o}}`). The office runs a harmless monitoring program that asks the intranet
+  for its status every few seconds. You will write a rule that catches probing of the `/{{area}}`
+  part of the site, see what it catches, and remove a **false alarm** (an alert for harmless
+  behaviour).
+
+  **Warning:** Attack or scan only your own lab machines. Probing other networks without written
+  permission is illegal.
+
+  **Before you start:**
+
+  - You are signed in as `student` on every machine and can use `sudo` without a password.
+  - Each machine has a tab and two terminals, **Terminal 1** and **Terminal 2**.
+  - To save text in a file, use `echo TEXT > FILE` or the **File editor** button. For files that
+    belong to root, such as the rules file below, switch on "Use sudo" in the File editor.
+  - A word in CAPITALS in an example is a placeholder: replace it with your own value.
+  - `curl ADDRESS` is a program that fetches a web address and prints the answer.
+tasks:
+  - title: Write a rule and start Suricata
+    text: |
+      Write a rule that raises an alert whenever someone asks the intranet for a page whose address
+      starts with `/{{area}}`, then start Suricata with it on **sensor**.
+
+      Rules go in the file `/var/lib/suricata/rules/suricata.rules`, one rule per line. A rule
+      looks like this (an example for another page):
+
+      ```
+      alert http any any -> 10.0.0.10 80 (msg:"LAB-1234 probe"; http.uri; content:"/example"; sid:1000001; rev:1;)
+      ```
+
+      - `alert` means "write an alert when this matches".
+      - `http` is the kind of traffic to inspect. Suricata understands the HTTP protocol, so it can
+        look inside a request.
+      - `any any -> 10.0.0.10 80` is the **header**: from any address and any port, to the machine
+        `10.0.0.10` on port 80.
+      - Between the parentheses are the **options**, each ending with `;`. `msg` is the text of the
+        alert. `http.uri` says that the next `content` is matched only in the address of the page
+        requested (the **URI**). `content` is the text to look for. `sid` is a number that
+        identifies the rule (use numbers from 1000000 up for your own rules) and `rev` is its version.
+
+      Your rule must:
+
+      1. Match requests whose address contains `/{{area}}`.
+      2. Have the text `LAB-{{tag}}` in its `msg`, so that your alerts are easy to find.
+
+      Then, on **sensor**, run:
+
+      ```
+      sudo ids-restart
+      ```
+
+      It starts Suricata (or restarts it, after you change a rule) and waits until it is ready.
+      This can take up to a minute.
+    hint: "The rule is the example with `/{{area}}` in `content` and `LAB-{{tag}}` in `msg`. Save it in the rules file (File editor, \"Use sudo\") and then run `sudo ids-restart`."
+    points: 2
+    check:
+      on: sensor
+      run: |
+        pidof suricata >/dev/null || { echo "Suricata is not running on sensor. Run: sudo ids-restart"; exit 1; }
+        r=/var/lib/suricata/rules/suricata.rules
+        grep -v '^ *#' "$r" | grep -q '^ *alert .*LAB-{{tag}}' || { echo "No alert rule with LAB-{{tag}} in its msg is in the rules file yet."; exit 1; }
+        grep -v '^ *#' "$r" | grep 'LAB-{{tag}}' | grep -q '/{{area}}' || { echo "The rule does not look for /{{area}} yet."; exit 1; }
+  - title: Trigger the rule
+    text: |
+      Act as an intruder probing the intranet. On **attacker**, ask for a page under `/{{area}}`:
+
+      ```
+      curl http://10.0.0.10/{{area}}/
+      ```
+
+      Then, on **sensor**, look at the alert log, where Suricata writes one line per alert:
+
+      ```
+      sudo cat /var/log/suricata/fast.log
+      ```
+
+      To follow the log while new alerts arrive, use `sudo tail -f /var/log/suricata/fast.log`
+      (stop with `Ctrl+C`).
+
+      A line has the time, the rule's `sid` and `msg`, and at the end the **source** and
+      **destination**, written `ADDRESS:PORT -> ADDRESS:PORT`. There should be a line for your rule
+      with `10.0.0.20` as the source.
+    hint: "If there is no alert, check that `sudo ids-restart` finished after you saved the rule, and that the address you fetched starts with `/{{area}}`."
+    check:
+      on: sensor
+      run: |
+        grep 'LAB-{{tag}}' /var/log/suricata/fast.log 2>/dev/null | grep -q '{TCP} 10\.0\.0\.20:' || { echo "There is no alert for your rule from 10.0.0.20 in fast.log yet."; exit 1; }
+  - title: Read the alerts
+    text: |
+      Look at `fast.log` again after a minute. Your rule catches more than you expected.
+
+      Count the alerts per source address. For example, this shows how many alerts each source
+      address caused (the field before `->` is the source):
+
+      ```
+      sudo grep 'LAB-{{tag}}' /var/log/suricata/fast.log | grep -o '{TCP} [0-9.]*' | sort | uniq -c
+      ```
+
+      - `grep -o` prints only the part of the line that matches.
+      - `sort | uniq -c` counts how often each different line appears.
+    questions:
+      - ask: Which source address caused the most alerts? Write it in full, for example `10.0.0.5`.
+        answer: "10.0.0.{{o}}"
+      - ask: What is that machine doing, and is it an attack?
+        lines: 3
+      - ask: What is the name of this kind of unwanted alert, which comes from harmless activity?
+        choices: [False positive, False negative, True positive]
+        answer: False positive
+  - title: Tune out the false alarm
+    text: |
+      The alerts from the office drown out the real ones. Change your rule so that the office's
+      health check no longer raises an alert, but a request from **attacker** still does.
+
+      There are two good ways:
+
+      - Change the **source** part of the header. `!` means "not", so `alert http !10.0.0.5 any -> ...`
+        ignores a source address (only an example).
+      - Make the `content` more exact so that it does not match the harmless request.
+
+      Then:
+
+      1. Run `sudo ids-restart` on **sensor** (Suricata reads the rules only when it starts).
+      2. Wait for it to finish, then run the `curl` from the last tasks on **attacker** again.
+      3. The check waits about 15 seconds, to see that the office raises no new alerts.
+
+      **Careful:** Tuning always has a price. A rule that ignores a whole address would miss an
+      attack that came from that machine. Decide what you are willing to lose.
+    hint: "Edit the rules file: put `!10.0.0.{{o}}` in the source position of the header (before the first `any`). Then `sudo ids-restart`, then `curl http://10.0.0.10/{{area}}/` on attacker."
+    points: 2
+    check:
+      on: sensor
+      run: |
+        pidof suricata >/dev/null || { echo "Suricata is not running on sensor."; exit 1; }
+        log=/var/log/suricata/fast.log
+        n1=$(grep 'LAB-{{tag}}' $log | grep -c '{TCP} 10\.0\.0\.{{o}}:')
+        sleep 15
+        n2=$(grep 'LAB-{{tag}}' $log | grep -c '{TCP} 10\.0\.0\.{{o}}:')
+        [ "$n1" = "$n2" ] || { echo "The office still raises alerts for your rule. Change the rule and run sudo ids-restart."; exit 1; }
+        grep 'LAB-{{tag}}' $log | tail -1 | grep -q '{TCP} 10\.0\.0\.20:' || { echo "No new alert from attacker yet. After the restart, run the curl on attacker again."; exit 1; }
+    timeout: 60
+  - title: A second rule
+    text: |
+      Write a second rule, for traffic that nobody should ever send: a connection to TCP port
+      `{{p2}}` on **sensor**, where no service runs. Real attackers often try ports like this to
+      find hidden services.
+
+      Add it to the rules file and give it these properties:
+
+      1. It uses `alert tcp` (plain TCP, no HTTP inside) and the header `any any -> 10.0.0.10 {{p2}}`.
+      2. Its `msg` has the text `LAB-{{tag2}}`.
+      3. Its `sid` is different from your first rule's, for example `1000002`.
+      4. It has the option `flags:S;`. This makes it match only the **SYN** packet, the first packet of
+         a TCP connection, so one connection gives one alert.
+
+      Run `sudo ids-restart`, and then, on **attacker**, try to connect:
+
+      ```
+      nc -w 3 -v 10.0.0.10 PORT
+      ```
+
+      (`nc` connects to a port; `-w 3` gives up after 3 seconds; `-v` says what happened. Use your
+      port in place of PORT.) The connection is refused, but the SYN packet was still seen.
+    hint: "The rule: `alert tcp any any -> 10.0.0.10 {{p2}} (msg:\"LAB-{{tag2}} port probe\"; flags:S; sid:1000002; rev:1;)`. Keep your first rule in the file too."
+    check:
+      on: sensor
+      run: |
+        grep 'LAB-{{tag2}}' /var/log/suricata/fast.log 2>/dev/null | grep -q '10\.0\.0\.20:[0-9]* -> 10\.0\.0\.10:{{p2}}' || { echo "There is no alert for the port rule from 10.0.0.20 in fast.log yet."; exit 1; }
+        grep -v '^ *#' /var/lib/suricata/rules/suricata.rules | grep -q 'LAB-{{tag}}' || { echo "Your first rule is no longer in the rules file."; exit 1; }

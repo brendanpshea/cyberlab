@@ -12,6 +12,10 @@
     - services-and-logs
     - shell-scripts
     - first-network
+    - software-apt
+    - systemd
+    - disks
+    - harden-server
     - git-config
 
 - id: networking
@@ -37,4 +41,9 @@
     - passwords
     - cryptography
     - least-privilege
+    - web-flaws
+    - arp-spoofing
+    - intrusion-detection
     - incident-response
+    - forensics
+    - ransomware-drill

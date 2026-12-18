@@ -1,0 +1,194 @@
+title: "Ransomware drill: restore from backup and encrypt data at rest"
+course: Security
+level: Intermediate
+minutes: 45
+summary: A file server has been hit by ransomware. Find the last clean backup, restore from it, make a new backup, and protect the backup with an encrypted volume.
+vars:
+  k: { min: 4, max: 6 }
+  client: { pick: [harbor, maple, summit, cedar] }
+  good: { pick: [mon, tue] }
+  vol: { pick: [vault, safe, strongbox] }
+  tag: { token: 6 }
+  key: { token: 8 }
+  wallet: { token: 8 }
+  pass: { token: 6 }
+machines:
+  fileserver:
+    ip: none
+    setup: |
+      set -e
+      mkdir -p /srv/share/finance /srv/share/hr /srv/backup
+      docs="finance/customers.csv finance/invoices.txt hr/payroll.csv hr/contract-{{client}}.txt finance/budget.txt hr/plan.md"
+      i=0
+      for d in $docs; do
+        i=$((i+1))
+        [ $i -le {{k}} ] || break
+        printf 'Document: %s\nRef: {{tag}}-%s\nline one\nline two\n' "$d" "$i" > /srv/share/$d
+      done
+      tar -czf /tmp/clean.tgz -C /srv/share .
+      for f in $(cd /srv/share && find . -type f | sed 's|^\./||'); do
+        openssl enc -aes-256-cbc -pbkdf2 -pass pass:{{key}} -in /srv/share/$f -out /srv/share/$f.locked
+        rm /srv/share/$f
+      done
+      printf 'YOUR FILES ARE ENCRYPTED.\nSend 0.5 BTC to wallet {{wallet}} within 72 hours to get the key.\n' > /srv/share/README_RESTORE.txt
+      tar -czf /tmp/locked.tgz -C /srv/share .
+      cp /tmp/clean.tgz /srv/backup/backup-mon.tar.gz
+      if [ {{good}} = tue ]; then cp /tmp/clean.tgz /srv/backup/backup-tue.tar.gz; else cp /tmp/locked.tgz /srv/backup/backup-tue.tar.gz; fi
+      cp /tmp/locked.tgz /srv/backup/backup-wed.tar.gz
+      rm /tmp/clean.tgz /tmp/locked.tgz
+      chown -R student:users /srv/share
+      chmod -R a+rX /srv/backup
+intro: |
+  **Ransomware** is malware that encrypts a victim's files and demands money for the key. The
+  best defence is not a clever program but a **backup** that the attacker could not reach and that
+  you have tested. In this drill you play the administrator of the file server `fileserver`, where
+  the company's documents are in `/srv/share`. This morning they all ended in `.locked`.
+
+  You will assess the damage, find the last backup that is still clean, restore from it, and
+  make the new backup safe, using **encryption at rest**: data stored on a disk in a form that is
+  unreadable without a secret.
+
+  Some commands need `sudo`, which runs one command as the administrator. Put it at the start of
+  the line.
+tasks:
+  - title: Assess the damage
+    text: |
+      Look at what the attacker left behind. Two commands help:
+
+      - `find /srv/share -name '*.locked'` lists files whose names end in `.locked`, in every
+        folder below `/srv/share`. Add `| wc -l` to count the lines.
+      - `cat FILE` prints a file. For example, `cat /srv/share/README_RESTORE.txt` is the ransom note.
+
+      Do **not** pay and do **not** delete anything yet. Then answer the questions.
+    questions:
+      - ask: How many files were encrypted (how many end in `.locked`)?
+        answer: "{{k}}"
+      - ask: Which is the best first step in a real ransomware incident?
+        choices:
+          - Pay the ransom quickly, before the deadline.
+          - Delete the .locked files so that the server looks clean.
+          - Isolate the machine from the network, then find out which backups are clean.
+          - Restart the backup job at once so that it makes a fresh backup.
+        answer: Isolate the machine from the network, then find out which backups are clean.
+  - title: Find the last clean backup
+    text: |
+      The folder `/srv/backup` has three daily backups: `backup-mon.tar.gz`, `backup-tue.tar.gz`
+      and `backup-wed.tar.gz`. The attack happened before some of them were made, so they hold the
+      encrypted files and are useless. Find the **newest backup that contains no `.locked` files**.
+
+      `tar -tzf ARCHIVE` lists the files inside a `.tar.gz` archive without unpacking it. For example,
+      `tar -tzf /srv/backup/backup-wed.tar.gz | grep locked` prints only the lines that contain the
+      word `locked`, and prints nothing if there are none.
+
+      **Save your answer:** the file name, for example `backup-mon.tar.gz`, in `~/clean-backup.txt`.
+    hint: "Run the `tar -tzf ... | grep locked` command for each of the three archives. The newest one that prints nothing is the answer."
+    check:
+      on: fileserver
+      run: |
+        f=/home/student/clean-backup.txt
+        [ -f "$f" ] || { echo "There is no ~/clean-backup.txt yet."; exit 1; }
+        v=$(tr -d ' \t\r\n' < "$f"); v=${v##*/}
+        [ "$v" = "backup-{{good}}.tar.gz" ] || { echo "That is not the newest backup without .locked files."; exit 1; }
+  - title: Restore the documents
+    text: |
+      Restore the documents into `/srv/share` from the clean backup, and remove what the attacker left.
+
+      1. Delete the encrypted files and the ransom note in `/srv/share` (use `sudo`). For example,
+         `find /srv/share -name '*.locked' -delete` deletes every file ending in `.locked`.
+      2. Unpack the backup into the share: `sudo tar -xzf ARCHIVE -C /srv/share`. `-x` extracts, `-z`
+         handles the compression, `-f` names the archive, and `-C` chooses the folder to unpack into.
+      3. Look at the result with `find /srv/share -type f`.
+
+      Files that changed after the backup was made are lost. This gap is the reason backups should
+      run often.
+    questions:
+      - ask: What could the company do to lose less work in the next attack?
+        lines: 3
+    check:
+      on: fileserver
+      run: |
+        [ -z "$(find /srv/share -name '*.locked' | head -1)" ] || { echo "There are still .locked files in /srv/share."; exit 1; }
+        [ ! -e /srv/share/README_RESTORE.txt ] || { echo "The ransom note is still in /srv/share."; exit 1; }
+        i=0
+        for d in finance/customers.csv finance/invoices.txt hr/payroll.csv hr/contract-{{client}}.txt finance/budget.txt hr/plan.md; do
+          i=$((i+1)); [ $i -le {{k}} ] || break
+          grep -q "Ref: {{tag}}-$i" /srv/share/$d 2>/dev/null || { echo "A document is missing or damaged: $d."; exit 1; }
+        done
+  - title: Make a new backup
+    text: |
+      The restored data must be backed up again, with a way to prove the backup was not changed.
+
+      1. Make an archive of the share in your home folder:
+         `tar -czf ~/share-backup.tar.gz -C /srv/share .`. (`-c` creates, and the dot at the end means
+         "everything in that folder".)
+      2. Record its **SHA-256 hash**, a fingerprint that changes if even one bit of the file changes:
+         `cd ~ && sha256sum share-backup.tar.gz > share-backup.sha256`.
+      3. Check it with `sha256sum -c share-backup.sha256`. It must print `OK`.
+
+      A good backup plan is called **3-2-1**: three copies of the data, on two kinds of storage, with
+      one copy kept offline or somewhere else. Ransomware encrypts what it can reach, so an offline
+      copy is the one that survives. The next task makes one.
+    check:
+      on: fileserver
+      run: |
+        a=/home/student/share-backup.tar.gz
+        [ -f "$a" ] || { echo "There is no ~/share-backup.tar.gz yet."; exit 1; }
+        ! tar -tzf "$a" | grep -q locked || { echo "The archive contains .locked files. Restore first."; exit 1; }
+        i=0
+        for d in finance/customers.csv finance/invoices.txt hr/payroll.csv hr/contract-{{client}}.txt finance/budget.txt hr/plan.md; do
+          i=$((i+1)); [ $i -le {{k}} ] || break
+          tar -xzOf "$a" ./$d 2>/dev/null | grep -q "Ref: {{tag}}-$i" || { echo "The archive is missing a document: $d."; exit 1; }
+        done
+        cd /home/student && sha256sum -c share-backup.sha256 >/dev/null 2>&1 || { echo "share-backup.sha256 is missing or does not match the archive."; exit 1; }
+  - title: Keep the backup in an encrypted volume
+    text: |
+      `/dev/sdb` is a spare disk. Turn it into an **encrypted volume** with **LUKS**, the standard
+      disk encryption on Linux, and store your backup in it. When the volume is closed, its contents
+      are random-looking data that nobody can read without the passphrase, and malware that runs
+      on the server cannot encrypt a file system that is not open.
+
+      For this drill use exactly the passphrase `{{pass}}`. (A real passphrase must be long and secret.)
+
+      1. Format the disk. The options after `--pbkdf` make the passphrase step fast on these slow
+         machines:
+         ```
+         sudo cryptsetup luksFormat --pbkdf pbkdf2 --pbkdf-force-iterations 1000 /dev/sdb
+         ```
+         Type `YES` in capitals to confirm, then the passphrase twice.
+      2. Open it under the name `{{vol}}`: `sudo cryptsetup open /dev/sdb {{vol}}`. The readable
+         device appears as `/dev/mapper/{{vol}}`.
+      3. Put a file system on it and mount it: `sudo mkfs.ext4 /dev/mapper/{{vol}}`, then
+         `sudo mkdir -p /mnt/{{vol}}`, then `sudo mount /dev/mapper/{{vol}} /mnt/{{vol}}`.
+      4. Copy `~/share-backup.tar.gz` into `/mnt/{{vol}}` with `sudo cp`.
+      5. **Close it again:** `sudo umount /mnt/{{vol}}`, then `sudo cryptsetup close {{vol}}`.
+
+      A passphrase is not used as the key directly. The system runs it through a slow function
+      thousands of times (the **iterations**), to make each guess expensive. We turned that down to
+      1000 only so that the lab is fast.
+    questions:
+      - ask: Why do real systems not use only 1000 iterations?
+        choices:
+          - Because a low number makes every password guess cheap, so an attacker can try millions quickly.
+          - Because a low number makes the disk run slower.
+          - Because 1000 iterations is not allowed by the file system.
+        answer: Because a low number makes every password guess cheap, so an attacker can try millions quickly.
+      - ask: Would an encrypted volume stop ransomware that runs while the volume is open and mounted? Explain.
+        lines: 4
+    check:
+      on: fileserver
+      run: |
+        cryptsetup isLuks /dev/sdb 2>/dev/null || { echo "/dev/sdb is not a LUKS encrypted volume yet."; exit 1; }
+        [ ! -e /dev/mapper/{{vol}} ] && ! findmnt -n /mnt/{{vol}} >/dev/null 2>&1 || { echo "The volume is still open or mounted. Unmount it and close it."; exit 1; }
+        a=/home/student/share-backup.tar.gz
+        [ -f "$a" ] || { echo "~/share-backup.tar.gz is missing."; exit 1; }
+        n=chk{{tag}}
+        cleanup() { umount /tmp/$n 2>/dev/null; cryptsetup close $n 2>/dev/null; rmdir /tmp/$n 2>/dev/null; }
+        trap cleanup EXIT
+        printf %s '{{pass}}' | cryptsetup open /dev/sdb $n --key-file - 2>/dev/null || { echo "The volume cannot be opened with the passphrase {{pass}}."; exit 1; }
+        mkdir -p /tmp/$n && mount -o ro /dev/mapper/$n /tmp/$n 2>/dev/null || { echo "The encrypted volume has no file system yet."; exit 1; }
+        want=$(sha256sum < "$a")
+        for f in $(find /tmp/$n -type f 2>/dev/null); do
+          [ "$(sha256sum < "$f")" = "$want" ] && exit 0
+        done
+        echo "Your backup archive is not stored in the encrypted volume."; exit 1
+      timeout: 120

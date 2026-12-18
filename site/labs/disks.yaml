@@ -1,0 +1,213 @@
+title: "Disks: partitions, file systems, fstab, LVM and RAID"
+course: Linux
+level: Intermediate
+minutes: 45
+summary: Cut a spare disk into partitions, format and mount them, make a mount permanent in /etc/fstab, then build a flexible LVM volume and a RAID 1 mirror and fail one of its disks.
+vars:
+  size: { min: 16, max: 24 }
+  name: { pick: [data, shared, projects, media] }
+  vg: { pick: [vgone, vgstore, vgpool] }
+  lv: { pick: [web, logs, mail, archive] }
+  tag: { token: 6 }
+machines:
+  server:
+    ip: none
+intro: |
+  A disk is not usable until it has three layers. A **partition** is a slice of the disk. A **file
+  system** (such as `ext4`) is the structure written into a slice so it can hold files and
+  folders. **Mounting** attaches a file system to a folder, so that the files appear there. In this
+  lab you will build all three, make the result permanent, and then try two ways of combining
+  disks: **LVM** (flexible volumes that you can grow) and **RAID** (copies on several disks).
+
+  The machine `server` has two disks. `/dev/sda` is the system disk and holds everything that
+  makes the machine work. `/dev/sdb` is an empty 128 MB practice disk. Use `lsblk` to see them.
+
+  **Warning:** Every command here changes `/dev/sdb` only. Never partition or format `/dev/sda`.
+  On a real server, a wrong device name destroys data, so read the name twice before pressing Enter.
+
+  Commands that change disks need `sudo`, which runs one command as the administrator. Put it at
+  the start of the line. Some commands take a few seconds on these small machines.
+tasks:
+  - title: Partition the disk
+    text: |
+      Cut `/dev/sdb` into four partitions with a **GPT** partition table, the modern kind of table.
+
+      - Partition 1 is exactly **{{size}} MiB** big.
+      - Partitions 2, 3 and 4 are **30 MiB** each. Later tasks use them.
+
+      `parted` is the tool for this. These commands work on a disk without asking questions:
+
+      ```
+      sudo parted -s DISK mklabel gpt
+      sudo parted -s DISK mkpart NAME START END
+      ```
+
+      `mklabel gpt` writes a new, empty table and erases the old one. `mkpart` adds a partition. The
+      START and END are positions measured from the start of the disk, such as `1MiB` and `11MiB`.
+      So `mkpart logs 1MiB 11MiB` would make a 10 MiB partition. Start the first partition at
+      `1MiB`, and start each next partition where the one before it ends. (`MiB` is a mebibyte, a
+      little more than a megabyte.)
+
+      Run `sudo partprobe /dev/sdb` so the system notices the new table, then `lsblk /dev/sdb` to
+      list the partitions. They appear as `sdb1`, `sdb2`, and so on.
+    hint: "For {{size}} MiB first, the first partition runs from 1MiB to {{size+1}}MiB. The next one starts there and ends 30 MiB later."
+    check:
+      run: |
+        [ "$(blkid -p -s PTTYPE -o value /dev/sdb 2>/dev/null)" = gpt ] || { echo "The disk has no GPT partition table yet."; exit 1; }
+        for n in 1 2 3 4; do [ -b /dev/sdb$n ] || { echo "Partition sdb$n is missing. Did you run partprobe?"; exit 1; }; done
+        mib() { echo $(( $(lsblk -bndo SIZE /dev/sdb$1) / 1048576 )); }
+        s=$(mib 1)
+        [ "$s" -ge {{size}} ] && [ "$s" -le {{size+1}} ] || { echo "Partition 1 is $s MiB, not {{size}} MiB."; exit 1; }
+        for n in 2 3 4; do [ "$(mib $n)" -ge 29 ] || { echo "Partition $n is too small: it should be 30 MiB."; exit 1; }; done
+      on: server
+      timeout: 30
+  - title: Make a file system and mount it
+    text: |
+      Put an `ext4` file system on partition 1 and mount it on the folder `/srv/{{name}}`. Give the
+      file system the **label** `{{name}}`. A label is a name stored inside the file system.
+
+      1. Format it: `sudo mkfs.ext4 -L LABEL PARTITION`. For example, `sudo mkfs.ext4 -L backup /dev/sdc1`
+         would format the first partition of another disk. This erases what was on the partition.
+      2. Make the folder: `sudo mkdir -p /srv/{{name}}`.
+      3. Mount it: `sudo mount PARTITION FOLDER`.
+      4. Check with `df -h /srv/{{name}}`, which shows the size of the file system mounted there,
+         or with `lsblk`.
+
+      A mount lasts until the next reboot, or until `sudo umount FOLDER`.
+    hint: "`blkid /dev/sdb1` shows the type and the label of what is on a partition."
+    check:
+      run: |
+        src=$(findmnt -n -o SOURCE,FSTYPE /srv/{{name}} 2>/dev/null)
+        [ -n "$src" ] || { echo "Nothing is mounted on /srv/{{name}} yet."; exit 1; }
+        [ "$src" = "/dev/sdb1 ext4" ] || { echo "/srv/{{name}} is mounted, but not as ext4 from /dev/sdb1."; exit 1; }
+        [ "$(blkid -s LABEL -o value /dev/sdb1)" = "{{name}}" ] || { echo "The file system on sdb1 does not have the label {{name}}."; exit 1; }
+      on: server
+  - title: Mount it at every boot
+    text: |
+      The mount from the last task disappears when the machine restarts. The file `/etc/fstab`
+      ("file system table") lists what the system mounts at boot. Add a line to it that mounts
+      partition 1 on `/srv/{{name}}`.
+
+      Each line has six fields separated by spaces:
+
+      ```
+      WHAT  WHERE  TYPE  OPTIONS  DUMP  PASS
+      UUID=1234-abcd  /mnt/other  ext4  defaults  0  2
+      ```
+
+      - **WHAT** is the file system to mount. Write it as `UUID=...` or `LABEL=...`, not as a device
+        name. `sudo blkid /dev/sdb1` shows both.
+      - **WHERE** is the folder, **TYPE** is the file system type, and `defaults` is a usual set of options.
+      - `0` means "no old-style dump backup". The last number is the order of file system checks at
+        boot: `2` for everything except the root file system.
+
+      Edit the file with the **File editor** button (tick "Use sudo") and add your line at the end.
+      Then run `sudo mount -a`. It mounts everything listed in `fstab` that is not mounted yet, and
+      it prints an error if a line is wrong. Always test like this: a bad `fstab` line can stop a
+      real server from starting.
+    hint: "Your line, with a UUID from `blkid`, looks like `UUID=THE-UUID /srv/{{name}} ext4 defaults 0 2`."
+    questions:
+      - ask: Why is `UUID=...` safer in `/etc/fstab` than `/dev/sdb1`?
+        choices:
+          - The UUID is faster to read.
+          - The UUID belongs to the file system and does not change when the disks are plugged in a different order.
+          - The UUID encrypts the disk.
+        answer: The UUID belongs to the file system and does not change when the disks are plugged in a different order.
+    check:
+      run: |
+        line=$(findmnt --fstab -n -o SOURCE,FSTYPE /srv/{{name}} 2>/dev/null)
+        [ -n "$line" ] || { echo "There is no line for /srv/{{name}} in /etc/fstab yet."; exit 1; }
+        case "$line" in UUID=*|LABEL=*|PARTUUID=*) ;; *) echo "Write the file system as UUID=... or LABEL=..., not as a device name."; exit 1;; esac
+        [ "$(findmnt --fstab --evaluate -n -o SOURCE,FSTYPE /srv/{{name}})" = "/dev/sdb1 ext4" ] || { echo "The fstab line does not point to the ext4 file system on /dev/sdb1."; exit 1; }
+      on: server
+  - title: A flexible volume with LVM
+    text: |
+      **LVM** (Logical Volume Manager) puts a flexible layer between partitions and file systems.
+      You give it partitions, and it lets you cut volumes of any size from the combined space and
+      grow them later. It has three levels:
+
+      | Level | What it is | Command to create |
+      |---|---|---|
+      | PV (physical volume) | A partition handed to LVM | `pvcreate PARTITION` |
+      | VG (volume group) | A pool made from one or more PVs | `vgcreate VGNAME PV` |
+      | LV (logical volume) | A volume cut from the pool; it is what you format | `lvcreate -L SIZE -n LVNAME VGNAME` |
+
+      Use partition 2 (`/dev/sdb2`) to build this:
+
+      1. A volume group called `{{vg}}`.
+      2. A logical volume called `{{lv}}` of **16M** (16 megabytes) in it. The LV appears as
+         `/dev/VGNAME/LVNAME`. If a command asks whether to wipe a signature, answer `y`.
+      3. An `ext4` file system on the LV, mounted on `/srv/{{lv}}`.
+      4. Now the volume is too small. Grow it to **24M** with
+         `sudo lvextend -r -L +8M /dev/VGNAME/LVNAME`. The `+8M` means "8 megabytes more", and `-r`
+         also grows the file system inside, while it stays mounted. This is the big advantage of LVM.
+
+      `sudo pvs`, `sudo vgs` and `sudo lvs` list what you have, and `df -h /srv/{{lv}}` shows the size
+      of the mounted file system.
+    hint: "In order: `pvcreate`, `vgcreate`, `lvcreate`, `mkfs.ext4` on the LV, `mkdir`, `mount`, `lvextend -r`."
+    check:
+      run: |
+        lvs {{vg}}/{{lv}} >/dev/null 2>&1 || { echo "There is no logical volume {{lv}} in a volume group {{vg}} yet."; exit 1; }
+        pvs --noheadings -o pv_name -S vg_name={{vg}} | grep -q sdb2 || { echo "The volume group {{vg}} must be made from /dev/sdb2."; exit 1; }
+        [ "$(readlink -f /dev/mapper/{{vg}}-{{lv}})" = "$(readlink -f "$(findmnt -n -o SOURCE /srv/{{lv}} 2>/dev/null)")" ] || { echo "The volume is not mounted on /srv/{{lv}}."; exit 1; }
+        [ "$(findmnt -n -o FSTYPE /srv/{{lv}})" = ext4 ] || { echo "The volume should have an ext4 file system."; exit 1; }
+        lvsize=$(lvs --noheadings --nosuffix --units m -o lv_size {{vg}}/{{lv}} | tr -d ' ' | cut -d. -f1)
+        [ "$lvsize" -ge 24 ] || { echo "The volume is only ${lvsize}M. Grow it to 24M."; exit 1; }
+        fs=$(df -m /srv/{{lv}} | awk 'NR==2 {print $2}')
+        [ "$fs" -ge 21 ] || { echo "The volume is bigger, but its file system is still small (${fs} MB). Did you use -r?"; exit 1; }
+      on: server
+      timeout: 40
+  - title: A mirror with RAID 1
+    text: |
+      **RAID** combines several disks into one device. **RAID 1** is a **mirror**: every write goes
+      to both disks, so if one disk dies, the other still has everything. `mdadm` makes and manages
+      software RAID.
+
+      Make a RAID 1 device `/dev/md0` from partitions 3 and 4 (`/dev/sdb3` and `/dev/sdb4`; on a real
+      server they would be on two different disks):
+
+      ```
+      sudo mdadm --create DEVICE --run --level=1 --raid-devices=2 PART1 PART2
+      ```
+
+      - `--level=1` chooses RAID 1 and `--raid-devices=2` says how many disks it has.
+      - `--run` stops `mdadm` from asking a question.
+
+      Then put an `ext4` file system on `/dev/md0` and mount it on `/srv/mirror`, as before. Look at
+      `cat /proc/mdstat`: it shows the array. `[UU]` means both disks are up, and a line with
+      `resync` means the disks are still being synchronised.
+    hint: "`sudo mkfs.ext4 /dev/md0`, then `sudo mkdir -p /srv/mirror` and `sudo mount /dev/md0 /srv/mirror`."
+    check:
+      run: |
+        grep -q '^md0 : active raid1' /proc/mdstat || { echo "There is no RAID 1 array md0 yet."; exit 1; }
+        # compare device numbers, not names, so the check does not depend on what the kernel calls the disk
+        have=$(cat /sys/block/md0/md/dev-*/block/dev 2>/dev/null)
+        for n in 3 4; do
+          want=$(printf '%d:%d' $(stat -Lc '0x%t 0x%T' /dev/sdb$n 2>/dev/null) 2>/dev/null)
+          echo "$have" | grep -qx "$want" || { echo "md0 should be made from /dev/sdb3 and /dev/sdb4."; exit 1; }
+        done
+        [ "$(findmnt -n -o SOURCE,FSTYPE /srv/mirror 2>/dev/null)" = "/dev/md0 ext4" ] || { echo "/dev/md0 needs an ext4 file system mounted on /srv/mirror."; exit 1; }
+      on: server
+      timeout: 30
+  - title: Lose a disk
+    text: |
+      A mirror is only useful if you know what happens when a disk fails. Test it.
+
+      1. Write the text `{{tag}}` into a file `/srv/mirror/important.txt` (you need `sudo`; for example
+         `echo TEXT | sudo tee FILE`).
+      2. Pretend that one disk has died: `sudo mdadm /dev/md0 --fail /dev/sdb4`. This marks it as faulty.
+      3. Look at `cat /proc/mdstat` and `sudo mdadm --detail /dev/md0`. The array is now
+         **degraded**: it still works, but with no spare copy. Read your file again.
+
+      Then answer the questions below. On a real server, you would replace the disk with
+      `mdadm --remove` and `mdadm --add`, and the array would copy the data back.
+    questions:
+      - ask: After the failure, could you still read `important.txt`? What does that show about RAID 1?
+        lines: 3
+      - ask: You delete `important.txt` by mistake while both disks are working. Does RAID 1 bring it back? Is RAID a backup?
+        lines: 4
+    check:
+      run: |
+        [ "$(cat /srv/mirror/important.txt 2>/dev/null | tr -d ' \r\n')" = "{{tag}}" ] || { echo "/srv/mirror/important.txt should contain {{tag}}."; exit 1; }
+        mdadm --detail /dev/md0 2>/dev/null | grep -q 'State :.*degraded' || { echo "The array is not degraded yet: mark one disk as failed."; exit 1; }
+      on: server

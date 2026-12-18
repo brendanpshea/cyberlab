@@ -1,0 +1,195 @@
+title: "Forensics: recover deleted files and protect the evidence"
+course: Security
+level: Intermediate
+minutes: 40
+summary: Work on a copy of a seized USB stick image, recover files that were deleted from it, and keep the evidence trustworthy with hashes, read-only copies and a chain of custody.
+vars:
+  person: { pick: [Dana Ruiz, Omar Haddad, Mei Lin, Jonas Berg, Priya Nair] }
+  proj: { pick: [orion, falcon, lotus, atlas, nimbus] }
+  acct: { token: 8 }
+  case: { min: 1000, max: 9999 }
+  tag: { token: 6 }
+  visible: { min: 3, max: 5 }
+machines:
+  analyst:
+    ip: none
+    setup: |
+      set -e
+      mkdir -p /evidence /mnt/seize
+      cd /evidence
+      dd if=/dev/zero of=usb.img bs=1M count=16 2>/dev/null
+      mkfs.vfat usb.img >/dev/null
+      modprobe vfat 2>/dev/null || true
+      mount -o loop usb.img /mnt/seize
+      cd /mnt/seize
+      n={{visible}}
+      for i in $(seq $n); do { echo "Canteen menu week $i"; seq 1 30; } > "Menu$i.txt"; done
+      printf 'Project {{proj}}: budget summary\nOwner: {{person}}\nReference: {{tag}}-A\n' > "{{proj}}-budget.txt"
+      printf 'From: {{person}}\nTo: broker\nSend the payment to account {{acct}} before Friday.\nReference: {{tag}}-B\n' > "transfer note.txt"
+      printf 'name,phone\nbroker,555-0142\nReference: {{tag}}-C\n' > "Contacts.csv"
+      sync
+      rm "{{proj}}-budget.txt" "transfer note.txt" "Contacts.csv"
+      sync
+      cd /
+      umount /mnt/seize
+      chmod 444 /evidence/usb.img
+      chmod 755 /evidence
+      printf 'SEIZURE FORM\nCase number: {{case}}\nItem: USB stick, image of the whole device\nFile: /evidence/usb.img\n' > /evidence/seizure-form.txt
+      chmod 644 /evidence/seizure-form.txt
+intro: |
+  **Digital forensics** means collecting and examining data so that the results can be trusted, even
+  in court. Two rules come first: **never work on the original**, and **be able to prove that
+  nothing changed**. A **hash** (a short fingerprint of a file, made with `sha256sum`) is the tool for
+  the second rule: if even one bit of the file changes, the hash changes completely.
+
+  The story: the police seized a USB stick belonging to {{person}}. Their form is in
+  `/evidence/seizure-form.txt`, and an exact copy of the whole stick, called a **disk image**, is the
+  file `/evidence/usb.img`. The file system on it is **FAT**, the type most USB sticks use.
+  You work on the machine `analyst`. You must find out what was deleted from the stick.
+
+  **Why deleted files can come back:** deleting a file does not erase its data. The file system only
+  marks the file's directory entry and its space as "free". The data stays until something new is
+  written over it.
+
+  Everything you save goes into a folder `~/case` (`~` is your home folder). Make it with `mkdir ~/case`.
+tasks:
+  - title: Fingerprint the original
+    text: |
+      Before touching anything, record the hash of the original image. Anyone can later compute it
+      again and compare, to prove that you did not change the evidence.
+
+      `sha256sum FILE` prints the SHA-256 hash of a file (64 hexadecimal characters), then its name.
+      Hashing a 16 MB file takes a few seconds here. For example, `sha256sum /etc/hostname` hashes
+      a small file.
+
+      **Save your answer:** only the hash, without the file name, in `~/case/hash.txt`. One way:
+      `sha256sum FILE | cut -d' ' -f1 > ~/case/hash.txt`. (`cut` keeps the first column of the
+      output, and the `>` writes it to the file.)
+    hint: "The file to hash is `/evidence/usb.img`. Make the folder first with `mkdir ~/case`."
+    check:
+      on: analyst
+      run: |
+        f=/home/student/case/hash.txt
+        [ -f "$f" ] || { echo "There is no ~/case/hash.txt yet."; exit 1; }
+        real=$(sha256sum /evidence/usb.img | cut -d" " -f1)
+        [ "$(tr -d " \t\r\n" < "$f")" = "$real" ] || { echo "The hash in hash.txt is not the SHA-256 of /evidence/usb.img."; exit 1; }
+      timeout: 60
+  - title: Work on a read-only copy
+    text: |
+      Never examine the original. Make a **working copy** and protect it from accidents.
+
+      1. Copy the image: `cp /evidence/usb.img ~/case/work.img`.
+      2. Remove the write permission, so that no command can change the copy by mistake:
+         `chmod a-w ~/case/work.img` (`a-w` means "for all users, remove write").
+      3. Prove the copy is exact: its `sha256sum` must equal the hash of the original.
+
+      From now on, use only `~/case/work.img`.
+    questions:
+      - ask: Why do you examine a copy and not the original?
+        choices:
+          - So that the original stays unchanged and can be checked against its hash at any time.
+          - Because the original is encrypted.
+          - Because the copy runs faster.
+        answer: So that the original stays unchanged and can be checked against its hash at any time.
+    check:
+      on: analyst
+      run: |
+        c=/home/student/case/work.img
+        [ -f "$c" ] || { echo "There is no ~/case/work.img yet."; exit 1; }
+        [ -z "$(find "$c" -perm /222)" ] || { echo "work.img can still be written. Remove the write permission."; exit 1; }
+        [ "$(sha256sum < "$c")" = "$(sha256sum < /evidence/usb.img)" ] || { echo "work.img is not an exact copy of the original."; exit 1; }
+      timeout: 90
+  - title: See what is on the stick
+    text: |
+      **The Sleuth Kit** is a set of forensic tools that read a disk image directly, without mounting
+      it. `fls` lists the files in a file system, **including deleted ones**:
+
+      ```
+      fls -r IMAGE
+      ```
+
+      `-r` goes into folders too. Each line shows a type, the **inode number** (the file's number inside
+      the file system), and the name. A deleted file has a `*` before its number. Ignore the lines
+      whose names start with `$`: they are the file system's own structures, not files. `fls -r -d IMAGE`
+      shows deleted files only.
+
+      List the files of `~/case/work.img`, then answer.
+    questions:
+      - ask: How many files are visible (not deleted)?
+        answer: "{{visible}}"
+      - ask: How many files were deleted?
+        answer: "3"
+  - title: Recover the deleted files
+    text: |
+      `icat` copies the contents of one file out of an image, found by its inode number:
+
+      ```
+      icat IMAGE INODE > OUTPUT
+      ```
+
+      It works for deleted files too, as long as their data has not been overwritten. For example,
+      `icat disk.img 12 > ~/case/found.txt` saves inode 12 of an image called `disk.img`.
+
+      Recover **every deleted file** from `~/case/work.img` into the folder `~/case/recovered`. Use any
+      file names. Quote names that contain a space. Then read the files (`cat`) and answer the
+      questions.
+
+      There is also a program called `photorec`. It ignores the file system and searches the raw
+      data for known file formats, so it can recover files even when the directory is gone, but it
+      loses the names. `icat` is better when the directory entries still exist, as here.
+    questions:
+      - ask: Which account number is in the transfer note?
+        answer: "{{acct}}"
+      - ask: Who wrote the transfer note?
+        answer: "{{person}}"
+      - ask: Why could you read a file that had been deleted?
+        choices:
+          - Deleting only marks the file as free; its data stays until it is overwritten.
+          - The stick keeps a backup copy of every file.
+          - The file system encrypts deleted files.
+        answer: Deleting only marks the file as free; its data stays until it is overwritten.
+    hint: "Get the inode numbers from `fls -r -d ~/case/work.img`, then run `icat` once for each, with `mkdir ~/case/recovered` done first."
+    check:
+      on: analyst
+      run: |
+        d=/home/student/case/recovered
+        [ -d "$d" ] || { echo "There is no ~/case/recovered folder yet."; exit 1; }
+        for s in A B C; do
+          grep -rqs "Reference: {{tag}}-$s" "$d" || { echo "Not every deleted file is in ~/case/recovered yet."; exit 1; }
+        done
+  - title: Chain of custody
+    text: |
+      A **chain of custody** is a written log of who handled the evidence, when, and what they did
+      to it. Without it, a court can doubt that the evidence is the same as what was seized.
+
+      Write a log in `~/case/custody.txt` with these rules:
+
+      - It contains the case number from the seizure form (`cat /evidence/seizure-form.txt`).
+      - It contains the SHA-256 hash of the original image.
+      - It has at least **four log lines**, in the form `DATE TIME | WHO | WHAT HAPPENED`, for what you
+        did in this lab: hashing the original, copying it, listing files, recovering files.
+        `date` prints the current date and time.
+
+      Then check one last time that the original is still exactly as it was:
+      `sha256sum -c` reads lines of "hash, two spaces, file name" and tells you `OK` or `FAILED`. For
+      example, `echo "HASH  /evidence/usb.img" | sha256sum -c`, with your hash instead of HASH.
+    questions:
+      - ask: If you had mounted the original image read-write and only looked at it, what could happen?
+        choices:
+          - Nothing. Looking never changes a disk.
+          - Times and flags on the file system could change, so the hash would no longer match.
+          - The hash would stay the same, because hashes ignore small changes.
+        answer: Times and flags on the file system could change, so the hash would no longer match.
+      - ask: A defence lawyer asks why the court should trust your recovered files. What do you answer, using the hash and the custody log?
+        lines: 4
+    check:
+      on: analyst
+      run: |
+        f=/home/student/case/custody.txt
+        [ -f "$f" ] || { echo "There is no ~/case/custody.txt yet."; exit 1; }
+        real=$(sha256sum /evidence/usb.img | cut -d" " -f1)
+        grep -q "{{case}}" "$f" || { echo "The log does not contain the case number."; exit 1; }
+        grep -qi "$real" "$f" || { echo "The log does not contain the SHA-256 hash of the original image."; exit 1; }
+        [ "$(grep -c "|.*|" "$f")" -ge 4 ] || { echo "The log needs at least four lines in the form DATE TIME | WHO | WHAT."; exit 1; }
+        [ "$(tr -d " \t\r\n" < /home/student/case/hash.txt 2>/dev/null)" = "$real" ] || { echo "The original image no longer matches the hash in hash.txt."; exit 1; }
+      timeout: 60

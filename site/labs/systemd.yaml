@@ -1,0 +1,229 @@
+title: "systemd: units, timers and the journal"
+course: Linux
+level: Intermediate
+minutes: 40
+summary: Repair a failed service, start it at boot, write your own service and timer, and read the journal to find who is attacking a login.
+image: debian
+vars:
+  svc: { pick: [inventory, mailer, indexer] }
+  mine: { pick: [greeter, pinger, ticker] }
+  job: { pick: [tidy-cache, rotate-notes, list-snapshots] }
+  hour: { pick: ["02", "03", "04", "05"] }
+  minute: { pick: ["10", "25", "40", "55"] }
+  flag: { token: 8 }
+  a: { min: 20, max: 99 }
+  b: { min: 2, max: 250 }
+machines:
+  server:
+    ip: 10.0.0.10/24
+    setup: |
+      # a service with a typing mistake in its unit file
+      cat > /usr/local/bin/{{svc}}.sh <<'EOT'
+      #!/bin/bash
+      while :; do echo "{{svc}} alive {{flag}}"; sleep 5; done
+      EOT
+      cat > /etc/systemd/system/{{svc}}.service <<'EOT'
+      [Unit]
+      Description=The {{svc}} service
+
+      [Service]
+      ExecStart=/usr/local/bin/{{svc}}.shh
+
+      [Install]
+      WantedBy=multi-user.target
+      EOT
+      # a script for a service you will write, and one for a timer
+      cat > /usr/local/bin/{{mine}}.sh <<'EOT'
+      #!/bin/bash
+      echo "hello from {{mine}}"
+      exec sleep infinity
+      EOT
+      mkdir -p /opt/jobs
+      cat > /opt/jobs/{{job}}.sh <<'EOT'
+      #!/bin/bash
+      echo "{{job}} ran at $(date)" >> /var/log/{{job}}.log
+      EOT
+      chmod 755 /usr/local/bin/*.sh /opt/jobs/*.sh
+      systemctl daemon-reload
+      systemctl start {{svc}}.service >/dev/null 2>&1 || true
+      # a login service that people attack: notes in the journal
+      for i in 1 2 3 4 5 6 7 8; do
+        logger -t webshop -p user.info "login ok for user$i from 10.9.1.$i"
+      done
+      for i in 1 2 3 4 5; do
+        logger -t webshop -p user.err "authentication failure for admin from 10.9.{{a}}.{{b}}"
+      done
+      logger -t webshop -p user.warning "slow response from the database"
+intro: |
+  Modern Debian starts and watches everything with **systemd**. systemd runs a **unit** for each
+  thing it manages. The most common kinds are:
+
+  - a **service** unit (`NAME.service`) is a program that runs in the background, such as a web
+    server;
+  - a **timer** unit (`NAME.timer`) starts another unit at a set time, like `cron` does.
+
+  Unit files live in `/etc/systemd/system`. You control systemd with the command `systemctl`, and you
+  read what programs wrote with `journalctl`. The **journal** is systemd's log: every message from
+  every service goes into it.
+
+  **Before you start:**
+
+  - You are signed in as `student` and can use `sudo` (run one command as the administrator,
+    `root`) without a password. Changing services needs `sudo`.
+  - Edit files with the **File editor** button (tick **Use sudo** for system files), or with `nano`
+    (`Ctrl+O` then Enter saves, `Ctrl+X` leaves).
+  - A word in CAPITALS in an example, such as `NAME`, is a placeholder: replace it with your own value.
+  - This machine is slow. `sudo systemctl daemon-reload` takes about 5 seconds.
+tasks:
+  - title: Repair a failed service
+    text: |
+      The service `{{svc}}` should be running, but it failed. Find the mistake in its unit file,
+      fix it and start the service.
+
+      1. `systemctl status {{svc}}` shows whether the service is running, and its last log lines.
+         Press `q` to leave if the text stops at a `:`.
+      2. `journalctl -u {{svc}} --no-pager` shows the journal for this unit only (`-u` means unit).
+      3. `systemctl cat {{svc}}` prints the unit file. The line `ExecStart=` says which command the
+         service runs. Edit the file shown in the first line of the output.
+      4. After you change a unit file, run `sudo systemctl daemon-reload`: systemd reads unit files
+         again only when you tell it to.
+      5. `sudo systemctl start {{svc}}` starts it (also `stop` and `restart`).
+
+      Check with `systemctl status {{svc}}`: it should say `active (running)`.
+    hint: |
+      The status says the program could not be found. Compare the path after `ExecStart=` with the
+      files in `/usr/local/bin` (`ls /usr/local/bin`).
+    points: 2
+    check:
+      on: server
+      run: |
+        systemctl is-active --quiet {{svc}}.service || { echo "The service {{svc}} is not running."; exit 1; }
+        journalctl -u {{svc}}.service --no-pager -n 30 2>/dev/null | grep -q "{{svc}} alive {{flag}}" || { echo "{{svc}} runs but has written nothing to the journal yet."; exit 1; }
+  - title: Start it at boot
+    text: |
+      A service that you start by hand is gone after a reboot. Make `{{svc}}` start by itself at boot.
+
+      - `sudo systemctl enable NAME` makes the service start at boot. It does not start it now.
+      - `sudo systemctl disable NAME` undoes it.
+      - `systemctl is-enabled NAME` prints `enabled` or `disabled`.
+      - `sudo systemctl enable --now NAME` enables and starts it in one go.
+
+      The `[Install]` part of the unit file, with `WantedBy=multi-user.target`, says when the service
+      is wanted: `multi-user.target` is the normal state of a running server.
+    hint: |
+      Run `sudo systemctl enable {{svc}}`, then `systemctl is-enabled {{svc}}`.
+    check:
+      on: server
+      run: |
+        [ "$(systemctl is-enabled {{svc}}.service 2>/dev/null)" = enabled ] || { echo "{{svc}} is not set to start at boot."; exit 1; }
+  - title: Write your own service
+    text: |
+      The script `/usr/local/bin/{{mine}}.sh` prints one line and then waits forever. Write a service
+      unit called `{{mine}}.service` that runs it. Start it, make it start at boot, and make
+      systemd start it again if it ever stops with an error.
+
+      Create the file `/etc/systemd/system/{{mine}}.service` with the **File editor** (**Use sudo**).
+      This example is for another program, `/usr/local/bin/other.sh`:
+
+      ```
+      [Unit]
+      Description=What the service does
+
+      [Service]
+      ExecStart=/usr/local/bin/other.sh
+      Restart=on-failure
+
+      [Install]
+      WantedBy=multi-user.target
+      ```
+
+      - `ExecStart=` is the command to run. It needs the full path.
+      - `Restart=on-failure` starts the program again when it fails or is killed.
+      - Then run `sudo systemctl daemon-reload`, and start and enable the service as in tasks 1 and 2.
+      - `journalctl -u {{mine}}` shows what it printed.
+    hint: |
+      Copy the example, change `ExecStart=` to the script `/usr/local/bin/{{mine}}.sh`, save as
+      `/etc/systemd/system/{{mine}}.service`, run `sudo systemctl daemon-reload`, then
+      `sudo systemctl enable --now {{mine}}`.
+    points: 2
+    check:
+      on: server
+      run: |
+        systemctl cat {{mine}}.service >/dev/null 2>&1 || { echo "There is no unit called {{mine}}.service yet (did you run daemon-reload?)."; exit 1; }
+        systemctl show {{mine}}.service -p ExecStart --value | grep -q "/usr/local/bin/{{mine}}.sh" || { echo "The unit does not run /usr/local/bin/{{mine}}.sh."; exit 1; }
+        systemctl is-active --quiet {{mine}}.service || { echo "{{mine}} is not running."; exit 1; }
+        [ "$(systemctl is-enabled {{mine}}.service 2>/dev/null)" = enabled ] || { echo "{{mine}} is not set to start at boot."; exit 1; }
+        r=$(systemctl show {{mine}}.service -p Restart --value)
+        case "$r" in on-failure|always|on-abnormal|on-abort) ;; *) echo "{{mine}} would not be restarted after a failure (Restart=)."; exit 1;; esac
+  - title: Run a job on a timer
+    text: |
+      The script `/opt/jobs/{{job}}.sh` should run every day at {{hour}}:{{minute}}. Build the pair of
+      units that does it, and test the job once by hand.
+
+      A timer needs two files in `/etc/systemd/system`, with the same name but different endings:
+
+      1. `{{job}}.service` describes the job. For a job that runs once and ends, add `Type=oneshot`
+         under `[Service]`:
+
+         ```
+         [Unit]
+         Description=What the job does
+
+         [Service]
+         Type=oneshot
+         ExecStart=/opt/jobs/other.sh
+         ```
+
+      2. `{{job}}.timer` says when to run it:
+
+         ```
+         [Unit]
+         Description=Run the job every day
+
+         [Timer]
+         OnCalendar=*-*-* 06:30:00
+
+         [Install]
+         WantedBy=timers.target
+         ```
+
+         `OnCalendar=*-*-* 06:30:00` means every day at 06:30 (year-month-day, then hour:minute:second).
+         `systemd-analyze calendar "TEXT"` checks that a time is written correctly.
+
+      Then run `sudo systemctl daemon-reload`, `sudo systemctl enable --now {{job}}.timer` (a timer is
+      enabled, not the service), and `sudo systemctl start {{job}}.service` to run the job once now.
+      `systemctl list-timers` shows when each timer runs next, and the job writes to `/var/log/{{job}}.log`.
+    hint: |
+      Both files are named `{{job}}`, one with `.service` and one with `.timer`. In the timer, write
+      `OnCalendar=*-*-* {{hour}}:{{minute}}:00`.
+    points: 2
+    check:
+      on: server
+      run: |
+        systemctl cat {{job}}.timer >/dev/null 2>&1 || { echo "There is no unit called {{job}}.timer yet (did you run daemon-reload?)."; exit 1; }
+        systemctl show {{job}}.service -p ExecStart --value 2>/dev/null | grep -q "/opt/jobs/{{job}}.sh" || { echo "{{job}}.service does not run /opt/jobs/{{job}}.sh."; exit 1; }
+        systemctl show {{job}}.timer -p TimersCalendar --value | grep -q " {{hour}}:{{minute}}:00" || { echo "The timer is not set for {{hour}}:{{minute}} every day."; exit 1; }
+        systemctl is-active --quiet {{job}}.timer || { echo "The timer is not started."; exit 1; }
+        [ "$(systemctl is-enabled {{job}}.timer 2>/dev/null)" = enabled ] || { echo "The timer is not enabled, so it will be gone after a reboot."; exit 1; }
+        [ -s /var/log/{{job}}.log ] || { echo "The job has not run yet: start the service once by hand."; exit 1; }
+  - title: Read the journal
+    text: |
+      Someone is trying to guess the password of the `admin` account of the web shop. The shop writes
+      to the journal with the label `webshop`. Find the address that attacks it.
+
+      - `journalctl -t webshop --no-pager` shows the entries with one label (`-t` means tag).
+      - Every entry has a **priority** from `emerg` (worst) down to `err`, `warning`, `info` and
+        `debug`. `journalctl -p err` shows entries of priority `err` and worse.
+      - `-b` shows only the entries since the machine booted. `-n 20` shows the last 20, and `-f`
+        keeps following new entries (leave with `Ctrl+C`).
+      - `--since "10 minutes ago"` shows only recent entries.
+    questions:
+      - ask: Which address is guessing the password of `admin`?
+        answer: "10.9.{{a}}.{{b}}"
+      - ask: How many failed attempts did that address make?
+        answer: "5"
+      - ask: Which option shows only the entries of priority `err` and worse?
+        choices: ["-p err", "-b", "-f"]
+        answer: "-p err"
+    hint: |
+      Run `journalctl -t webshop -p err --no-pager`.

@@ -1,0 +1,247 @@
+title: "Software with apt: repositories, versions and broken dependencies"
+course: Linux
+level: Intermediate
+minutes: 40
+summary: Read where software comes from, install and remove it, add a second repository, choose a version and fix a package that cannot install.
+image: debian
+vars:
+  pkg: { pick: [figlet, ncdu, htop] }
+  ownfile: { pick: [/usr/bin/killall, /usr/bin/pstree, /usr/bin/pgrep, /usr/bin/tree] }
+  tool: { pick: [labgreet, labclock, labnote] }
+  old: { pick: [legacy-sync, legacy-report, legacy-print] }
+  app: { pick: [reportgen, lablogger, deskbanner] }
+  dep: { pick: [rsync, tcpdump] }
+machines:
+  server:
+    ip: 10.0.0.10/24
+    setup: |
+      mkpkg() {   # mkpkg DIR NAME VERSION DEPENDS CONTENT
+        mkdir -p "$1/DEBIAN" "$1/usr/bin" "$1/etc"
+        {
+          echo "Package: $2"; echo "Version: $3"; echo "Architecture: all"
+          echo "Maintainer: Lab Staff <lab@example.com>"
+          [ -n "$4" ] && echo "Depends: $4"
+          echo "Description: lab tool $2"
+        } > "$1/DEBIAN/control"
+        printf '#!/bin/sh\necho "%s"\n' "$5" > "$1/usr/bin/$2"
+        chmod 755 "$1/usr/bin/$2"
+      }
+      mkdir -p /srv/extra /home/student/downloads
+      # a second repository on disk, with two versions of one program
+      mkpkg /tmp/t1 {{tool}} 1.0-1 "" "{{tool}} 1.0: ready"
+      mkpkg /tmp/t2 {{tool}} 2.0-1 "" "{{tool}} 2.0: ERROR, this version is broken"
+      dpkg-deb --build /tmp/t1 /srv/extra/{{tool}}_1.0-1_all.deb >/dev/null
+      dpkg-deb --build /tmp/t2 /srv/extra/{{tool}}_2.0-1_all.deb >/dev/null
+      (cd /srv/extra && apt-ftparchive packages . > Packages 2>/dev/null && apt-ftparchive release . > Release 2>/dev/null)
+      # a program downloaded by hand, that needs another package
+      mkpkg /tmp/a1 {{app}} 1.0 "{{dep}}" "{{app}} is running"
+      dpkg-deb --build /tmp/a1 /home/student/downloads/{{app}}_1.0_all.deb >/dev/null
+      chown -R student:users /home/student/downloads
+      # an old program that is still installed, with a settings file
+      mkpkg /tmp/o1 {{old}} 1.0 "" "{{old}} is old"
+      echo "# settings of {{old}}" > /tmp/o1/etc/{{old}}.conf
+      echo "/etc/{{old}}.conf" > /tmp/o1/DEBIAN/conffiles
+      dpkg-deb --build /tmp/o1 /tmp/{{old}}.deb >/dev/null
+      dpkg -i /tmp/{{old}}.deb >/dev/null 2>&1
+      rm -rf /tmp/t1 /tmp/t2 /tmp/a1 /tmp/o1 /tmp/{{old}}.deb
+intro: |
+  On Linux you rarely download a program from a web site. You ask the **package manager** to
+  install it. Debian's package manager is **apt**. A **package** is a program (or a library) packed
+  with its description, its version number and a list of other packages it needs. A **repository** is
+  a store of packages, and a **dependency** is another package that a package needs in order to work.
+
+  This machine has no internet, but it has two small repositories on its own disk. In this lab you
+  find out where the software comes from, install and remove programs, choose between two versions
+  and repair an installation that stops halfway.
+
+  **Before you start:**
+
+  - You are signed in as `student` and can use `sudo` (run one command as the administrator,
+    `root`) without a password. Changing software needs `sudo`.
+  - A word in CAPITALS in an example, such as `NAME`, is a placeholder: replace it with your own value.
+  - Save text in a file with `echo TEXT > FILE` or the **File editor** button (tick **Use sudo**
+    for system files).
+  - This machine is slow. An `apt install` takes 10 to 40 seconds. Wait for the prompt to come back.
+tasks:
+  - title: Where does the software come from?
+    text: |
+      Find out which repository apt uses, and answer the questions below.
+
+      The list of repositories is in the file `/etc/apt/sources.list`. Show it with:
+
+      ```
+      cat /etc/apt/sources.list
+      ```
+
+      A line looks like `deb OPTIONS URL SUITE`. `deb` means packages for installing, the URL says where
+      they are (`file:` means a folder on this machine) and `[trusted=yes]` is an option that tells
+      apt to accept the packages without checking a signature.
+
+      `apt update` downloads the list of packages from each repository. `apt upgrade` installs newer
+      versions of the packages you already have. `apt install NAME` installs a package.
+    questions:
+      - ask: Which folder holds the repository this machine uses?
+        answer: /srv/apt
+      - ask: Which command downloads the newest list of packages?
+        choices: [apt update, apt upgrade, apt install]
+        answer: apt update
+      - ask: Why would you not use `[trusted=yes]` on a real server connected to the internet?
+        lines: 3
+  - title: Install a program
+    text: |
+      Install the program `{{pkg}}` and check that it works.
+
+      - `apt search WORD` looks for packages with WORD in their name or description.
+      - `apt show NAME` prints what a package is, its version and what it depends on.
+      - `sudo apt install NAME` installs it, together with the dependencies it needs. apt shows the
+        plan and asks `Do you want to continue? [Y/n]`: press Enter to accept, or add `-y` after
+        `install` to answer yes in advance.
+      - `which NAME` prints where a program was installed.
+    hint: |
+      Run `sudo apt install {{pkg}}`, wait for the prompt, then `which {{pkg}}`.
+    check:
+      on: server
+      run: |
+        dpkg-query -W -f='${Status}' {{pkg}} 2>/dev/null | grep -q " ok installed" || { echo "The package {{pkg}} is not installed."; exit 1; }
+        command -v {{pkg}} >/dev/null || { echo "{{pkg}} is installed but cannot be found."; exit 1; }
+  - title: Which package owns this file?
+    text: |
+      A file on the system came from some package. On a real server you often meet a file and
+      need to know where it came from, for example to reinstall it.
+
+      Find the package that owns `{{ownfile}}`.
+
+      - `dpkg -S FILE` prints the name of the package that installed FILE. The name is in front of
+        the colon: `bash: /bin/bash` means the package is `bash`.
+      - `dpkg -L NAME` does the opposite: it lists every file of the package NAME.
+
+      **Save your answer:** write the package name, and nothing else, in `answer.txt` in your home folder.
+    hint: |
+      Run `dpkg -S {{ownfile}}`. Write only the part before the colon: `echo NAME > ~/answer.txt`.
+    check:
+      on: server
+      run: |
+        f=/home/student/answer.txt
+        [ -s "$f" ] || { echo "answer.txt is missing or empty."; exit 1; }
+        want=$(dpkg -S {{ownfile}} 2>/dev/null | head -1 | cut -d: -f1)
+        got=$(tr -d ' \t\r\n' < "$f")
+        [ "$got" = "$want" ] || { echo "answer.txt does not hold the name of the package that owns {{ownfile}}."; exit 1; }
+  - title: Add a second repository
+    text: |
+      A second repository is on this machine's disk, in the folder `/srv/extra`. It holds a small
+      program called `{{tool}}`. apt does not know about it yet. Make apt use it, then install
+      `{{tool}}` and run it.
+
+      1. Make a new file in the folder `/etc/apt/sources.list.d`. Its name must end in `.list`, for
+         example `/etc/apt/sources.list.d/extra.list`. Use the **File editor** with **Use sudo**.
+      2. Put one line in it, written like the line you saw in task 1, but with the new folder:
+
+         ```
+         deb [trusted=yes] file:/srv/FOLDER ./
+         ```
+
+         The `./` at the end means that the packages are in the folder itself.
+      3. Run `sudo apt update`. It reads the package list of both repositories.
+      4. Run `apt policy {{tool}}`. It shows which versions exist and which one apt would install
+         (the **Candidate**).
+      5. Install it with `sudo apt install {{tool}}`, then run the command `{{tool}}`.
+
+      Packages from your new repository may not be signed. Keep `[trusted=yes]` in the line, as in
+      the first repository.
+    hint: |
+      The line is `deb [trusted=yes] file:/srv/extra ./`. If `apt policy {{tool}}` says `Candidate: (none)`,
+      the file name does not end in `.list` or you forgot `sudo apt update`.
+    points: 2
+    check:
+      on: server
+      run: |
+        apt-cache policy {{tool}} 2>/dev/null | grep -q '/srv/extra' || { echo "apt does not know the second repository yet, or has not read it (sudo apt update)."; exit 1; }
+        dpkg-query -W -f='${Status}' {{tool}} 2>/dev/null | grep -q " ok installed" || { echo "{{tool}} is not installed."; exit 1; }
+  - title: Choose a version, and keep it
+    text: |
+      Run `{{tool}}` again. The version that apt chose by default is the newest one, and it is broken:
+      it prints an error. The older version works. Install the **old** version of `{{tool}}`, and tell apt
+      not to replace it, so that a later `apt upgrade` does not bring the broken one back.
+
+      - `apt list -a NAME` shows every version that exists, for example `1.2-3`.
+      - `sudo apt install NAME=VERSION` installs one chosen version. Going back to an older version
+        is a **downgrade**, which apt only does when you add `--allow-downgrades`.
+      - `sudo apt-mark hold NAME` puts a package on **hold**: apt keeps its version when you upgrade.
+      - `apt-mark showhold` lists the packages on hold, and `sudo apt-mark unhold NAME` ends it.
+    questions:
+      - ask: What is the risk of holding a package for a long time?
+        lines: 3
+    hint: |
+      Look at the versions with `apt list -a {{tool}}`, then
+      `sudo apt install --allow-downgrades {{tool}}=VERSION`, using the old version. Then
+      `sudo apt-mark hold {{tool}}` and `{{tool}}` to test it.
+    points: 2
+    check:
+      on: server
+      run: |
+        out=$({{tool}} 2>&1)
+        grep -q ready <<<"$out" || { echo "{{tool}} does not work yet: the old version is not installed."; exit 1; }
+        apt-mark showhold | grep -qx '{{tool}}' || { echo "{{tool}} is not on hold: a later upgrade could replace it."; exit 1; }
+  - title: Fix a package that cannot install
+    text: |
+      Your colleague left a downloaded package in `~/downloads`, a file named `{{app}}_1.0_all.deb`. Install it
+      so that the command `{{app}}` works.
+
+      A `.deb` file is one package. `dpkg` is the low-level tool that unpacks a `.deb` file, but
+      it does not fetch dependencies. Try it and see what happens:
+
+      ```
+      sudo dpkg -i ~/downloads/{{app}}_1.0_all.deb
+      ```
+
+      It will complain that a dependency is missing, and the package is left **half installed**. Now
+      read the message, and repair the system:
+
+      - `sudo apt install --fix-broken` (or `sudo apt -f install`) installs what is missing and
+        finishes the half-installed packages.
+      - `sudo apt install ./FILE.deb` is the shortcut: apt installs a local file and gets its
+        dependencies from the repositories. Use `./` or a full path, or apt looks for a package of that name.
+      - `dpkg -l NAME` shows the state of a package. `ii` at the start of the line means installed.
+        `iF` or `iU` means it is half installed.
+    hint: |
+      The message names the package that is missing. Either run `sudo apt install --fix-broken`
+      after the failed `dpkg -i`, or run `sudo apt install ~/downloads/{{app}}_1.0_all.deb`.
+      Check with `dpkg -l {{app}}` and `{{app}}`.
+    points: 2
+    check:
+      on: server
+      run: |
+        st=$(dpkg-query -W -f='${Status}' {{app}} 2>/dev/null)
+        [ "$st" = "install ok installed" ] || { echo "{{app}} is not fully installed yet (dpkg -l {{app}} shows its state)."; exit 1; }
+        dpkg-query -W -f='${Status}' {{dep}} 2>/dev/null | grep -q " ok installed" || { echo "The package that {{app}} needs is not installed."; exit 1; }
+        {{app}} | grep -q running || { echo "The command {{app}} does not run."; exit 1; }
+  - title: Remove a program completely
+    text: |
+      The old program `{{old}}` is still installed, and nobody uses it any more. Remove it so that
+      nothing is left, not even its settings file `/etc/{{old}}.conf`.
+
+      There are two ways to remove a package:
+
+      - `sudo apt remove NAME` removes the program but **keeps its settings files**, in case you
+        install it again.
+      - `sudo apt purge NAME` removes the program **and** its settings files.
+
+      `dpkg -l NAME` shows the state of a package: `ii` means installed, `rc` means removed but with
+      its settings still on disk. After you remove packages, `sudo apt autoremove` removes the
+      dependencies that nothing needs any more.
+
+      Careful: type the right name, because `apt` will remove any package you give it.
+    questions:
+      - ask: What does `rc` in the output of `dpkg -l` mean?
+        choices: ["Removed, but its settings files are still there", "Installed and running", "Half installed"]
+        answer: Removed, but its settings files are still there
+    hint: |
+      Run `ls /etc/{{old}}.conf`, then `sudo apt purge {{old}}`, and look again. `ls` should say that
+      the file does not exist.
+    check:
+      on: server
+      run: |
+        st=$(dpkg-query -W -f='${Status}' {{old}} 2>/dev/null)
+        case "$st" in *"not-installed"|"") ;; *) echo "{{old}} is still installed, or its settings are still on disk."; exit 1;; esac
+        [ -e /etc/{{old}}.conf ] && { echo "The settings file /etc/{{old}}.conf is still there."; exit 1; }
+        exit 0
