@@ -3,6 +3,10 @@
 set -eu
 apk update -q
 apk add -q --no-progress $(cat /root/packages.txt)
+# Installing suricata downloads the full public rule set (about 70,000 rules). Labs bring their own
+# few rules, and the full set would not fit in a lab machine's memory or the disk.
+rm -rf /var/lib/suricata/rules /var/lib/suricata/update /var/lib/suricata/*.rules
+df -h / | tail -1
 
 # --- helper that reseeds the RNG after a snapshot is restored
 apk add -q --virtual .build build-base linux-headers abuild

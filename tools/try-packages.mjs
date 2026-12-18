@@ -61,7 +61,7 @@ const groups = {
     await run("r1", "rsyslog: forward to r2", "rc-service syslog stop >/dev/null 2>&1; echo '*.* @10.0.12.2:514' > /etc/rsyslog.d/forward.conf; rc-service rsyslog start >/dev/null 2>&1 && sleep 2 && logger -t trial hello-from-r1");
     await run("r2", "message arrived", "for i in 1 2 3 4 5; do grep -rq hello-from-r1 /var/log/ && exit 0; sleep 1; done; exit 1");
     await run("r2", "logrotate -f", "logrotate -f /etc/logrotate.conf; ls /var/log | grep -q '\\.1\\|-20'");
-    await run("r2", "snmpd: start", "printf 'rocommunity public 10.0.0.0/8\\nsyslocation Lab\\n' > /etc/snmp/snmpd.conf; rc-service snmpd start >/dev/null 2>&1 && sleep 2 && ss -uln | grep -q :161");
+    await run("r2", "snmpd: start", "printf 'rocommunity public 10.0.0.0/8\\nsyslocation Lab\\n' > /etc/snmp/snmpd.conf; rc-service snmpd start >/dev/null 2>&1 && for i in 1 2 3 4 5 6 7 8 9 10; do ss -uln | grep -q :161 && exit 0; sleep 1; done; exit 1");
     await run("r1", "snmpget and snmpwalk from r1", "snmpget -v2c -c public 10.0.12.2 sysLocation.0 | grep -q Lab && snmpwalk -v2c -c public 10.0.12.2 ifDescr | grep -q eth0");
     await run("r2", "iperf3 server", "iperf3 -s -D && sleep 1");
     await run("r1", "iperf3: 3 second test", "iperf3 -c 10.0.12.2 -t 3 | grep -E 'sender|receiver' >&2");

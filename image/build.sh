@@ -7,7 +7,7 @@ OUT=$(mkdir -p "$1" && cd "$1" && pwd)
 KERNEL=${2:-}
 ALPINE=3.25.1
 MIRROR=https://dl-cdn.alpinelinux.org/alpine
-SIZE_MB=640
+SIZE_MB=800
 WORK=$(mktemp -d /var/tmp/cyberlab.XXXXXX)
 R=$WORK/root
 cleanup() { mountpoint -q "$R/proc" && umount "$R/proc"; mountpoint -q "$R/dev" && umount "$R/dev"

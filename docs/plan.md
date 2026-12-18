@@ -172,8 +172,11 @@ The Debian image is not published yet, so no lab can use it. To publish it, buil
 ### Package batch
 
 Every program in the batch was installed and tried on December 18, on lab machines at our speed and
-in 128 MB of memory. All of them work. They are in `image/packages.txt` and add 115 MB to the disk,
-which leaves 202 MB free. `node tools/try-packages.mjs` repeats the trial.
+in 128 MB of memory. All of them work. They are in `image/packages.txt` and add 115 MB to the disk.
+The full build needs more room than that while it compiles, so the disk grew from 640 to 800 MB, and
+the published image has 359 MB free. Installing suricata downloads the public rule set of about
+70,000 rules; the build deletes it, because labs bring their own few rules. `node tools/try-packages.mjs`
+repeats the trial, and passed again on the published image on December 18.
 
 | For | Packages | MB | What was tried, and how long it took |
 |---|---|---|---|
@@ -239,9 +242,9 @@ computing: large scans, RSA key generation, password cracking at scale, and long
 2. **Debian trial.** Done on December 18: it passed on a development computer. Still to do: publish
    the image and repeat the timings in Chrome on a classroom computer.
 3. **Classroom pilot** of one live lab. Fix what it shows before writing more.
-4. **One image rebuild.** The recipe is ready as of December 18: packages and second disk were
-   tried on a test image. Still to do, on the Windows computer: build both images, publish them, and
-   commit `site/vm/image.json` and `site/vm/debian.json` (see the README).
+4. **One image rebuild.** The Alpine image with the packages and the second disk was built and
+   published on December 18 (version `be35e0367969`), and all 16 labs pass on it. Still to do:
+   build and publish the Debian image.
 5. **Labs that depend on it**, once the images are published: L7 to L10, L12, N7, N12, N14, S6, S8 to S11.
 6. **The rest**: written questions with S12, then L6, L11, N3, N6, N10, N11, N13, S5, and the capstones
    L13, N15 and S13.
@@ -250,14 +253,7 @@ computing: large scans, RSA key generation, password cracking at scale, and long
 
 Nothing below could be done from the development server, which cannot upload release files.
 
-1. **Build the Alpine image:** `powershell -ExecutionPolicy Bypass -File image/build-all.ps1`.
-   The full build was not run after the packages were added. They were installed on top of a copy
-   of the current image instead, so watch this first build for errors.
-2. **Check it:** `node tools/test-disk.mjs`, `node tools/try-packages.mjs`, and
-   `node tools/test-lab.mjs --all` with all the answer keys in `solutions/`. The seven older labs
-   have not been run against the new image.
-3. **Publish it:** `node tools/image.mjs publish`, then commit `site/vm/image.json`. Saved labs from
-   the old image stop opening, so do it between classes.
+1. to 3. **Build, check and publish the Alpine image.** Done on December 18.
 4. **Build the Debian image**, after the Alpine one, because it copies the Alpine kernel:
    `powershell -ExecutionPolicy Bypass -File image/debian/build-all.ps1`. This script has never
    been run. The Linux steps it wraps (`image/debian/build.sh`) have.
