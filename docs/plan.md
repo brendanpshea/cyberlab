@@ -17,10 +17,10 @@ Introduction to Cybersecurity.
   everything works. They reach the site once a new image is built and published.
 - **Some topics belong elsewhere:** Windows, Rocky Linux, Cisco IOS, Wi-Fi radio, cabling, and
   large security tools such as a full SIEM.
-- **Where things stand:** steps 1, 2 and 4 of the [order of work](#order-of-work) are done except
-  for the parts that need a person or the Windows computer. Next is
-  [building and publishing the images](#next-on-the-windows-computer), then running one lab with a
-  real class before writing the rest.
+- **Where things stand:** steps 1, 2 and 4 of the [order of work](#order-of-work) are done, and
+  both images were published on December 18. What is left of them
+  [needs a person](#still-to-do-by-hand): timing Debian on a classroom computer and working through
+  the pilot labs in a browser. Then run one lab with a real class before writing the rest.
 
 ## Which exams to aim for
 
@@ -165,9 +165,10 @@ What else the trial showed:
 - **The disk image is bigger:** 300 MB compressed against 130 MB, loaded piece by piece as needed.
 - **Not included:** a per-user systemd (`systemctl --user`), to save memory and sign-in time.
 
-The Debian image is not published yet, so no lab can use it. To publish it, build it, run
-`node tools/image.mjs publish debian` and commit `site/vm/debian.json` (see the README).
-`node tools/debian-trial.mjs` repeats the measurements.
+The Debian image was built on Windows and published on December 18 (version `069fb0796d3f`), so a
+lab can use it with `image: debian`. On that build `node tools/debian-trial.mjs one` gave a machine
+ready in 6.9 seconds, `systemctl status` in 2.0 and `apt install figlet` in 7.0, and
+`node tools/test-disk.mjs debian` passed. `node tools/debian-trial.mjs` repeats the measurements.
 
 ### Package batch
 
@@ -239,30 +240,28 @@ computing: large scans, RSA key generation, password cracking at scale, and long
    N4, N9, S3, S4 and S7 are written and pass the automated test, and the course pages are built.
    Each course now has five or six labs. A person still has to work through each new lab once in a
    browser.
-2. **Debian trial.** Done on December 18: it passed on a development computer. Still to do: publish
-   the image and repeat the timings in Chrome on a classroom computer.
+2. **Debian trial.** Done on December 18: it passed, and the image is published. Still to do:
+   repeat the timings in Chrome on a classroom computer.
 3. **Classroom pilot** of one live lab. Fix what it shows before writing more.
 4. **One image rebuild.** The Alpine image with the packages and the second disk was built and
-   published on December 18 (version `be35e0367969`), and all 16 labs pass on it. Still to do:
-   build and publish the Debian image.
+   published on December 18 (version `be35e0367969`), and all 16 labs pass on it. The Debian image
+   was published the same day.
 5. **Labs that depend on it**, once the images are published: L7 to L10, L12, N7, N12, N14, S6, S8 to S11.
 6. **The rest**: written questions with S12, then L6, L11, N3, N6, N10, N11, N13, S5, and the capstones
    L13, N15 and S13.
 
-### Next, on the Windows computer
+### Still to do by hand
 
-Nothing below could be done from the development server, which cannot upload release files.
+Both images were built on the Windows computer and published on December 18. Two checks need a person:
 
-1. to 3. **Build, check and publish the Alpine image.** Done on December 18.
-4. **Build the Debian image**, after the Alpine one, because it copies the Alpine kernel:
-   `powershell -ExecutionPolicy Bypass -File image/debian/build-all.ps1`. This script has never
-   been run. The Linux steps it wraps (`image/debian/build.sh`) have.
-5. **Check and publish Debian:** `node tools/debian-trial.mjs one`, `node tools/test-disk.mjs debian`,
-   then `node tools/image.mjs publish debian` and commit `site/vm/debian.json`.
-6. **Time Debian in Chrome on a classroom computer:** start a two-machine lab with `image: debian`
+1. **Time Debian in Chrome on a classroom computer:** start a two-machine lab with `image: debian`
    and time `systemctl status` and `sudo apt install -y figlet` against the targets in
    [Debian trial](#debian-trial).
-7. **Work through the nine pilot labs once in a browser.**
+2. **Work through the nine pilot labs once in a browser.**
+
+To rebuild an image later, see the README. On Windows, `tools/*.mjs` scripts that start machines
+may end with a Node assertion (`UV_HANDLE_CLOSING`) after printing their results. The results
+are still good.
 
 Every lab follows the same rule as today: the automated test must show each task failing at first and
 passing once solved, and then a person works through it once in a browser.
