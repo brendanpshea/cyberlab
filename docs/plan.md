@@ -20,6 +20,9 @@ Introduction to Cybersecurity.
 - **Next for relevance:** the labs teach administration by hand on one server. A short strand on
   automation, containers and detection would bring them closer to
   [how the work is done now](#closer-to-modern-work).
+- **A faster engine may be possible.** A [trial of unkernel](#unkernel-trial) on December 18 ran
+  typical lab commands 3 to 20 times faster than the current engine. It is not ready to replace
+  it: as published it cannot run two live labs and about eight planned ones.
 - **Where things stand:** steps 1, 2 and 4 of the [order of work](#order-of-work) are done, and
   both images were published on December 18. What is left of them
   [needs a person](#still-to-do-by-hand): timing Debian on a classroom computer and working through
@@ -302,6 +305,88 @@ A larger set of tools was ruled out: `john`, `hashcat`, `sqlmap`, `gobuster`, `m
 A kernel rebuild (about 30 minutes) would be needed for `auditd`, AppArmor, or memory limits on
 containers. No lab in this plan needs them.
 
+### unkernel trial
+
+Tried on December 18. [unkernel](https://github.com/pithings/unkernel) (version 0.3.0, MIT and
+GPL-2.0) is a different kind of engine. v86 emulates a whole PC, so the Linux kernel itself runs
+emulated. unkernel compiles the Linux kernel to WebAssembly, so the kernel runs at full speed, and
+only the programs are emulated. The programs are 64-bit ARM, not 32-bit x86.
+
+**Verdict: worth a second, deeper trial, not a switch now.** Lab work feels 3 to 20 times faster,
+and two machines on our own virtual network worked in the browser. But each machine has one network card, and the published kernel lacks features that labs need.
+Together that stops two live labs and about eight planned ones.
+Both can probably be fixed by building its kernel ourselves; that build was not tried.
+
+All timings are from the same cloud computer, both engines in Node, one machine with 128 MB,
+programs installed from Alpine 3.24. The v86 numbers are for our published image, started from its
+snapshot.
+
+| Task | v86 | unkernel | |
+|---|---|---|---|
+| Run a command that does nothing | 0.31 s | 0.02 s | 17 times faster |
+| Start 300 small programs | 2.6 s | 0.4 s | 6 times faster |
+| Log in with `ssh` | 1.3 s | 0.5 s | 3 times faster |
+| `nmap`, 1,000 ports | 3.8 s | 1.1 s | 3 times faster |
+| `iptables -A` | 1.2 s | 0.03 s | 37 times faster |
+| `openssl passwd -6` | 1.5 s | 0.3 s | 6 times faster |
+| Make an EC key and a certificate | 2.9 s | 0.6 s | 5 times faster |
+| `ssh-keygen -t rsa -b 2048` | 12.6 s | 0.6 s | 20 times faster |
+| Host keys and `sshd` start | 36.8 s | 6.7 s | 5 times faster |
+| Python, a loop of 200,000 steps | 3.6 s | 0.9 s | 4 times faster |
+| `bash` loop, 2,000 turns with a pipe each | 38.3 s | 6.6 s | 6 times faster |
+| SHA-256 of 16 MB | 2.9 s | 0.4 s | 7 times faster |
+| `seq 250000 \| gzip \| gunzip` | 2.1 s | 3.4 s | 1.6 times slower |
+| `awk`, 300,000 multiplications | 2.1 s | 5.9 s | 3 times slower |
+| `seq 100000 \| sort -r` | 0.9 s | 5.1 s | 6 times slower |
+
+The pattern: anything that starts programs, reads files or uses the network is much faster. Long
+calculations inside one program are slower, except where the processor's built-in cryptography is
+used. Labs are mostly the first kind.
+
+What worked:
+
+- **Start.** A machine without a network card is ready 0.4 s after a cold start, with no snapshot.
+  With a network card a cold start takes 4 s. Saving a running machine took 0.05 s and restoring it
+  0.13 s; the saved state was 23 MB before compression.
+- **Two and three machines in the browser**, each in its own worker, joined by a switch written in
+  JavaScript, as CyberLab does now. Headless Chromium 158, no special server headers. `ping`, an
+  `nmap` scan (2.4 s), `tcpdump`, and blocking a port with `iptables` all worked between machines.
+  The page sees every Ethernet frame, so the packet viewer could be kept.
+- **Running commands without our agent.** The engine has its own way to run a command in a machine
+  and get the output and exit code. It would replace `labagent` and the second serial port.
+- **Installing software is fast.** `apk add` of 56 packages (94 MB) from Alpine's server took 7 s.
+  On Debian 13, `apt install figlet` took 9 s with the download.
+- **More packages exist.** 64-bit ARM is a main platform for Alpine and Debian. `john`, missing on
+  32-bit Alpine, is there. `hashcat`, `sqlmap`, `gobuster`, `metasploit` and `zeek` are still not
+  in Alpine 3.24.
+- **Size.** The engine is 13 MB (5 MB compressed) and its Alpine base image is 4 MB.
+
+What did not work, or is missing:
+
+| Gap | Effect on labs |
+|---|---|
+| One network card per machine | No routers or firewalls between two networks: `subnets-and-routing` and `arp` today, and N6, N7, N13 and the capstone N15 in this plan. Needs a change to the engine's network driver. |
+| No VLAN, WireGuard, RAID, LVM or disk encryption support in the kernel; no IPv6; no quotas | L9, N3, N14 and S11 cannot run. The kernel loads no modules, so each feature needs a kernel build. |
+| `iptables` matches `limit`, `multiport`, `LOG` and `REJECT` failed in the published version | The firewall labs need them. `LOG` and `REJECT` are switched on in the newer source, not yet in a release. |
+| The shipped Debian image does not run systemd | The project reports that systemd boots on Ubuntu. Not tried here. |
+| `nginx` failed to start with its default settings (it expects IPv6) | A one-line setting change. |
+| Packets leave a machine without checksums and in pieces of up to 64 KB | Other machines accept them, but the packet viewer would show bad checksums. A setting may turn this off; not tried. |
+| Needs Chrome or Edge 137, Firefox 153 or Safari 27 | Older classroom browsers show an error instead of the lab. v86 runs on older ones. |
+| A fault in the kernel ends the machine | The page would have to offer a restart. |
+| Version 0.3.0, mostly one author, changing daily | Formats and behaviour may change under us. |
+
+Not tried: building the kernel from source (the project says 12 minutes on Linux with clang 21 and
+5 GB of disk), systemd, Podman or Docker, our own image, a long run for stability, a real
+classroom computer, and memory use with three machines.
+
+A switch would mean: a new image recipe for 64-bit ARM, a new machine layer in the page in place
+of `vm-core.js` and the agent, our own kernel build with the missing features, and every lab
+tested again. The labs themselves and their checks should need few changes, because they are
+plain shell.
+
+To see it yourself: open [unkernel.dev](https://unkernel.dev/) in Chrome, or run `npx unkernel` with
+Node 24.
+
 ## What this platform will not do
 
 | Topic | Use instead |
@@ -350,6 +435,9 @@ computing: large scans, RSA key generation, password cracking at scale, and long
    built. Left: work through the three labs in a browser, add SSH keys to L10 and a DNS outage to
    N8 or N15, the API lab, the detection workflow (needs written questions), and the
    real-containers lab (needs an image build: Podman is in the recipe).
+8. **[A faster engine](#unkernel-trial).** A first trial of unkernel on December 18 showed lab work
+   3 to 20 times faster, with gaps. Next, if wanted: build its kernel with the missing features and
+   a second network card, then run three existing labs on it.
 
 ### Still to do by hand
 
