@@ -12,6 +12,7 @@
     - services-and-logs
     - shell-scripts
     - first-network
+    - git-config
 
 - id: networking
   code: COMP 1080
@@ -24,6 +25,7 @@
     - subnets-and-routing
     - dhcp-and-dns
     - tcp-and-udp
+    - https-certificates
 
 - id: security
   code: COMP 2048
@@ -34,4 +36,5 @@
     - sniffing-and-ssh
     - passwords
     - cryptography
+    - least-privilege
     - incident-response

@@ -1,0 +1,336 @@
+title: "HTTPS: certificates, trust and common errors"
+course: Networking
+level: Intermediate
+minutes: 35
+summary: See what HTTPS adds to HTTP, read a certificate, diagnose the three most common certificate errors and renew a certificate automatically.
+vars:
+  good: { pick: [shop, store, cafe, books] }
+  a: { pick: [portal, intranet, wiki, news] }
+  b: { pick: [mail, helpdesk, library, payroll] }
+  c: { pick: [files, tickets, backup, docs] }
+  perm: { pick: ["123", "132", "213", "231", "312", "321"] }
+  alias: { pick: [www, info, home, start, welcome] }
+  days: { pick: ["45", "60", "75", "90"] }
+  tag: { token: 6 }
+machines:
+  client:
+    ip: 10.0.0.10/24
+    setup: |
+      echo "10.0.0.20 {{good}}.lab {{a}}.lab {{b}}.lab {{c}}.lab" >> /etc/hosts
+  web:
+    ip: 10.0.0.20/24
+    setup: |
+      set -e
+      names=({{a}} {{b}} {{c}}); p={{perm}}
+      D=/etc/ssl/lab
+      mkdir -p $D /var/www/sites
+      rm -f /etc/nginx/http.d/default.conf
+      T=$(mktemp -d); cd $T
+      # The organisation's lab CA (key and certificate), used only to issue the first certificates.
+      cat > ca.crt <<'EOT'
+      -----BEGIN CERTIFICATE-----
+      MIIByTCCAW+gAwIBAgIURrNji6hXKTTD+K+hFQpWwLy4rmYwCgYIKoZIzj0EAwIw
+      MjERMA8GA1UECgwIQ3liZXJMYWIxHTAbBgNVBAMMFEN5YmVyTGFiIFRyYWluaW5n
+      IENBMB4XDTI2MTIxODEyMzk1NloXDTQ2MTIxMzEyMzk1NlowMjERMA8GA1UECgwI
+      Q3liZXJMYWIxHTAbBgNVBAMMFEN5YmVyTGFiIFRyYWluaW5nIENBMFkwEwYHKoZI
+      zj0CAQYIKoZIzj0DAQcDQgAE5Y2c28qSTdqf0bjvI954Lk4DYT1LVhSExZ2eYCrW
+      aQd9qv3zpgJjLFLwu79T+0Z/K4U4EUQH0/uKQ2X+edZHMKNjMGEwHQYDVR0OBBYE
+      FB0UI+OOXVxo2lr3dJ4TOvWE4PhmMB8GA1UdIwQYMBaAFB0UI+OOXVxo2lr3dJ4T
+      OvWE4PhmMA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQDAgEGMAoGCCqGSM49
+      BAMCA0gAMEUCIQDnQ/iIz4KUPQJFCsht4dVQE8pwNmh+JB1wIWchAHaqOAIgMDj4
+      f+ZEJamOXOwesb1wzSnC6OUebxcqCG2bYgs+OCw=
+      -----END CERTIFICATE-----
+      EOT
+      cat > ca.key <<'EOT'
+      -----BEGIN EC PRIVATE KEY-----
+      MHcCAQEEIPwjTy4Z5ZWuGGwg7mvo3z9acxXv5uh1GfVQC2pAdZAJoAoGCCqGSM49
+      AwEHoUQDQgAE5Y2c28qSTdqf0bjvI954Lk4DYT1LVhSExZ2eYCrWaQd9qv3zpgJj
+      LFLwu79T+0Z/K4U4EUQH0/uKQ2X+edZHMA==
+      -----END EC PRIVATE KEY-----
+      EOT
+      newkey() { openssl ecparam -name prime256v1 -genkey -noout -out "$1"; }
+      # sign NAME SAN KEY OUT [x509 options]: a certificate for NAME, signed by the CA
+      sign() {
+        n=$1; san=$2; key=$3; out=$4; shift 4
+        openssl req -new -key $key -subj "/CN=$n" -out r.csr
+        printf 'basicConstraints=CA:FALSE\nsubjectAltName=%s\nextendedKeyUsage=serverAuth\n' "$san" > ext
+        openssl x509 -req -in r.csr -CA ca.crt -CAkey ca.key -CAserial ca.srl -CAcreateserial -extfile ext "$@" -out $out 2>/dev/null
+      }
+      # site NAME: a web page and the nginx settings for HTTP and HTTPS
+      site() {
+        mkdir -p /var/www/sites/$1
+        echo "<html><body><h1>Welcome to $1.lab</h1><p>Code: {{tag}}</p></body></html>" > /var/www/sites/$1/index.html
+        cat > /etc/nginx/http.d/$1.conf <<EOC
+      server {
+          listen 80;
+          server_name $1.lab;
+          root /var/www/sites/$1;
+      }
+      server {
+          listen 443 ssl;
+          server_name $1.lab;
+          ssl_certificate /etc/ssl/lab/$1.crt;
+          ssl_certificate_key /etc/ssl/lab/$1.key;
+          root /var/www/sites/$1;
+      }
+      EOC
+      }
+      n={{good}}; site $n; newkey $D/$n.key
+      sign $n.lab "DNS:$n.lab,DNS:{{alias}}.$n.lab" $D/$n.key $D/$n.crt -days {{days}}
+      for i in 0 1 2; do
+        n=${names[$i]}; site $n; newkey $D/$n.key
+        case ${p:$i:1} in
+          1) sign old-$n.lab DNS:old-$n.lab $D/$n.key $D/$n.crt -days 365 ;;
+          2) sign $n.lab DNS:$n.lab $D/$n.key $D/$n.crt -not_before 20240101000000Z -not_after 20240301000000Z ;;
+          3) openssl req -x509 -new -key $D/$n.key -subj "/CN=$n.lab" -addext subjectAltName=DNS:$n.lab -days 365 -out $D/$n.crt ;;
+        esac
+      done
+      cd /; rm -rf $T
+      chmod 600 $D/*.key
+      rc-update -q add nginx default
+      rc-service nginx restart >/dev/null 2>&1
+  ca:
+    ip: 10.0.0.30/24
+    setup: |
+      set -e
+      mkdir -p /etc/ca /var/www/cgi-bin
+      cat > /etc/ca/ca.crt <<'EOT'
+      -----BEGIN CERTIFICATE-----
+      MIIByTCCAW+gAwIBAgIURrNji6hXKTTD+K+hFQpWwLy4rmYwCgYIKoZIzj0EAwIw
+      MjERMA8GA1UECgwIQ3liZXJMYWIxHTAbBgNVBAMMFEN5YmVyTGFiIFRyYWluaW5n
+      IENBMB4XDTI2MTIxODEyMzk1NloXDTQ2MTIxMzEyMzk1NlowMjERMA8GA1UECgwI
+      Q3liZXJMYWIxHTAbBgNVBAMMFEN5YmVyTGFiIFRyYWluaW5nIENBMFkwEwYHKoZI
+      zj0CAQYIKoZIzj0DAQcDQgAE5Y2c28qSTdqf0bjvI954Lk4DYT1LVhSExZ2eYCrW
+      aQd9qv3zpgJjLFLwu79T+0Z/K4U4EUQH0/uKQ2X+edZHMKNjMGEwHQYDVR0OBBYE
+      FB0UI+OOXVxo2lr3dJ4TOvWE4PhmMB8GA1UdIwQYMBaAFB0UI+OOXVxo2lr3dJ4T
+      OvWE4PhmMA8GA1UdEwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQDAgEGMAoGCCqGSM49
+      BAMCA0gAMEUCIQDnQ/iIz4KUPQJFCsht4dVQE8pwNmh+JB1wIWchAHaqOAIgMDj4
+      f+ZEJamOXOwesb1wzSnC6OUebxcqCG2bYgs+OCw=
+      -----END CERTIFICATE-----
+      EOT
+      cat > /etc/ca/ca.key <<'EOT'
+      -----BEGIN EC PRIVATE KEY-----
+      MHcCAQEEIPwjTy4Z5ZWuGGwg7mvo3z9acxXv5uh1GfVQC2pAdZAJoAoGCCqGSM49
+      AwEHoUQDQgAE5Y2c28qSTdqf0bjvI954Lk4DYT1LVhSExZ2eYCrWaQd9qv3zpgJj
+      LFLwu79T+0Z/K4U4EUQH0/uKQ2X+edZHMA==
+      -----END EC PRIVATE KEY-----
+      EOT
+      chmod 600 /etc/ca/ca.key
+      cp /etc/ca/ca.crt /var/www/ca.crt
+      cat > /usr/local/bin/issue-cert <<'EOT'
+      #!/bin/sh
+      # Usage: issue-cert NAME DAYS CSRFILE   (the certificate is written to standard output)
+      # Signs a certificate request for NAME with the CA key. Needs root, because it reads the key.
+      [ $# -eq 3 ] || { echo "usage: issue-cert NAME DAYS CSRFILE" >&2; exit 2; }
+      name=$1; days=$2; csr=$3
+      case "$name" in ''|*[!a-z0-9.-]*) echo "bad name" >&2; exit 1;; esac
+      case "$days" in ''|*[!0-9]*) echo "bad number of days" >&2; exit 1;; esac
+      [ "$days" -ge 1 ] && [ "$days" -le 365 ] || { echo "days must be 1 to 365" >&2; exit 1; }
+      [ -r /etc/ca/ca.key ] || { echo "cannot read the CA key (use sudo)" >&2; exit 1; }
+      openssl req -in "$csr" -noout -verify >/dev/null 2>&1 || { echo "the request is not valid" >&2; exit 1; }
+      cn=$(openssl req -in "$csr" -noout -subject -nameopt RFC2253 | sed -n 's/^subject= *CN=//p')
+      [ "$cn" = "$name" ] || { echo "the name in the request is not $name" >&2; exit 1; }
+      t=$(mktemp -d)
+      printf 'basicConstraints=CA:FALSE\nsubjectAltName=DNS:%s\nextendedKeyUsage=serverAuth\n' "$name" > $t/ext
+      from=$(date -u -d @$(($(date +%s) - 3600)) +%Y%m%d%H%M%SZ)
+      to=$(date -u -d @$(($(date +%s) + days * 86400)) +%Y%m%d%H%M%SZ)
+      openssl x509 -req -in "$csr" -CA /etc/ca/ca.crt -CAkey /etc/ca/ca.key -CAserial $t/ca.srl -CAcreateserial \
+        -extfile $t/ext -not_before $from -not_after $to 2>/dev/null
+      r=$?
+      rm -rf $t
+      exit $r
+      EOT
+      chmod +x /usr/local/bin/issue-cert
+      cat > /var/www/cgi-bin/sign <<'EOT'
+      #!/bin/sh
+      # A tiny signing service: POST a certificate request, get a 7-day certificate back.
+      t=$(mktemp -d)
+      [ "${CONTENT_LENGTH:-0}" -le 4000 ] && head -c "${CONTENT_LENGTH:-0}" > $t/r.csr
+      cn=$(openssl req -in $t/r.csr -noout -subject -nameopt RFC2253 2>/dev/null | sed -n 's/^subject= *CN=//p')
+      case "$cn" in *.lab) ;; *) cn=bad;; esac
+      if out=$(/usr/local/bin/issue-cert "$cn" 7 $t/r.csr 2>&1); then
+        printf 'Content-Type: text/plain\r\n\r\n%s\n' "$out"
+      else
+        printf 'Status: 400 Bad Request\r\nContent-Type: text/plain\r\n\r\nThe CA refused the request: %s\n' "$out"
+      fi
+      rm -rf $t
+      EOT
+      chmod +x /var/www/cgi-bin/sign
+      cat > /etc/init.d/ca-web <<'EOT'
+      #!/sbin/openrc-run
+      description="Web server of the certificate authority"
+      command=/usr/sbin/httpd
+      command_args="-f -p 80 -h /var/www"
+      command_background=true
+      pidfile=/run/ca-web.pid
+      EOT
+      chmod +x /etc/init.d/ca-web
+      rc-update -q add ca-web default
+      rc-service ca-web start >/dev/null 2>&1
+intro: |
+  A normal web request (HTTP) is plain text: anyone on the path can read it or change it.
+  **HTTPS** is the same protocol inside an encrypted **TLS** connection. But encryption alone is
+  not enough. You also need to know **who** is at the other end. So the server shows a
+  **certificate**: its name and public key, signed by a **certificate authority (CA)**. Your
+  computer accepts the certificate only if it trusts the CA, the name matches the address you typed,
+  and the dates are valid. If one of these fails, you see a browser warning.
+
+  In this lab you work on three machines:
+
+  | Machine | Job |
+  |---|---|
+  | **client** | Your computer. Use `curl` and `openssl` here. |
+  | **web** | A web server (nginx) with four sites on one address. It chooses the certificate by the name you ask for (**SNI**). |
+  | **ca** | The organisation's certificate authority. It gives out its own certificate and signs certificate requests. |
+
+  The sites are `{{good}}.lab`, `{{a}}.lab`, `{{b}}.lab` and `{{c}}.lab`. On **client** the names already point to **web**.
+  You are signed in as `student` everywhere and can use `sudo`. Never turn off certificate checks
+  (`curl -k`) to "fix" a problem: that removes the whole point of HTTPS.
+tasks:
+  - title: Trust the organisation's CA
+    text: |
+      On **client**, open `http://{{good}}.lab/` with `curl`. It works, but everything is plain
+      text. Now try `https://{{good}}.lab/`: curl refuses, because it does not know the CA that
+      signed the certificate. The CA's own certificate is on **ca** at `http://ca/ca.crt`.
+      Download it and add it to the list of trusted CAs on **client**, so that `curl https://{{good}}.lab/`
+      works without any special option. Only trust this one CA, and do not turn checks off.
+    hint: |
+      `curl -o ca.crt http://ca/ca.crt`. The trust list on this small system is the file
+      `/etc/ssl/certs/ca-certificates.crt`, a long text file of certificates. Add the new certificate at the end
+      (`cat ca.crt | sudo tee -a ...`). On a full Linux, you copy the file into
+      `/usr/local/share/ca-certificates/` and run `update-ca-certificates` instead.
+    check:
+      on: client
+      timeout: 60
+      run: |
+        out=$(su - student -c 'curl -q -m 15 -sS https://{{good}}.lab/' 2>&1) || { echo "HTTPS to {{good}}.lab still fails. Is the CA certificate in the trust list of client?"; exit 1; }
+        grep -q 'Welcome to {{good}}.lab' <<<"$out" || { echo "The page of {{good}}.lab did not come back as expected."; exit 1; }
+        names=({{a}} {{b}} {{c}}); p={{perm}}
+        for i in 0 1 2; do [ ${p:$i:1} = 3 ] && ss=${names[$i]}; done
+        if su - student -c "curl -q -m 15 -sS https://$ss.lab/" >/dev/null 2>&1; then
+          echo "curl now accepts the self-signed site too. Trust only the CA, and do not turn off checks."; exit 1
+        fi
+  - title: Read a certificate
+    text: |
+      A certificate is just a small file with facts in it. Look at the certificate that **web** sends for
+      `{{good}}.lab`. In a file `certinfo.txt` in your home folder on **client**, write:
+      the **name of the issuer** (the CA that signed it), the **number of days** the certificate is valid
+      (from *Not Before* to *Not After*), and the **extra name** for the same site that is listed
+      under *Subject Alternative Name*. Put each fact on its own line.
+    hint: |
+      `openssl s_client -connect {{good}}.lab:443 -servername {{good}}.lab </dev/null | openssl x509 -noout -text`
+      prints the certificate. Look at *Issuer*, *Validity* and *X509v3 Subject Alternative Name*. Count the days between the two dates.
+    points: 2
+    check:
+      on: client
+      run: |
+        f=/home/student/certinfo.txt
+        [ -f "$f" ] || { echo "There is no certinfo.txt in your home folder yet."; exit 1; }
+        t=$(tr 'A-Z' 'a-z' < "$f" | tr -s ' \t\r' ' ')
+        grep -q 'cyberlab training ca' <<<"$t" || { echo "certinfo.txt does not have the name of the issuer yet."; exit 1; }
+        grep -Eq '(^|[^0-9]){{days}}([^0-9]|$)' <<<"$t" || { echo "certinfo.txt does not have the right number of valid days yet."; exit 1; }
+        grep -Eq '(^|[^a-z0-9.-]){{alias}}\.{{good}}\.lab([^a-z0-9.-]|$)' <<<"$t" || { echo "certinfo.txt does not have the extra name from the certificate yet."; exit 1; }
+  - title: Diagnose three broken sites
+    text: |
+      The other three sites, `{{a}}.lab`, `{{b}}.lab` and `{{c}}.lab`, each have exactly **one**
+      certificate problem. They are all different:
+
+      - **name**: the certificate is for a different name than the site;
+      - **expired**: the dates have passed;
+      - **issuer**: the certificate was not signed by a CA that client trusts (it is self-signed).
+
+      Find the problem of each site and write one line per site in `diagnosis.txt` in your home folder,
+      for example `shop.lab name`. Use the words `name`, `expired` or `issuer`.
+    hint: |
+      `curl -sS https://SITE/` prints the error in words. To see the certificate itself, use `openssl s_client -connect SITE:443 -servername SITE </dev/null`
+      and look at `Verify return code`, or pipe into `openssl x509 -noout -subject -issuer -dates`.
+    points: 2
+    check:
+      on: client
+      run: |
+        f=/home/student/diagnosis.txt
+        [ -f "$f" ] || { echo "There is no diagnosis.txt in your home folder yet."; exit 1; }
+        names=({{a}} {{b}} {{c}}); p={{perm}}
+        for i in 0 1 2; do
+          n=${names[$i]}
+          l=$(grep -i -- "$n" "$f" | head -1 | tr 'A-Z' 'a-z')
+          [ -n "$l" ] || { echo "diagnosis.txt has no line for $n.lab yet."; exit 1; }
+          case ${p:$i:1} in
+            1) want='name|mismatch|wrong|hostname'; other='expir|issuer|self|unknown|untrust' ;;
+            2) want='expir'; other='issuer|self|unknown|untrust|mismatch|wrong|hostname' ;;
+            3) want='issuer|self|unknown|untrust'; other='expir|mismatch|wrong|hostname' ;;
+          esac
+          grep -Eq "$want" <<<"$l" || { echo "The problem you wrote for $n.lab is not right. Look at its certificate again."; exit 1; }
+          grep -Eq "$other" <<<"$l" && { echo "The line for $n.lab names more than one problem. Each site has just one."; exit 1; }
+        done
+        exit 0
+  - title: Get a correct certificate for the wrong-name site
+    text: |
+      Fix the site whose certificate has the **wrong name**. The private key must stay on **web**, so
+      do not copy keys around. A real CA only receives a **certificate signing request (CSR)**: a
+      small file with the name and the public key, signed by the private key. On **web**, make a new
+      key and a CSR for the right name, send the CSR to the CA's signing service (a web address on **ca**,
+      `http://ca/cgi-bin/sign`, that answers a POST with a certificate), and install the answer.
+      Find where nginx reads the certificate and key in `/etc/nginx/http.d/`, then reload nginx.
+      When you are done, `curl https://NAME/` from **client** works.
+    hint: |
+      On **web**: `sudo openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout KEYFILE -subj "/CN=NAME.lab" -out site.csr`.
+      Send it with `curl --data-binary @site.csr http://ca/cgi-bin/sign > site.crt`. Copy the files to the paths in the nginx
+      file, then `sudo rc-service nginx reload`. Check with `openssl x509 -in site.crt -noout -subject -issuer`.
+    points: 2
+    check:
+      on: client
+      timeout: 60
+      run: |
+        names=({{a}} {{b}} {{c}}); p={{perm}}
+        for i in 0 1 2; do [ ${p:$i:1} = 1 ] && wn=${names[$i]}; done
+        out=$(su - student -c "curl -q -m 15 -sS https://$wn.lab/" 2>&1) || { echo "https://$wn.lab/ still gives a certificate error. Task 1 must be done, and the new certificate must be installed and nginx reloaded."; exit 1; }
+        grep -q "Welcome to $wn.lab" <<<"$out" || { echo "https://$wn.lab/ did not return the page of the site."; exit 1; }
+  - title: Renew a certificate automatically
+    text: |
+      The site whose certificate has **expired** is a problem that comes back every time someone forgets
+      to renew. Real sites now use short-lived certificates and let a program renew them (this is what
+      the ACME protocol and tools such as certbot do). Our CA gives certificates that last 7 days.
+      On **web**, write a script `/usr/local/bin/renew-cert` that makes a new key and request
+      for the expired site, gets a certificate from the CA, installs it and reloads nginx. Run it once, so the
+      site works, and add it to the **root** crontab so that it runs every day (the `crond` service is already running).
+    hint: |
+      Put the commands of the last task in a script (start it with `#!/bin/sh`) and make it executable with `chmod +x`.
+      Write the new files next to the old ones and use `mv`, so nginx never sees a half-written file.
+      `sudo crontab -e` opens the root crontab. A line like `30 3 * * * /usr/local/bin/renew-cert`
+      means 03:30 every day. `sudo crontab -l` lists it.
+    points: 2
+    check:
+      - on: client
+        timeout: 60
+        run: |
+          names=({{a}} {{b}} {{c}}); p={{perm}}
+          for i in 0 1 2; do [ ${p:$i:1} = 2 ] && ex=${names[$i]}; done
+          out=$(su - student -c "curl -q -m 15 -sS https://$ex.lab/" 2>&1) || { echo "https://$ex.lab/ still gives a certificate error. Renew its certificate and reload nginx."; exit 1; }
+          grep -q "Welcome to $ex.lab" <<<"$out" || { echo "https://$ex.lab/ did not return the page of the site."; exit 1; }
+          timeout 15 openssl s_client -connect $ex.lab:443 -servername $ex.lab </dev/null 2>/dev/null | openssl x509 -noout -checkend 86400 >/dev/null || { echo "The certificate on the wire is still expired or ends within a day."; exit 1; }
+      - on: web
+        run: |
+          s=/usr/local/bin/renew-cert
+          [ -f $s ] || { echo "There is no $s yet."; exit 1; }
+          [ -x $s ] || { echo "$s is not executable. Use chmod +x."; exit 1; }
+          sh -n $s 2>/dev/null || { echo "$s has a syntax error."; exit 1; }
+          c=$(crontab -l 2>/dev/null | grep -v '^[[:space:]]*#' | grep 'renew-cert' || true)
+          [ -n "$c" ] || { echo "The root crontab does not run renew-cert yet. Use sudo crontab -e."; exit 1; }
+          grep -Eq '^[[:space:]]*(@daily|@hourly|@weekly|[^ @]+[[:space:]]+[^ ]+[[:space:]]+[^ ]+[[:space:]]+[^ ]+[[:space:]]+[^ ]+)[[:space:]]+(/usr/local/bin/renew-cert|sh .*renew-cert|.*[ /]renew-cert)' <<<"$c" || { echo "The crontab line for renew-cert is not valid: it needs five time fields and then the command."; exit 1; }
+          rc-service crond status >/dev/null 2>&1 || { echo "The crond service is not running."; exit 1; }
+  - title: "Extra: send HTTP visitors to HTTPS"
+    text: |
+      A site should not answer in plain text when HTTPS is available. On **web**, change the settings
+      of `{{good}}.lab` so that `http://{{good}}.lab/` answers with a **redirect** (a permanent one, status 301) to
+      the same address starting with `https://`. Reload nginx afterwards.
+    hint: |
+      In the `server` block that listens on port 80, replace the `root` line with `return 301 https://$host$request_uri;`.
+      Test with `curl -sI http://{{good}}.lab/`: you should see `301` and a `Location:` line.
+    check:
+      on: client
+      run: |
+        h=$(curl -q -m 8 -sI http://{{good}}.lab/ 2>/dev/null | tr -d '\r') || true
+        s=$(head -1 <<<"$h" | awk '{print $2}')
+        case "$s" in 301|302|307|308) ;; *) echo "http://{{good}}.lab/ does not redirect yet (status: ${s:-none})."; exit 1;; esac
+        grep -iq '^location: *https://{{good}}\.lab' <<<"$h" || { echo "The Location header does not point to https://{{good}}.lab/."; exit 1; }

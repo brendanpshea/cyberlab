@@ -6,8 +6,8 @@ Introduction to Cybersecurity.
 
 ## Summary
 
-- **The platform can carry most of all three courses.** Sixteen labs are live. This plan lists 25
-  more. 11 of them need nothing but writing.
+- **The platform can carry most of all three courses.** Nineteen labs are live. This plan lists 22
+  more. 9 of them need nothing but writing.
 - **The largest gap is mainstream Linux.** Our machines run Alpine, which has no `apt` and no
   systemd. Linux+ and most employers expect both, so COMP 1010 needs a second, Debian-based
   machine. A Debian 12 machine was tried on December 18 and met all four targets on a development
@@ -41,7 +41,8 @@ to the full objective lists, and the courses' official outcomes still need to be
 **Needs** says what must exist first:
 
 - **Live**: on the site now, and passes the automated test. The nine labs added in step 1 of the
-  [order of work](#order-of-work) have not yet been worked through by a person in a browser.
+  [order of work](#order-of-work), and L12, N11 and S5 from step 7, have not yet been worked through
+  by a person in a browser.
 - **Nothing**: can be written today
 - **Packages**, **Disk**, **Questions**, **Debian**: see [Infrastructure](#infrastructure)
 
@@ -60,7 +61,7 @@ to the full objective lists, and the courses' official outcomes still need to be
 | L9 | Disks: partitions, file systems, `/etc/fstab`, LVM, RAID | Packages, Disk |
 | L10 | Harden a server: password rules, `sudo`, SSH, `ufw` | Debian |
 | L11 | What a container is: build one from namespaces and a root folder | Nothing |
-| L12 | Git: track, undo and merge configuration changes, then apply them to two servers from a repository. See [configuration as code](#configuration-as-code). | Packages |
+| L12 | Git: configuration as code. Clone, read history, revert a bad commit, branch and merge, then let a web server pull and apply its own configuration. See [configuration as code](#configuration-as-code). | Live |
 | L13 | Capstone: a server with several faults (full disk, dead service, wrong permissions, bad route) | Nothing |
 
 L4 covers a lot for one session. It may work better split in two. "First network" (N1) can also
@@ -82,7 +83,7 @@ The chapter numbers are from the course notes.
 | N8 | DHCP and DNS | 6 | Live |
 | N9 | TCP and UDP: handshake, refused or filtered ports, loss and delay | 6 | Live |
 | N10 | IPv6: link-local addresses and SLAAC | 6 | Nothing |
-| N11 | HTTPS: certificates, trust and common errors | 7 | Nothing |
+| N11 | HTTPS: trust a CA, read a certificate, diagnose the three common errors, renew automatically | 7 | Live |
 | N12 | Monitoring: central syslog, SNMP and a performance baseline | 8 | Packages |
 | N13 | Zones: build a screened subnet | 11 | Nothing |
 | N14 | VPN with WireGuard, and an SSH jump host | 13 | Packages |
@@ -100,7 +101,7 @@ overlay is possible but is beyond an intro course.
 | S2 | Sniffing passwords, then switching to SSH | Threats | Live |
 | S3 | Passwords: hashes, salts, guessing attacks and lockout | Threats | Live |
 | S4 | Cryptography: hashes, signatures, and your own certificate authority | General concepts | Live |
-| S5 | Least privilege: audit accounts and remove what is not needed | Operations | Nothing |
+| S5 | Least privilege: audit accounts, sudo rules and file rights, switch to SSH keys, find secrets left in files and in Git history | Operations | Live |
 | S6 | Web flaws: SQL and command injection, then the fix | Threats | Packages |
 | S7 | Incident response: rebuild a timeline from logs, contain, recover | Operations | Live |
 | S8 | Intrusion detection: write a rule, trigger it, tune out a false alarm | Operations | Packages |
@@ -117,12 +118,12 @@ lab for it. AI-related risks are also better handled outside the virtual machine
 
 Added December 18. The labs above match the exams, but they teach administration the way it was
 done by hand on one server. These additions would bring them closer to entry-level work today.
-They are in order of value. None is written yet.
+They are in order of value. Item 1 is written (L12), and items 3 and 5 are partly done in S5 and N11.
 
 | | Addition | Where it goes | Needs |
 |---|---|---|---|
 | 1 | **Configuration as code**: change a file in Git and let a script apply it, instead of typing on the server | L12, see below | Nothing new |
-| 2 | **Real containers**: `podman run`, images and a build file, after L11 has shown what a container is made of | A new lab after L11 | Podman trial |
+| 2 | **Real containers**: `podman run`, images and a build file, after L11 has shown what a container is made of | A new lab after L11 | Podman in the image. The [trial](#podman-trial) passed, without port publishing or memory limits. |
 | 3 | **SSH keys and secrets**: key-based sign-in, an agent, and finding a password left in a script or in Git history | L10 and S5 | Nothing new |
 | 4 | **Detection as a workflow**: central logs, an alert fires, the student triages it and writes the ticket | Links N12, S7 and S8 | Written questions |
 | 5 | **Web and name failures**: certificates issued automatically by a local authority, and DNS as the cause of an outage | N11 and N8 | Nothing new |
@@ -182,8 +183,38 @@ Size is relative effort: S, M or L.
 | 5 | **Course pages**: labs grouped by course and week. Done: the home page lists the courses, and each course page lists its labs in order. Week numbers are optional in `site/labs/index.yaml` and none are set yet. | All | Done |
 | 6 | **Keep images out of git.** Done: images are stored as GitHub release files, so a rebuild no longer makes the repository bigger. | Frequent rebuilds | Done |
 | 7 | **Unplug a cable**: a button to cut a link. The virtual switch can do it, but the page has no control for it. | N7, N15 | S |
-| 8 | **Podman trial.** Can a machine run a real container (`podman run`, an image, a small build file) in 128 MB? It probably needs a kernel rebuild. Run it like the Debian trial, with targets set first. | A real-containers lab after L11 | M to try |
-| 9 | **File editor in the page.** Done on December 19: the “File editor” button opens a panel above the terminal to browse folders, and open, edit and save a text file on the current machine. It works as `student`, and “Use sudo” uses the student's own sudo, so it can do no more than the student could in a terminal. It warns when the file was changed in the terminal meanwhile. Files up to 48 KB. `node tools/test-files.mjs` checks it. Not done: edits made there do not appear in the report's command list. | Every lab that edits files | Done |
+| 8 | **Podman trial.** Done on December 18: it works, with limits; see below. Left to do: add it to the image and write the lab. | A real-containers lab after L11 | S |
+| 9 | **File editor in the page.** Done on December 18: the “File editor” button opens a panel above the terminal to browse folders, and open, edit and save a text file on the current machine. It works as `student`, and “Use sudo” uses the student's own sudo, so it can do no more than the student could in a terminal. It warns when the file was changed in the terminal meanwhile. Files up to 48 KB. `node tools/test-files.mjs` checks it. Not done: edits made there do not appear in the report's command list. | Every lab that edits files | Done |
+
+### Podman trial
+
+Tried on December 18 on a copy of the Alpine image with `podman` 6.2 added. No kernel rebuild was
+needed. **Verdict: a real-containers lab is possible**, if it is written around the limits below.
+
+| What | Result |
+|---|---|
+| Size and memory | 66 MB on disk. A running container costs about 10 MB of the machine's memory. |
+| First `podman` command after start | 9 to 38 s. Loading `podman` once before the snapshot is taken should remove most of this, as it did for `apt`; that was not tried. |
+| `podman run`, later times | 4 to 6 s |
+| `podman ps`, `images`, `exec`, `logs`, `stop`, `rm` | 1 to 3 s each |
+| `podman build` with a five-line build file | 27 s |
+| A web server in a container, reached with `curl` | Works with `--network host` |
+| A limit on the number of processes (`--pids-limit`) | Works |
+| As `student` without `sudo` (rootless) | Works after one-time setup of `/etc/subuid` and `/etc/subgid` |
+
+The limits:
+
+- **No container network of its own, so no `-p 8080:80`.** The program that sets up Podman's default
+  network fails on 32-bit systems. Containers must use `--network host` or `--network none`. A lab
+  can still show isolation of files, processes and users, but not port publishing.
+- **No memory limits** (`--memory`): our kernel is built without them. That needs the 30-minute
+  kernel rebuild.
+- **No registry.** The machines are offline, so the base image must be on the disk and loaded with
+  `podman import` or `podman load`. A 3.5 MB Alpine base image was used.
+- **Docker itself was not tried.** Podman's commands are the same as Docker's for everything above.
+
+To use it: add `podman` to `image/packages.txt`, put a base image on the disk in `image/setup.sh`,
+start the `cgroups` service at boot, and run `podman` once in `tools/make-snapshot.mjs`.
 
 ### Debian trial
 
@@ -301,9 +332,12 @@ computing: large scans, RSA key generation, password cracking at scale, and long
 5. **Labs that depend on it**, once the images are published: L7 to L10, L12, N7, N12, N14, S6, S8 to S11.
 6. **The rest**: written questions with S12, then L6, L11, N3, N6, N10, N11, N13, S5, and the capstones
    L13, N15 and S13.
-7. **[Closer to modern work](#closer-to-modern-work).** Fold items 1, 3 and 5 into their labs as
-   those are written. Run the Podman trial alongside the written questions, because its result
-   decides whether a real-containers lab is possible.
+7. **[Closer to modern work](#closer-to-modern-work).** Started on December 18. Done: L12
+   (configuration as code), S5 (with SSH keys and secrets) and N11 (with automatic renewal) are
+   written and pass the automated test; the Podman trial passed with limits; the file editor is
+   built. Left: work through the three labs in a browser, add SSH keys to L10 and a DNS outage to
+   N8 or N15, the API lab, the detection workflow (needs written questions), and the
+   real-containers lab (needs Podman in the image).
 
 ### Still to do by hand
 
@@ -312,7 +346,7 @@ Both images were built on the Windows computer and published on December 18. Two
 1. **Time Debian in Chrome on a classroom computer:** start a two-machine lab with `image: debian`
    and time `systemctl status` and `sudo apt install -y figlet` against the targets in
    [Debian trial](#debian-trial).
-2. **Work through the nine pilot labs once in a browser.**
+2. **Work through the nine pilot labs once in a browser**, and the three from step 7: L12, N11 and S5.
 
 To rebuild an image later, see the README. On Windows, `tools/*.mjs` scripts that start machines
 may end with a Node assertion (`UV_HANDLE_CLOSING`) after printing their results. The results

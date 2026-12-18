@@ -1,0 +1,239 @@
+title: "Least privilege: audit accounts, keys and secrets"
+course: Security
+level: Intermediate
+minutes: 35
+summary: Audit a careless server, remove access that nobody needs, switch to SSH keys and find passwords left in files and in Git history.
+vars:
+  ghost: { pick: [sysmaint, backupsvc, netadmin, opsadmin, dbmaint] }
+  leaver: { pick: [jkim, rpatel, tgarcia, lchen, mnovak] }
+  hd: { pick: [helpdesk, support, deskops] }
+  svc: { pick: [nginx, dnsmasq] }
+  job: { pick: [cleanup, sync-reports, tidy-logs] }
+  bkname: { pick: [dbdump, nightly-backup, snapshot] }
+  dbpw: { token: 8 }
+  bkpw: { token: 8 }
+machines:
+  server:
+    ip: 10.0.0.10/24
+    setup: |
+      # ordinary accounts, with one extra administrator hidden among them
+      adduser -D -s /bin/bash maria
+      adduser -D -s /bin/bash omar
+      echo '{{ghost}}:x:0:0:Maintenance:/home/{{ghost}}:/bin/bash' >> /etc/passwd
+      echo '{{ghost}}:'"$(openssl passwd -6 '{{bkpw}}x')"':20805:0:::::' >> /etc/shadow
+      mkdir -p /home/{{ghost}}
+      adduser -D -s /bin/bash wei
+      # a contractor who left: password, shell and an SSH key still work
+      adduser -D -s /bin/bash {{leaver}}
+      echo '{{leaver}}:Welcome2023!' | chpasswd
+      mkdir -p /home/{{leaver}}/.ssh
+      ssh-keygen -q -t ed25519 -N '' -C '{{leaver}}@old-laptop' -f /tmp/oldkey
+      cp /tmp/oldkey.pub /home/{{leaver}}/.ssh/authorized_keys
+      rm -f /tmp/oldkey /tmp/oldkey.pub
+      chown -R {{leaver}} /home/{{leaver}}/.ssh
+      chmod 700 /home/{{leaver}}/.ssh
+      chmod 600 /home/{{leaver}}/.ssh/authorized_keys
+      echo "Report for the new owner of this project" > /home/{{leaver}}/handover.txt
+      chown {{leaver}} /home/{{leaver}}/handover.txt
+      # a help desk account with a sudo rule that allows everything
+      adduser -D -s /bin/bash {{hd}}
+      echo '{{hd}} ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/{{hd}}
+      chmod 440 /etc/sudoers.d/{{hd}}
+      # a script that root runs from cron, but anyone can change
+      cat > /usr/local/bin/{{job}}.sh <<'EOT'
+      #!/bin/sh
+      # Housekeeping job: delete old temporary files.
+      find /tmp -type f -mtime +7 -delete
+      EOT
+      chown maria /usr/local/bin/{{job}}.sh
+      chmod 777 /usr/local/bin/{{job}}.sh
+      echo '*/30 * * * * /usr/local/bin/{{job}}.sh' >> /etc/crontabs/root
+      # a backup script with a password in plain text
+      cat > /usr/local/sbin/{{bkname}}.sh <<'EOT'
+      #!/bin/sh
+      # Copy the database to the backup disk.
+      DB_USER=backup
+      DB_PASSWORD={{bkpw}}
+      echo "Backing up as $DB_USER"
+      EOT
+      chmod 644 /usr/local/sbin/{{bkname}}.sh
+      # an application in Git: the database password was committed, then "removed"
+      mkdir -p /srv/app && cd /srv/app
+      export GIT_AUTHOR_NAME="Sam Dev" GIT_AUTHOR_EMAIL=sam@example.com GIT_COMMITTER_NAME="Sam Dev" GIT_COMMITTER_EMAIL=sam@example.com
+      git init -q -b main
+      printf '[database]\nhost=localhost\nuser=appuser\ndb_password={{dbpw}}\n' > config.ini
+      printf '#!/bin/sh\necho "Starting app"\n' > run.sh
+      git add . && git commit -q -m "First version of the app"
+      printf '#!/bin/sh\necho "Starting app"\necho "Health: ok"\n' > run.sh
+      git commit -q -am "Add a health message"
+      printf '[database]\nhost=localhost\nuser=appuser\ndb_password=\n' > config.ini
+      git commit -q -am "Remove password from config"
+      chown -R student:users /srv/app
+      # sign-in over SSH (ed25519 host key only)
+      rc-update -q add sshd default
+      rc-service sshd start >/dev/null 2>&1
+  laptop:
+    ip: 10.0.0.5/24
+intro: |
+  A small company runs one server. Nobody has looked after it for a long time, so it has grown
+  careless: old accounts, too many rights and passwords lying around. You are now the
+  administrator. Your job is to apply the **principle of least privilege**: every person,
+  program and file gets only the access it really needs, and nothing more.
+
+  There are two machines. **server** is the server you clean up. **laptop** is your own
+  workstation, which you use to sign in to the server from the outside. Use these techniques only
+  on systems you own or have written permission to work on.
+
+  You are signed in as `student` on both machines and can use `sudo` without a password. On
+  **server**, work as `student` with `sudo`. The password of `student` on both machines is
+  `student`.
+tasks:
+  - title: Find the second administrator
+    text: |
+      On Linux, the account with **user ID 0** is the administrator (`root`), whatever its name is.
+      Someone has added a second account with user ID 0 on **server**. Find it, write its name in
+      a file called `hidden-admin.txt` in your home folder, and then remove the account (or change
+      its user ID) so that only `root` has ID 0.
+    hint: |
+      The list of accounts is `/etc/passwd`. The third field is the user ID. For example
+      `awk -F: '$3==0' /etc/passwd`. `deluser NAME` removes an account.
+    check:
+      on: server
+      run: |
+        f=/home/student/hidden-admin.txt
+        [ -f "$f" ] || { echo "There is no hidden-admin.txt in your home folder on server yet."; exit 1; }
+        n=$(tr -d ' \t\r\n' < "$f" | tr 'A-Z' 'a-z')
+        [ "$n" = "{{ghost}}" ] || { echo "hidden-admin.txt does not contain the name of the extra administrator account."; exit 1; }
+        awk -F: '$3==0 && $1!="root" {f=1} END {exit !f}' /etc/passwd && { echo "Another account with user ID 0 still exists."; exit 1; }
+        exit 0
+  - title: Lock the account of someone who left
+    text: |
+      The contractor **{{leaver}}** has left the company, but the account on **server** still works:
+      it has a password, a login shell and an SSH key in `authorized_keys`. Make sure nobody can
+      sign in to this account any more. Do **not** delete the account or its home folder, because
+      the company must keep the files.
+    hint: |
+      Lock the account with `passwd -l NAME` (check with `passwd -S NAME`). To be thorough, also set the shell to `/sbin/nologin`
+      (`usermod -s /sbin/nologin NAME`) and empty the file
+      `~/.ssh/authorized_keys` of that account.
+    check:
+      on: server
+      run: |
+        [ -d /home/{{leaver}} ] || { echo "The home folder of {{leaver}} is gone. Keep the files, only block the sign-in."; exit 1; }
+        pw=$(awk -F: '$1=="{{leaver}}" {print $2}' /etc/shadow)
+        [ -n "$pw" ] || { echo "The account {{leaver}} is missing or has an empty password."; exit 1; }
+        # a locked password also makes sshd refuse key logins
+        case "$pw" in '!'*|'*'*) exit 0;; esac
+        sh=$(awk -F: '$1=="{{leaver}}" {print $7}' /etc/passwd)
+        keys=$(grep -c '^\(ssh-\|ecdsa-\|sk-\)' /home/{{leaver}}/.ssh/authorized_keys 2>/dev/null)
+        case "$sh" in *nologin|*false) [ "${keys:-0}" = 0 ] && exit 0;; esac
+        echo "{{leaver}} can still sign in: the password works, or the shell and the SSH key can still be used."; exit 1
+  - title: Shrink a sudo rule
+    text: |
+      The help desk account **{{hd}}** can run any command as root without a password. That is
+      far too much. The only thing {{hd}} needs to do is restart the **{{svc}}** service
+      (`rc-service {{svc}} restart`). Change the rule so that {{hd}} can run only that one command
+      with `sudo`. The sudo configuration must stay valid.
+    hint: |
+      The rule is in a file in `/etc/sudoers.d`. Edit it with `sudo visudo -f /etc/sudoers.d/FILE`,
+      which also checks the syntax. A rule looks like `USER ALL=(root) NOPASSWD: /full/path/command arguments`.
+      Find the path with `which rc-service`. `sudo -l -U USER` shows what a user may do.
+    check:
+      on: server
+      run: |
+        visudo -c >/dev/null 2>&1 || { echo "The sudo configuration has a syntax error (check it with visudo -c)."; exit 1; }
+        out=$(sudo -l -U {{hd}} 2>&1)
+        echo "$out" | grep -q 'rc-service {{svc}} restart' || { echo "{{hd}} is not allowed to restart {{svc}} with sudo."; exit 1; }
+        echo "$out" | awk '/\) *(NOPASSWD: *|PASSWD: *)?ALL *$/ || /: *ALL *$/ || /\*/ {f=1} END {exit !f}' && { echo "{{hd}} can still run more than the one command."; exit 1; }
+        exit 0
+  - title: Protect a script that root runs
+    text: |
+      The cron service runs a housekeeping script as **root** every 30 minutes. But a normal user can
+      change that script, which means that user can make root run anything. Find the script and change
+      its owner and permissions so that only root can change it. The cron job must keep working, so
+      the script must stay where it is and stay executable.
+    hint: |
+      `sudo crontab -l` shows root's cron jobs, and `ls -l FILE` shows the owner and the permissions.
+      `chown` changes the owner and `chmod` changes the mode (for example `755` or `700`).
+    check:
+      on: server
+      run: |
+        s=/usr/local/bin/{{job}}.sh
+        [ -f "$s" ] || { echo "The script is gone. It should stay in place."; exit 1; }
+        grep -q "$s" /etc/crontabs/root || { echo "Root's cron table no longer runs the script."; exit 1; }
+        grep -q 'find /tmp' "$s" || { echo "The script's content was changed. Only fix who can change it."; exit 1; }
+        [ "$(stat -c %u "$s")" = 0 ] || { echo "A script that root runs from cron is still owned by a normal user."; exit 1; }
+        m=$(stat -c %A "$s")
+        [ "${m:5:1}" = w ] || [ "${m:8:1}" = w ] && { echo "Other people can still write to a script that root runs from cron."; exit 1; }
+        [ "${m:3:1}" = x ] || { echo "The script is no longer executable by root, so cron cannot run it."; exit 1; }
+        exit 0
+  - title: Sign in with an SSH key
+    text: |
+      Shared passwords are weak: they can be guessed, copied and reused. A key pair is much better.
+      On **laptop**, create an **ed25519** key pair for `student` (in `~/.ssh`, no passphrase). Then
+      install the public key for the account `student` on **server** (server is at `10.0.0.10`),
+      so that you can sign in from laptop without typing a password.
+    hint: |
+      `ssh-keygen -t ed25519` creates the key. `ssh-copy-id student@10.0.0.10` copies the public key and asks for the password once
+      (it is `student`). Test with `ssh student@10.0.0.10`.
+    check:
+      on: laptop
+      run: |
+        k=/home/student/.ssh/id_ed25519
+        [ -f "$k" ] && [ -f "$k.pub" ] || { echo "There is no ed25519 key pair in ~/.ssh on laptop yet."; exit 1; }
+        out=$(su - student -c "ssh -o BatchMode=yes -o PreferredAuthentications=publickey -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=8 student@10.0.0.10 whoami" 2>&1 </dev/null)
+        [ "$out" = student ] || { echo "Signing in to server with your key does not work yet."; exit 1; }
+        exit 0
+  - title: Turn off password sign-in
+    text: |
+      Now that keys work, the SSH server on **server** can refuse passwords completely. Then an
+      attacker cannot guess a password at all. Change the SSH server so that it accepts keys only. Your key sign-in from
+      **laptop** must keep working.
+    hint: |
+      The setting is `PasswordAuthentication no` in `/etc/ssh/sshd_config`. Programs read their
+      configuration only when they start, so run `sudo rc-service sshd restart`. Keep your current
+      session open and test from a new one.
+    points: 2
+    check:
+      on: laptop
+      run: |
+        o="-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=8"
+        ask=$(mktemp); printf '#!/bin/sh\necho student\n' > $ask; chmod 755 $ask
+        out=$(SSH_ASKPASS=$ask SSH_ASKPASS_REQUIRE=force ssh $o -o NumberOfPasswordPrompts=1 -o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive student@10.0.0.10 whoami 2>&1 </dev/null)
+        rm -f $ask
+        grep -qi "refused\|timed out\|No route" <<<"$out" && { echo "The SSH server on server is not answering."; exit 1; }
+        [ "$out" = student ] && { echo "The server still lets someone sign in with a password."; exit 1; }
+        out=$(su - student -c "ssh $o -o BatchMode=yes student@10.0.0.10 whoami" 2>&1 </dev/null)
+        [ "$out" = student ] || { echo "Password sign-in is off, but signing in with your key no longer works."; exit 1; }
+        exit 0
+  - title: Find the secrets
+    text: |
+      Secrets must not sit in files. On **server**, the application in `/srv/app` is kept in Git. Someone
+      committed a database password and later "removed" it in a newer commit. Find that old password
+      and write it in a file called `old-password.txt` in your home folder. Next, a backup script
+      somewhere on the server still has a different password in plain text. Write the full path of
+      that file in `leaky-file.txt` in your home folder. Then fix it: remove the password from the
+      file, or make the file readable only by its owner.
+
+      The lesson: deleting a line does not remove it from Git history. The right real-world response to
+      a leaked password is to **change it** (rotate it), not only to hide it.
+    hint: |
+      `git log -p` in `/srv/app` shows every change, including removed lines. To search for plain
+      text passwords use `sudo grep -ril password /usr/local /etc /opt /home`. `chmod 700 FILE` makes a file private.
+    points: 2
+    check:
+      on: server
+      run: |
+        f=/home/student/old-password.txt
+        [ -f "$f" ] || { echo "There is no old-password.txt in your home folder yet."; exit 1; }
+        tr -s ' \t\r\n' '\n\n\n\n' < "$f" | grep -qx '{{dbpw}}' || { echo "old-password.txt does not contain the password that is hidden in the Git history."; exit 1; }
+        g=/home/student/leaky-file.txt
+        [ -f "$g" ] || { echo "There is no leaky-file.txt in your home folder yet."; exit 1; }
+        p=$(tr -d '\r\n' < "$g" | sed 's/^ *//; s/ *$//')
+        [ -n "$p" ] && [ -f "$p" ] || { echo "leaky-file.txt must contain the path of an existing file."; exit 1; }
+        [ "$(readlink -f "$p")" = /usr/local/sbin/{{bkname}}.sh ] || { echo "That file is not the one that holds a plain-text password."; exit 1; }
+        if grep -q '{{bkpw}}' "$p"; then
+          m=$(stat -c %A "$p")
+          [ "${m:4:1}" = - ] && [ "${m:7:1}" = - ] && [ "${m:8:1}" = - ] || { echo "The file still holds the password and other users can read it. Remove the password or limit who can read the file."; exit 1; }
+        fi
+        exit 0

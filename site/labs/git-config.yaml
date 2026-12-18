@@ -1,0 +1,307 @@
+title: "Git: configuration as code"
+course: Linux
+level: Beginner
+minutes: 40
+summary: Manage a web server's configuration from a Git repository, undo a bad change, branch and merge, and let the server update itself.
+vars:
+  port: { min: 8000, max: 8499 }
+  newport: { min: 9000, max: 9499 }
+  site: { pick: ["Maple Bakery", "Blue Harbor Books", "Sunrise Bikes", "Cedar Pet Shop", "Lakeside Tea House"] }
+  word: { pick: [Bonjour, Hola, Ahoy, Salut, Aloha, Ciao] }
+  editor: { pick: ["Priya Nair", "Tomas Lind", "Amara Okoye", "Mei Tanaka"] }
+  hours: { pick: ["9am-5pm", "8am-6pm", "10am-4pm", "7am-3pm"] }
+machines:
+  desk:
+    ip: 10.0.0.10/24
+    setup: |
+      # The SSH keys in this file are for these lab machines only. They protect nothing.
+      git config --system safe.directory '*'
+      install -d -m 700 -o student -g users /home/student/.ssh
+      cat > /home/student/.ssh/id_ed25519 <<'EOT'
+      -----BEGIN OPENSSH PRIVATE KEY-----
+      b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW
+      QyNTUxOQAAACC395+oCJ7q9eWSYyUWjOmC1OirBmu95ecaNjV6V9U6BwAAAJCgYTz3oGE8
+      9wAAAAtzc2gtZWQyNTUxOQAAACC395+oCJ7q9eWSYyUWjOmC1OirBmu95ecaNjV6V9U6Bw
+      AAAEAuvteFvXIBbLOoIIj/XnoEqpX9eEVJ0FcKW+X8kpARRrf3n6gInur15ZJjJRaM6YLU
+      6KsGa73l5xo2NXpX1ToHAAAADGN5YmVybGFiLWdpdAE=
+      -----END OPENSSH PRIVATE KEY-----
+      EOT
+      chown student:users /home/student/.ssh/id_ed25519
+      chmod 600 /home/student/.ssh/id_ed25519
+      echo 'hub ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIqdY9eLtOhpuYcgj/Qw/kj32pXhJxLznYiB9JihtCml' > /etc/ssh/ssh_known_hosts
+      cat > /etc/ssh/ssh_config.d/lab.conf <<'EOT'
+      Host hub
+          User git
+          IdentityFile /home/student/.ssh/id_ed25519
+          IdentitiesOnly yes
+      EOT
+  hub:
+    ip: 10.0.0.20/24
+    setup: |
+      git config --system safe.directory '*'
+      # the git account: it may only run git commands
+      adduser -D -s /usr/bin/git-shell git
+      sed -i 's/^git:!:/git:*:/' /etc/shadow
+      install -d -m 700 -o git -g git /home/git/.ssh
+      echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILf3n6gInur15ZJjJRaM6YLU6KsGa73l5xo2NXpX1ToH cyberlab-git' > /home/git/.ssh/authorized_keys
+      chown git:git /home/git/.ssh/authorized_keys
+      chmod 600 /home/git/.ssh/authorized_keys
+      # ssh server with a fixed ed25519 host key
+      cat > /etc/ssh/ssh_host_ed25519_key <<'EOT'
+      -----BEGIN OPENSSH PRIVATE KEY-----
+      b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW
+      QyNTUxOQAAACCKnWPXi7ToabmHII/0MP5I99qV4ScS852IgfSYobQppQAAAIjsXOXG7Fzl
+      xgAAAAtzc2gtZWQyNTUxOQAAACCKnWPXi7ToabmHII/0MP5I99qV4ScS852IgfSYobQppQ
+      AAAEAl0j4tweL+XaFI9e2xUGF+WJDq48bpV9sGdtrxlUGGHYqdY9eLtOhpuYcgj/Qw/kj3
+      2pXhJxLznYiB9JihtCmlAAAAA2h1YgEC
+      -----END OPENSSH PRIVATE KEY-----
+      EOT
+      chmod 600 /etc/ssh/ssh_host_ed25519_key
+      echo 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIqdY9eLtOhpuYcgj/Qw/kj32pXhJxLznYiB9JihtCml hub' > /etc/ssh/ssh_host_ed25519_key.pub
+      rc-update -q add sshd default
+      rc-service sshd start >/dev/null 2>&1
+      # the central repository, with some history written by colleagues
+      work=$(mktemp -d)
+      cd $work
+      git init -q -b main .
+      c() {  # name, email, date, message
+        GIT_AUTHOR_NAME="$1" GIT_AUTHOR_EMAIL="$2" GIT_AUTHOR_DATE="$3" \
+        GIT_COMMITTER_NAME="$1" GIT_COMMITTER_EMAIL="$2" GIT_COMMITTER_DATE="$3" git commit -q -m "$4"
+      }
+      cat > site.conf <<'EOT'
+      server {
+          listen {{port}};
+          server_name _;
+          root /var/www/site;
+          index index.html;
+      }
+      EOT
+      cat > index.html <<'EOT'
+      <h1>{{site}}</h1>
+      <p>Hello! Welcome to {{site}}.</p>
+      EOT
+      git add site.conf index.html
+      c "Dana Reyes" dana@example.org "2026-11-02T09:15:00+00:00" "Add web server config and home page"
+      cat > apply.sh <<'EOT'
+      #!/bin/sh
+      # Copies the files of this repository into place and reloads nginx, but only if something changed.
+      # Run it as root, for example: sudo ./apply.sh
+      [ "$(id -u)" = 0 ] || { echo "apply.sh must run as root."; exit 1; }
+      cd "$(dirname "$0")" || exit 1
+      changed=0
+      put() {
+        if ! cmp -s "$1" "$2"; then
+          mkdir -p "$(dirname "$2")"
+          cp "$1" "$2"
+          changed=1
+        fi
+      }
+      put site.conf /etc/nginx/http.d/site.conf
+      put index.html /var/www/site/index.html
+      if [ "$changed" = 0 ]; then
+        echo "Nothing changed."
+        exit 0
+      fi
+      nginx -t || { echo "The new configuration is not valid. nginx was not reloaded."; exit 1; }
+      if rc-service nginx status >/dev/null 2>&1; then
+        rc-service nginx reload
+      else
+        rc-service nginx start
+      fi
+      echo "Applied."
+      EOT
+      chmod +x apply.sh
+      git add apply.sh
+      c "Dana Reyes" dana@example.org "2026-11-04T14:30:00+00:00" "Add apply.sh to copy the files into place"
+      sed -i 's/Hello!/{{word}}!/' index.html
+      git add index.html
+      c "{{editor}}" editor@example.org "2026-11-09T11:05:00+00:00" "Update welcome text"
+      echo '<p><small>Page kept by the IT team.</small></p>' >> index.html
+      git add index.html
+      c "Dana Reyes" dana@example.org "2026-11-12T16:40:00+00:00" "Add footer to the home page"
+      cat > site.conf <<'EOT'
+      server {
+          listen {{port}};
+          server_name _;
+          root /var/www/site;
+          index index.html;
+          gzip on
+          gzip_min_length 256;
+      }
+      EOT
+      git add site.conf
+      c "Sam Whitlock" sam@example.org "2026-11-16T17:55:00+00:00" "Tune gzip compression"
+      git init -q --bare -b main /srv/git/site.git
+      git push -q /srv/git/site.git main
+      chown -R git:git /srv/git
+      cd /
+      rm -rf $work
+  web:
+    ip: 10.0.0.30/24
+    setup: |
+      git config --system safe.directory '*'
+      install -d -m 700 /root/.ssh
+      cat > /root/.ssh/id_ed25519 <<'EOT'
+      -----BEGIN OPENSSH PRIVATE KEY-----
+      b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW
+      QyNTUxOQAAACC395+oCJ7q9eWSYyUWjOmC1OirBmu95ecaNjV6V9U6BwAAAJCgYTz3oGE8
+      9wAAAAtzc2gtZWQyNTUxOQAAACC395+oCJ7q9eWSYyUWjOmC1OirBmu95ecaNjV6V9U6Bw
+      AAAEAuvteFvXIBbLOoIIj/XnoEqpX9eEVJ0FcKW+X8kpARRrf3n6gInur15ZJjJRaM6YLU
+      6KsGa73l5xo2NXpX1ToHAAAADGN5YmVybGFiLWdpdAE=
+      -----END OPENSSH PRIVATE KEY-----
+      EOT
+      chmod 600 /root/.ssh/id_ed25519
+      echo 'hub ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIqdY9eLtOhpuYcgj/Qw/kj32pXhJxLznYiB9JihtCml' > /etc/ssh/ssh_known_hosts
+      cat > /etc/ssh/ssh_config.d/lab.conf <<'EOT'
+      Host hub
+          User git
+          IdentityFile /root/.ssh/id_ed25519
+          IdentitiesOnly yes
+      EOT
+      mkdir -p /run/nginx
+      rc-update -q add nginx default
+      rc-service nginx start >/dev/null 2>&1
+intro: |
+  Many teams do not edit configuration files on the server by hand. They keep the files in a
+  **Git repository** and let the server take its files from there. This is called
+  **configuration as code**. You get a history of every change (who, when and why), you can
+  compare versions, and you can undo a mistake safely.
+
+  You have three machines. **desk** is your workstation. **hub** is the Git server: it holds the
+  central repository `/srv/git/site.git`. **web** runs the `nginx` web server for the company
+  site. The repository holds the nginx configuration (`site.conf`), the home page
+  (`index.html`) and a script `apply.sh` that copies those files into place on the server and
+  reloads nginx when something changed.
+
+  The login keys are already set up, so **desk** and **web** can reach the repository without a
+  password with the address `git@hub:/srv/git/site.git`. You are `student` on every machine and
+  can use `sudo` without a password. Work in the home folder on **desk** unless a task says
+  otherwise.
+tasks:
+  - title: Clone the repository and read its history
+    text: |
+      On **desk**, copy the repository to your home folder (it will be a folder called `site`)
+      and tell Git who you are, so your changes carry your name and e-mail address.
+
+      Then read the history. A colleague changed the greeting on the home page. Write the short
+      commit ID (at least the first 7 characters) of that commit in a file called `answer.txt`
+      in your home folder.
+    hint: |
+      `git clone git@hub:/srv/git/site.git`, then `git config --global user.name "Your Name"` and
+      `git config --global user.email you@example.org`. Inside the folder, `git log --oneline`
+      lists the commits, and `git show ID` shows what one commit changed.
+    check:
+      on: desk
+      run: |
+        s=/home/student/site
+        su - student -c "git -C $s rev-parse --is-inside-work-tree" >/dev/null 2>&1 || { echo "There is no clone of the repository in ~/site yet."; exit 1; }
+        su - student -c "git -C $s remote get-url origin" 2>/dev/null | grep -q 'hub.*site.git' || { echo "~/site is not a clone of the repository on hub."; exit 1; }
+        n=$(su - student -c "git config --global user.name" 2>/dev/null); e=$(su - student -c "git config --global user.email" 2>/dev/null)
+        [ -n "$n" ] && [ -n "$e" ] || { echo "Git does not know your name and e-mail address yet."; exit 1; }
+        f=/home/student/answer.txt
+        [ -f "$f" ] || { echo "There is no answer.txt in your home folder yet."; exit 1; }
+        want=$(su - student -c "git -C $s log --all --format=%H --grep='^Update welcome text'" 2>/dev/null)
+        [ -n "$want" ] || { echo "Check could not read the repository in ~/site."; exit 1; }
+        for w in $(tr -c '0-9a-fA-F' ' ' < "$f" | tr 'A-F' 'a-f'); do
+          [ ${#w} -ge 7 ] && case "$want" in "$w"*) exit 0;; esac
+        done
+        echo "answer.txt does not contain the ID of the commit that changed the greeting."
+        exit 1
+  - title: Undo a bad commit
+    text: |
+      The last deploy failed: someone pushed a change and `nginx -t` now reports an error in the
+      configuration. Find the bad commit in the history of your clone, and **undo it with a new
+      commit**. Do not erase it from the history. Then send your fix to **hub**.
+    hint: |
+      `git log -p -3` shows the last commits with their changes. `git revert ID` creates a new
+      commit that undoes an older one. Then `git push`.
+    points: 2
+    check:
+      on: hub
+      run: |
+        g="git --git-dir=/srv/git/site.git"
+        bad=$($g log main --format=%H --author='Sam Whitlock' 2>/dev/null | head -1)
+        [ -n "$bad" ] || { echo "The bad commit has disappeared from the history. Undo it with a new commit instead of erasing it."; exit 1; }
+        t=$(mktemp -d)
+        $g show main:site.conf > $t/site.conf
+        printf 'pid %s/pid;\nerror_log stderr;\nevents {}\nhttp { access_log off; include %s/site.conf; }\n' $t $t > $t/nginx.conf
+        out=$(nginx -t -c $t/nginx.conf 2>&1); rc=$?
+        rm -rf $t
+        [ $rc = 0 ] || { echo "The configuration on hub (main branch) still fails nginx -t."; exit 1; }
+        $g log main --format=%B 2>/dev/null | grep -q "This reverts commit $bad" || { echo "The configuration is fine, but no commit on main undoes the bad commit with git revert."; exit 1; }
+  - title: Change a setting and push it
+    text: |
+      The company moves the site to port **{{newport}}**. Change the `listen` line in
+      `site.conf`, commit the change with a short message that says why, and push it to
+      **hub**.
+    hint: |
+      Edit `site.conf`, then `git status` and `git diff` show what you changed. Use
+      `git commit -am "message"` and `git push`. If the push is refused, run `git pull` first.
+    check:
+      on: hub
+      run: |
+        g="git --git-dir=/srv/git/site.git"
+        $g show main:site.conf 2>/dev/null | grep -Eq '^\s*listen\s+{{newport}}\s*;' || { echo "The site.conf on hub (main branch) does not listen on port {{newport}} yet."; exit 1; }
+        $g show main:site.conf | grep -Eq '^\s*listen\s+{{port}}\s*;' && { echo "site.conf still has the old port."; exit 1; }
+        a=$($g log main --format=%an -S'listen {{newport}}' | tail -1)
+        case "$a" in "Dana Reyes"|"Sam Whitlock"|"{{editor}}") echo "The change is not committed under your own name."; exit 1;; esac
+        exit 0
+  - title: Apply the repository on the web server
+    text: |
+      Now the web server must use the new version. On **web**, copy the repository to
+      `/opt/site` and run `apply.sh` from it (it needs `root`). The company site must then
+      answer on port {{newport}} and show the right home page.
+    hint: |
+      `sudo git clone git@hub:/srv/git/site.git /opt/site`, then `sudo /opt/site/apply.sh`.
+      If something fails, read the message: `apply.sh` runs `nginx -t` before it reloads.
+    check:
+      - on: web
+        run: |
+          [ -d /opt/site/.git ] || { echo "There is no clone of the repository in /opt/site on web yet."; exit 1; }
+      - on: desk
+        run: |
+          out=$(curl -m 8 -s http://10.0.0.30:{{newport}}/) || { echo "The web server does not answer on port {{newport}} yet."; exit 1; }
+          grep -q '{{word}}' <<<"$out" || { echo "The web server answers, but the home page is not the current one."; exit 1; }
+          grep -q '{{site}}' <<<"$out" || { echo "The home page does not show the site name."; exit 1; }
+  - title: Work on a branch and merge it
+    text: |
+      A **branch** lets you try a change without touching the main line. On **desk**, create a
+      branch called `banner`, add a line `<p>Open {{hours}}</p>` to `index.html` on that
+      branch, and commit it. Then merge the branch into `main` and push `main` to **hub**.
+    hint: |
+      `git switch -c banner` creates and enters the branch. After committing, `git switch main`
+      and `git merge banner`. `git branch` lists your branches.
+    check:
+      on: desk
+      run: |
+        s=/home/student/site
+        su - student -c "git -C $s rev-parse --verify -q refs/heads/banner" >/dev/null 2>&1 || { echo "There is no branch called banner in ~/site yet."; exit 1; }
+        su - student -c "git -C $s merge-base --is-ancestor banner main" || { echo "The banner branch is not merged into main yet."; exit 1; }
+        out=$(su - student -c "git -C $s ls-remote origin refs/heads/main" 2>&1) || { echo "Check could not reach hub."; exit 1; }
+        top=$(awk '{print $1}' <<<"$out")
+        su - student -c "git -C $s show $top:index.html" 2>/dev/null | grep -qF '{{hours}}' || { echo "The main branch on hub does not have the new line in index.html yet."; exit 1; }
+  - title: Let the web server update itself
+    text: |
+      Signing in to **web** after every change is not how it is done. Make **web** pull by
+      itself: add a job to the crontab of `root` on **web** that runs every minute, updates
+      `/opt/site` from **hub** and runs `apply.sh`. Then push a small change from **desk** and
+      see it appear on the web server without touching **web** again.
+    hint: |
+      The crontab line is `* * * * * COMMAND`. The command can be
+      `cd /opt/site && git pull -q && ./apply.sh`. Use `sudo crontab -e`, or
+      `echo 'LINE' | sudo crontab -` to replace the crontab. `sudo crontab -l` shows it.
+    points: 2
+    check:
+      on: web
+      timeout: 60
+      run: |
+        # Runs the student's command as root, exactly what cron would do within a minute anyway.
+        line=$(crontab -l 2>/dev/null | grep -vE '^\s*#' | grep 'apply.sh' | grep 'git' | grep 'pull' | grep -E '^\s*(\*|\*/1)\s+\*\s+\*\s+\*\s+\*\s' | head -1)
+        [ -n "$line" ] || { echo "Root's crontab on web has no job that runs every minute, pulls with git and runs apply.sh."; exit 1; }
+        cmd=$(awk '{ $1=$2=$3=$4=$5=""; sub(/^ +/, ""); print }' <<<"$line")
+        out=$(env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root SHELL=/bin/sh timeout 40 sh -c "$cmd" 2>&1) || { echo "The command in the crontab fails: $(tail -1 <<<"$out")"; exit 1; }
+        want=$(git ls-remote git@hub:/srv/git/site.git refs/heads/main 2>/dev/null | awk '{print $1}')
+        [ -n "$want" ] || { echo "Check could not reach hub."; exit 1; }
+        have=$(git -C /opt/site rev-parse HEAD 2>/dev/null)
+        [ "$have" = "$want" ] || { echo "After the job runs, /opt/site on web is still not at the latest commit of hub."; exit 1; }
+        curl -m 8 -s http://127.0.0.1:{{newport}}/ | cmp -s - /opt/site/index.html || { echo "The web server does not serve the latest home page."; exit 1; }
