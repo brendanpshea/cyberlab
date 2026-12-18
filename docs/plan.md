@@ -1,6 +1,6 @@
 # Plan: CyberLab for intro Linux, networking and cybersecurity
 
-Written December 17, 2026. The goal is enough labs for about one a week in each of three courses:
+Written December 17, 2026. Last updated December 18. The goal is enough labs for about one a week in each of three courses:
 COMP 1010 Linux Operating System, COMP 1080 Networking Protocols and Analysis, and COMP 2048
 Introduction to Cybersecurity.
 
@@ -17,8 +17,10 @@ Introduction to Cybersecurity.
   everything works. They reach the site once a new image is built and published.
 - **Some topics belong elsewhere:** Windows, Rocky Linux, Cisco IOS, Wi-Fi radio, cabling, and
   large security tools such as a full SIEM.
-- **Recommended order:** write the labs that need nothing new, try Debian early, then do all image
-  changes in one batch. Run one lab with a real class before writing the rest.
+- **Where things stand:** steps 1, 2 and 4 of the [order of work](#order-of-work) are done except
+  for the parts that need a person or the Windows computer. Next is
+  [building and publishing the images](#next-on-the-windows-computer), then running one lab with a
+  real class before writing the rest.
 
 ## Which exams to aim for
 
@@ -240,9 +242,31 @@ computing: large scans, RSA key generation, password cracking at scale, and long
 4. **One image rebuild.** The recipe is ready as of December 18: packages and second disk were
    tried on a test image. Still to do, on the Windows computer: build both images, publish them, and
    commit `site/vm/image.json` and `site/vm/debian.json` (see the README).
-5. **Labs that depend on it**: L7 to L10, L12, N7, N12, N14, S6, S8 to S11.
+5. **Labs that depend on it**, once the images are published: L7 to L10, L12, N7, N12, N14, S6, S8 to S11.
 6. **The rest**: written questions with S12, then L6, L11, N3, N6, N10, N11, N13, S5, and the capstones
    L13, N15 and S13.
+
+### Next, on the Windows computer
+
+Nothing below could be done from the development server, which cannot upload release files.
+
+1. **Build the Alpine image:** `powershell -ExecutionPolicy Bypass -File image/build-all.ps1`.
+   The full build was not run after the packages were added. They were installed on top of a copy
+   of the current image instead, so watch this first build for errors.
+2. **Check it:** `node tools/test-disk.mjs`, `node tools/try-packages.mjs`, and
+   `node tools/test-lab.mjs --all` with all the answer keys in `solutions/`. The seven older labs
+   have not been run against the new image.
+3. **Publish it:** `node tools/image.mjs publish`, then commit `site/vm/image.json`. Saved labs from
+   the old image stop opening, so do it between classes.
+4. **Build the Debian image**, after the Alpine one, because it copies the Alpine kernel:
+   `powershell -ExecutionPolicy Bypass -File image/debian/build-all.ps1`. This script has never
+   been run. The Linux steps it wraps (`image/debian/build.sh`) have.
+5. **Check and publish Debian:** `node tools/debian-trial.mjs one`, `node tools/test-disk.mjs debian`,
+   then `node tools/image.mjs publish debian` and commit `site/vm/debian.json`.
+6. **Time Debian in Chrome on a classroom computer:** start a two-machine lab with `image: debian`
+   and time `systemctl status` and `sudo apt install -y figlet` against the targets in
+   [Debian trial](#debian-trial).
+7. **Work through the nine pilot labs once in a browser.**
 
 Every lab follows the same rule as today: the automated test must show each task failing at first and
 passing once solved, and then a person works through it once in a browser.
