@@ -6,7 +6,7 @@ import { toBase64 } from "./agent.js";
 export const MAX_BYTES = 48000; // the agent returns at most 64 KB of output
 
 // Runs a bash script as student, or as root through the student's sudo.
-function asStudent(agent, script, sudo, timeout = 30) {
+export function asStudent(agent, script, sudo, timeout = 30) {
   return agent.run(`f=$(mktemp /tmp/.edit.XXXXXX); chmod 644 "$f"
 printf %s '${toBase64(script)}' | base64 -d > "$f"
 su student -s /bin/bash -c "cd; ${sudo ? "sudo -n " : ""}bash $f" 2>&1; rc=$?; rm -f "$f"; exit $rc`, timeout);

@@ -8,6 +8,7 @@ vars:
   role: { pick: [reader, editor, auditor, intern] }
   pw: { token: 8 }
   flag: { token: 8 }
+browser: true
 machines:
   attacker: { ip: 10.0.0.20/24 }
   web:
@@ -64,6 +65,11 @@ intro: |
   - A word in CAPITALS in an example is a placeholder: replace it with your own value.
   - `curl` is a program that fetches a web address and prints the answer. The PHP server reads the
     files again on every request, so a saved change takes effect at once.
+  - The **Web browser** button opens a small browser that runs on the machine whose tab is selected.
+    On **attacker**, type an address such as `http://10.0.0.10:{{port}}/index.php?name=guest` and
+    press Enter to see the page as a visitor would. You can type an attack straight into the
+    address; the browser encodes spaces and quotes for you. The tasks still ask for `curl` commands
+    that save their answer in a file.
 tasks:
   - title: Use the page normally
     text: |

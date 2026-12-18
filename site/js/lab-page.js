@@ -5,6 +5,7 @@ import { browserVm, loadImage } from "./browser-vm.js";
 import { createTerminal, PORTS } from "./terminals.js";
 import { createPacketViewer } from "./packet-viewer.js";
 import { createEditor } from "./editor.js";
+import { createBrowser } from "./browser.js";
 import { historyScript, makeReport, parseHistory } from "./report.js";
 import * as store from "./store.js";
 
@@ -120,6 +121,7 @@ function runLab(app, lab, student, image, saved) {
     }
     const view = views.get(name);
     if (!editorElement.hidden) showEditor();
+    if (!browserElement.hidden) showBrowser();
     for (const b of layoutButtons) b.setAttribute("aria-pressed", b.value === view.layout);
     view.terminals.forEach((t, i) => { t.element.hidden = view.layout !== "both" && view.layout !== String(i + 1); });
     requestAnimationFrame(() => {
@@ -163,6 +165,24 @@ function runLab(app, lab, student, image, saved) {
     },
   }, "File editor");
   editorButton.setAttribute("aria-pressed", false);
+
+  // --- web browser: labs with "browser: true" get a window that shows pages as a user of the
+  // current machine would see them. One for each machine, made when first used.
+  const browserElement = h("div.browsing", { hidden: true });
+  function showBrowser() {
+    const view = views.get(current);
+    view.browser ??= createBrowser(session, current);
+    browserElement.replaceChildren(view.browser.element);
+    view.browser.show();
+  }
+  const browserButton = lab.browser && h("button", {
+    onclick: () => {
+      browserElement.hidden = !browserElement.hidden;
+      browserButton.setAttribute("aria-pressed", !browserElement.hidden);
+      if (browserElement.hidden) show(current); else showBrowser();
+    },
+  }, "Web browser");
+  if (browserButton) browserButton.setAttribute("aria-pressed", false);
 
   // --- network traffic
   const trafficElement = h("div.traffic", { hidden: true });
@@ -338,8 +358,8 @@ function runLab(app, lab, student, image, saved) {
       h("ol.tasks", {}, cards.map((c) => c.card))),
     divider,
     h("section.work", { "aria-label": "Machines" },
-      h("div.workbar", {}, tabs, h("span.space"), layouts, editorButton, cablesButton, trafficButton, h("button", { onclick: powerCycle }, "Restart machine")),
-      cablesElement, editorElement, panes, trafficElement));
+      h("div.workbar", {}, tabs, h("span.space"), layouts, editorButton, browserButton, cablesButton, trafficButton, h("button", { onclick: powerCycle }, "Restart machine")),
+      cablesElement, editorElement, browserElement, panes, trafficElement));
 
   divider.onpointerdown = (event) => {
     divider.setPointerCapture(event.pointerId);

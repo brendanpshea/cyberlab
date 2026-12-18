@@ -36,6 +36,7 @@ machines:                     # 1 to 4 machines, shown as tabs in this order
 hosts: false                  # optional: do not put the machines' names in /etc/hosts
 hubs: [lan]                   # optional: this network shows every frame to every machine
 cables: true                  # optional: a Cables button lets the student unplug any network card
+browser: true                 # optional: a Web browser button (see "Web browser" below)
 
 intro: |                      # Markdown, shown above the tasks
 tasks:
@@ -64,6 +65,26 @@ tasks:
 A task with questions passes when its checks pass, every checked answer is right, and every written
 answer is filled in. Answers go into the report, and the report reader marks written ones "read
 this", so the teacher can take points back. The answers are in the public lab file, like the checks.
+
+**Web browser:** with `browser: true` the lab shows a **Web browser** button. It opens a small
+browser panel above the terminals, one per machine, for the machine whose tab is selected. Each
+page is fetched with `curl` as `student` **inside that machine**, so the request is real lab
+traffic: it uses the machine's routes, DNS, hosts file and trusted certificates, and it shows up
+in Network traffic and in the server's log. The panel has an address bar, Back, Forward and Reload, a badge ("Not
+secure", "Secure" or "Certificate error"; a click shows the certificate), a **Page source** button
+and a status line (status code, size, server address, redirects). Links and forms (GET and POST)
+work, cookies are kept in `/tmp/.browser/cookies` on the machine until **Clear cookies**, and
+style sheets, scripts and up to 16 images of a page are loaded the same way. Certificate faults
+give a warning page that names the fault, with "Show the certificate" and "Go on anyway (not
+safe)"; a refused port, an unknown name or a timeout gives a plain notice.
+
+Limits to know when you write a lab for it: the page's own scripts run (so a cross-site scripting
+attack shows), but they are shut in a sandbox and cannot make requests of their own (`fetch`,
+`XMLHttpRequest`, web sockets) or move the page by script; only clicks on links and form sends
+load a new page. A page is cut after about 1.2 MB. There are no file uploads, frames inside
+pages, or HTTP sign-in boxes. Checks cannot see what the student did in the browser, except
+through what it leaves behind (the server's log, the cookie file), so keep asking for a command
+or a saved file where you need proof. Teach the button in the intro, as you would the File editor.
 
 **Cables:** with `cables: true` the lab shows a **Cables** button with one box per network card.
 Unticking one cuts that card off the switch: the machine still thinks its link is up, as with a

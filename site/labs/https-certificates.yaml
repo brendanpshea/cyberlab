@@ -12,6 +12,7 @@ vars:
   alias: { pick: [www, info, home, start, welcome] }
   days: { pick: ["45", "60", "75", "90"] }
   tag: { token: 6 }
+browser: true
 machines:
   client:
     ip: 10.0.0.10/24
@@ -200,6 +201,11 @@ intro: |
   - To edit a file, click the **File editor** button, type the path, click **Open**, change the text
     and click **Save** (tick **Use sudo** for system files).
   - A word in CAPITALS in an example is a placeholder: replace it with your own value.
+  - The **Web browser** button opens a small browser that runs on the machine whose tab is selected.
+    Type an address such as `https://{{good}}.lab/` and press Enter. It shows what a person would
+    see: the page, a "Not secure" or "Secure" badge, or a certificate warning. Click the badge to
+    read the certificate. The tasks are checked from your `curl` and `openssl` work, so use the
+    browser to look, not instead of the commands.
 tasks:
   - title: Trust the organisation's CA
     text: |

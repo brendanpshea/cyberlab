@@ -514,6 +514,13 @@ computing: large scans, RSA key generation, password cracking at scale, and long
    is published. **Default since December 18.** Left: work through the labs in real browsers,
    including Firefox and Safari ([list](#running-the-labs-on-it)).
 
+9. **A web browser in the lab page.** Built on December 18: labs with `browser: true` get a
+   **Web browser** button whose pages are fetched by the lab machine itself
+   ([how it works and its limits](writing-labs.md)). It is switched on in N11
+   (`https-certificates`) and S7 (`web-flaws`), and was tested in headless Chromium on both engines.
+   Left: try it in a real browser, and decide which other labs should use it (a cross-site
+   scripting lab and a cookies-and-sessions lab would now be possible).
+
 ### Still to do by hand
 
 All three images were published from the Windows computer on December 18. These need a person:
