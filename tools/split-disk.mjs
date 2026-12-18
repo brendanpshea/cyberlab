@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import zlib from "node:zlib";
+import { SECOND_DISK } from "../site/js/vm-core.js";
 
 const CHUNK = 256 * 1024;
 const image = process.argv[2];
@@ -33,5 +34,5 @@ for (let at = 0; at < size; at += CHUNK) {
   fs.writeFileSync(path.join(out, `disk-${at}-${at + CHUNK}.img.zst`), packed);
 }
 fs.closeSync(fd);
-fs.writeFileSync(infoFile, JSON.stringify({ version, size, chunk: CHUNK }) + "\n");
+fs.writeFileSync(infoFile, JSON.stringify({ version, size, chunk: CHUNK, disk2: SECOND_DISK }) + "\n");
 console.log(`${size / CHUNK} pieces, ${(total / 1e6).toFixed(1)} MB compressed`);

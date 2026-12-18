@@ -1,14 +1,20 @@
 // One emulated machine. Runs in a browser worker or directly in Node.
+import { BlankDisk } from "./blank-disk.js";
+
 export const MEMORY_MB = 128;
+// Size of the empty second disk (/dev/sdb) that new images are made with.
+export const SECOND_DISK = 128 * 1024 * 1024;
 
 // The shape must be identical when making and restoring a snapshot.
-export function vmOptions({ wasm, bios, vgaBios, disk, state }) {
+// disk2: size in bytes of the empty second disk, if the image was made with one
+export function vmOptions({ wasm, bios, vgaBios, disk, disk2, state }) {
   return {
     ...wasm,
     memory_size: MEMORY_MB * 1024 * 1024,
     vga_memory_size: 1024 * 1024,
     bios, vga_bios: vgaBios,
     hda: disk,
+    ...(disk2 ? { hdb: new BlankDisk(disk2) } : {}),
     net_device: { type: "virtio" },
     preserve_mac_from_state_image: true,
     uart1: true, uart2: true,

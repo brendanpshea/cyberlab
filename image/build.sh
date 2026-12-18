@@ -37,7 +37,10 @@ find "$R/usr/local/sbin" "$R/etc/init.d/labnet" -type f -exec sed -i 's/\r$//' {
 cp "$HERE/packages.txt" "$HERE/repo-packages.txt" "$HERE/setup.sh" "$R/root/"
 sed -i 's/\r$//' "$R/root/"*
 if [ -n "$KERNEL" ]; then mkdir "$R/root/kernel"; cp -r "$KERNEL/." "$R/root/kernel/"; fi
-linux32 chroot "$R" /bin/sh /root/setup.sh
+# Behind a proxy that inspects HTTPS, apk must trust the proxy's certificate while building.
+if [ -n "${SSL_CERT_FILE:-}" ]; then cp "$SSL_CERT_FILE" "$R/root/build-ca.crt"; CA=/root/build-ca.crt; fi
+SSL_CERT_FILE=${CA:-} linux32 chroot "$R" /bin/sh /root/setup.sh
+rm -f "$R/root/build-ca.crt"
 rm -rf "$R/root/kernel"
 rm -f "$R/root/"{packages.txt,repo-packages.txt,setup.sh}
 

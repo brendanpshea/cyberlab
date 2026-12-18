@@ -75,6 +75,10 @@ programs about twice as fast as the stock ones.
 
 Saved labs from the old image can no longer be opened, so do it between classes.
 
+After a rebuild, `node tools/test-disk.mjs` checks the empty second disk and
+`node tools/try-packages.mjs` tries the larger programs (OSPF, WireGuard, LVM, Suricata and others)
+on real lab machines.
+
 ### The Debian machine
 
 Labs with `image: debian` run Debian 12 with systemd and `apt`. Its recipe is in `image/debian/`. It

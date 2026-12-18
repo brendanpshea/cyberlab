@@ -12,8 +12,9 @@ Introduction to Cybersecurity.
   systemd. Linux+ and most employers expect both, so COMP 1010 needs a second, Debian-based
   machine. A Debian 12 machine was tried on December 18 and met all four targets on a development
   computer. It still has to be timed on a classroom computer.
-- **Debian would cover 3 labs. The other 11 need small additions:** one batch of packages, a blank second disk, and written
-  questions.
+- **Debian covers 3 labs. The other 11 need small additions:** one batch of packages, a blank second
+  disk, and written questions. The packages and the disk were built and tried on December 18, and
+  everything works. They reach the site once a new image is built and published.
 - **Some topics belong elsewhere:** Windows, Rocky Linux, Cisco IOS, Wi-Fi radio, cabling, and
   large security tools such as a full SIEM.
 - **Recommended order:** write the labs that need nothing new, try Debian early, then do all image
@@ -123,8 +124,8 @@ Size is relative effort: S, M or L.
 | | Item | Unlocks | Size |
 |---|---|---|---|
 | 1 | **Debian machine.** Trial passed; see below. Left to do: publish the image, time it in a classroom. | L7, L8, L10 | S |
-| 2 | **Package batch.** See below. | 10 labs | S |
-| 3 | **Blank second disk** on each machine, kept in saved work. Loop devices are the fallback. | L9 | M |
+| 2 | **Package batch.** Tried and added to the recipe; see below. Left to do: build and publish the image. | 10 labs | Done |
+| 3 | **Blank second disk** on each machine, kept in saved work. Done: every machine made from a new image has an empty 128 MB disk, `/dev/sdb`. It uses the computer's memory only for what the student writes to it. `node tools/test-disk.mjs` checks it. | L9 | Done |
 | 4 | **Written questions** in the lab panel: short answers and multiple choice, included in the report. Some can be checked automatically, others are read by the instructor. | S12, and "explain why" questions everywhere | M |
 | 5 | **Course pages**: labs grouped by course and week. Done: the home page lists the courses, and each course page lists its labs in order. Week numbers are optional in `site/labs/index.yaml` and none are set yet. | All | Done |
 | 6 | **Keep images out of git.** Done: images are stored as GitHub release files, so a rebuild no longer makes the repository bigger. | Frequent rebuilds | Done |
@@ -168,24 +169,31 @@ The Debian image is not published yet, so no lab can use it. To publish it, buil
 
 ### Package batch
 
-All of these are available for our version of Alpine. The sizes are what each adds to the disk, which
-has 318 MB free.
+Every program in the batch was installed and tried on December 18, on lab machines at our speed and
+in 128 MB of memory. All of them work. They are in `image/packages.txt` and add 115 MB to the disk,
+which leaves 202 MB free. `node tools/try-packages.mjs` repeats the trial.
 
-| For | Packages | MB |
-|---|---|---|
-| L9, S11 | lvm2, mdadm, parted, sfdisk, cryptsetup, quota-tools | 7 |
-| L12 | git | 7 |
-| N7 | frr | 22 |
-| N12 | rsyslog, logrotate, net-snmp, iperf3 | 6 |
-| N14 | wireguard-tools | under 1 |
-| S6 | php84 with SQLite | 8 |
-| S8 | suricata or snort | 9 to 15 |
-| S9 | an ARP spoofing tool, still to be chosen: the usual ones are not packaged | ? |
-| S10 | sleuthkit, testdisk | 37 |
+| For | Packages | MB | What was tried, and how long it took |
+|---|---|---|---|
+| L9, S11 | lvm2, mdadm, parted, sfdisk, cryptsetup, quota-tools, dosfstools | 5 | On `/dev/sdb`: three partitions, 13 s. LVM volume made, formatted and extended, 3 s. RAID 1 made, then one disk failed, 2 s. Quota set, under 1 s. Encrypted volume, see below. |
+| L12 | git | 7 | First commit, branch and merge: about 1 s each |
+| N7 | frr | 21 | Two routers become OSPF neighbours and exchange routes. Starting `frr` takes 12 s, and the routers need 40 s to agree, as on real equipment. Uses 15 MB of memory. |
+| N12 | rsyslog, logrotate, net-snmp, iperf3 | 6 | Logs forwarded to a second machine, `snmpwalk` across the network, `iperf3` at 90 Mbit/s. Each service starts in about 4 s. |
+| N14 | wireguard-tools | under 1 | Keys, a tunnel between two machines and a ping through it: 5 s in all |
+| S6 | php84 with SQLite | 10 | A page with a SQL injection flaw, served by `php84 -S`. Starts in 2 s, answers in under 1 s. |
+| S8 | suricata | 16 | Starts in 3 s with one rule and writes an alert for a ping. Uses 25 MB of memory. Only our own rule was loaded; a large public rule set was not tried. |
+| S9 | nmap-nping | under 1 | `nping` sends forged ARP replies, and the victim then sends the gateway's traffic to the attacker. `arp-scan` shows the address claimed twice. |
+| S10 | sleuthkit, testdisk | 41 | A deleted file on a FAT disk image listed with `fls` and recovered with `icat`, under 1 s. `photorec` recovers files in 2 s. |
 
-Together that is roughly 100 MB, so the disk does not need to grow. **Only availability and size are
-known.** Each program must still be tried at our speed and in 128 MB of memory. The intrusion
-detection tools are the most doubtful. If neither fits, S8 can use `nftables` logging and `tcpdump`.
+Things a lab writer must know:
+
+- **Encrypted volumes are slow with the default settings.** `cryptsetup luksFormat` takes 45 s and
+  opening the volume 12 s. With `--pbkdf pbkdf2 --pbkdf-force-iterations 1000` both take about 4 s.
+  S11 should tell students to use those options and explain why real systems do not.
+- **Recovering deleted files works on FAT, not ext4.** `fls` did not list a deleted file on an ext4
+  image, because ext4 clears more when it deletes. S10 should use a FAT image, like a USB stick.
+- **Quotas need the file system's own quota feature:** `mkfs.ext4 -O quota`, then mount with `usrquota`.
+- **The intrusion detection doubt is settled:** `suricata` fits, so S8 does not need the fallback.
 
 A larger set of tools was ruled out: `john`, `hashcat`, `sqlmap`, `gobuster`, `metasploit` and
 `zeek` are not packaged for 32-bit Alpine. S3 is designed around `hydra` and a small script instead.
@@ -229,8 +237,9 @@ computing: large scans, RSA key generation, password cracking at scale, and long
 2. **Debian trial.** Done on December 18: it passed on a development computer. Still to do: publish
    the image and repeat the timings in Chrome on a classroom computer.
 3. **Classroom pilot** of one live lab. Fix what it shows before writing more.
-4. **One image rebuild**: add the packages, the second disk, and
-   publish Debian.
+4. **One image rebuild.** The recipe is ready as of December 18: packages and second disk were
+   tried on a test image. Still to do, on the Windows computer: build both images, publish them, and
+   commit `site/vm/image.json` and `site/vm/debian.json` (see the README).
 5. **Labs that depend on it**: L7 to L10, L12, N7, N12, N14, S6, S8 to S11.
 6. **The rest**: written questions with S12, then L6, L11, N3, N6, N10, N11, N13, S5, and the capstones
    L13, N15 and S13.

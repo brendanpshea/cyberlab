@@ -22,6 +22,7 @@ self.onmessage = async ({ data: message }) => {
         bios: { url: `${vendor}seabios.bin` },
         vgaBios: { url: `${vendor}vgabios.bin` },
         disk: diskOptions(base, disk.size, disk.chunk),
+        disk2: disk.disk2,
         state: { buffer: state },
       }, (out) => self.postMessage(out, transferable(out.data)));
     } else if (message.type === "serial") vm.serial(message.port, message.data);

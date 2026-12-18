@@ -18,15 +18,20 @@ export const imageFile = (name = "alpine") => path.join(ROOT, "site/vm", name ==
 const image = (name) => JSON.parse(fs.readFileSync(imageFile(name), "utf8"));
 export const imageDir = (name) => path.join(ROOT, "site/vm", image(name).version);
 
-// fresh: boot from the disk instead of starting from the snapshot. image: which system to run
-export function nodeVm({ fresh = false, image: name = "alpine" }, emit) {
-  const { size, chunk } = image(name);
-  const dir = imageDir(name);
-  return createVm(V86, {
+// Everything a machine is made of, except its starting state.
+export function vmParts(name = "alpine") {
+  const { size, chunk, disk2 } = image(name);
+  return {
     wasm: { wasm_path: path.join(ROOT, "node_modules/v86/build/v86.wasm") },
     bios: { buffer: cached(path.join(ROOT, "image/bios/seabios.bin")) },
     vgaBios: { buffer: cached(path.join(ROOT, "image/bios/vgabios.bin")) },
-    disk: diskOptions(`${dir}/`, size, chunk),
-    state: fresh ? undefined : { buffer: cached(path.join(dir, "state.zst")).slice(0) },
-  }, emit);
+    disk: diskOptions(`${imageDir(name)}/`, size, chunk),
+    disk2,
+  };
+}
+
+// fresh: boot from the disk instead of starting from the snapshot. image: which system to run
+export function nodeVm({ fresh = false, image: name = "alpine" }, emit) {
+  const state = fresh ? undefined : { buffer: cached(path.join(imageDir(name), "state.zst")).slice(0) };
+  return createVm(V86, { ...vmParts(name), state }, emit);
 }

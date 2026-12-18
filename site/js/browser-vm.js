@@ -23,9 +23,9 @@ export function loadImage(name = "alpine", onProgress) {
   if (!files.has(name)) files.set(name, (async () => {
     const response = await fetch(new URL(`../vm/${name === "alpine" ? "image" : name}.json`, import.meta.url), { cache: "no-cache" });
     if (!response.ok) throw new Error(`The ${name} machine image is missing (site/vm).`);
-    const { version, size, chunk } = await response.json();
+    const { version, size, chunk, disk2 } = await response.json();
     const base = new URL(`../vm/${version}/`, import.meta.url).href;
-    return { version, base, disk: { size, chunk }, state: await download(`${base}state.zst`, onProgress) };
+    return { version, base, disk: { size, chunk, disk2 }, state: await download(`${base}state.zst`, onProgress) };
   })()
     .catch((error) => { files.delete(name); throw error; }));
   return files.get(name);

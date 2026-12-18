@@ -74,6 +74,13 @@ slower than Alpine: allow about 30 seconds for a small `apt install` and 10 for 
 All machines in one lab run the same system. Use Debian only when the lab is about `apt`, systemd
 or other things Alpine does not have.
 
+Every machine also has an empty 128 MB second disk, `/dev/sdb`, for labs about partitions, file
+systems, LVM, RAID and encryption. What a student puts on it is kept in saved work. Tools for it:
+`parted`, `sfdisk`, `lvm2`, `mdadm`, `cryptsetup`, `quota-tools`. Other programs added for planned
+labs: `git`, `frr` (OSPF), `rsyslog`, `net-snmp`, `iperf3`, `wireguard-tools`, `php84` with SQLite,
+`suricata`, `nping`, `sleuthkit` and `testdisk`. `docs/plan.md` lists how long each takes and what
+to avoid, and `tools/try-packages.mjs` has a working example of each.
+
 The emulator is many times slower than a real computer. Avoid RSA keys, large hashes and
 full `nmap -p-` scans. The first
 `python3` command takes up to 20 seconds and later ones about 4, so use `httpd`, `nginx`, `nc` or
