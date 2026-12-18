@@ -52,11 +52,37 @@ commit `580e63d`.
 The kernel is GPL-2.0. Its source is unkernel's kernel tree at the commit above plus the two files
 here, which is what the licence asks us to offer with the published image.
 
+## Publishing the image that was built in the cloud
+
+The image built on December 18 (`uk-0c2a0f887c43`) is on the temporary branch `unkernel-image`,
+because it is too big for `main` and release files have to be uploaded from a signed-in computer.
+On that computer, in the repository folder (needs `gh auth login` once):
+
+```
+git pull
+git fetch origin unkernel-image
+git archive -o build/unkernel-image.tar origin/unkernel-image site/vm
+tar -xf build/unkernel-image.tar
+node tools/image.mjs publish unkernel
+git add site/vm/unkernel.json
+git commit -m "Publish the unkernel image"
+git push
+git push origin --delete unkernel-image
+```
+
+(Make the `build` folder first if it is not there.) After that the site's deploy downloads the
+image like the others, and any lab opens on it with `&engine=unkernel`. To check before
+publishing: `npm start`, then open a lab and add `&engine=unkernel` to its address.
+
+The branch also has `unkernel-engine/`: the built engine and the Alpine base image, for the next
+section.
+
 ## Without Linux
 
 Only steps 1 to 3 need Linux. Their result is the engine: the `dist` folder of the checkout. Put
-it in a folder together with `alpine.erofs` and use that folder as `UNKERNEL` for steps 4 to 7,
-on any computer with Node 24.20:
+it in a folder together with `alpine.erofs` (the `unkernel-engine` folder on the `unkernel-image`
+branch is exactly that) and use that folder as `UNKERNEL` for steps 4 to 7, on any computer with
+Node 24.20:
 
 ```
 set UNKERNEL=C:\path\to\unkernel-engine

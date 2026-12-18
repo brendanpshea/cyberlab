@@ -432,7 +432,9 @@ machine was restarted, the lab was saved, the page reloaded and the saved lab co
 
 Left before it could become the default:
 
-1. **Publish the image** (`node tools/image.mjs publish unkernel`), so the site can load it.
+1. **Publish the image**, so the site can load it. The built image waits on the temporary branch
+   `unkernel-image`; the commands to turn it into a release are in
+   [tools/unkernel/README.md](../tools/unkernel/README.md#publishing-the-image-that-was-built-in-the-cloud).
 2. **A person works through the labs in a real browser** with `&engine=unkernel`, on a classroom
    computer, including Firefox and Safari. Only Chromium was tried.
 3. **The seven labs without an answer key** only got as far as setup here.
@@ -500,8 +502,11 @@ computing: large scans, RSA key generation, password cracking at scale, and long
 
 ### Still to do by hand
 
-Both images were built on the Windows computer and published on December 18. Two checks need a person:
+Both v86 images were built on the Windows computer and published on December 18. These need a person:
 
+0. **Publish the unkernel image** from the `unkernel-image` branch: nine commands in
+   [tools/unkernel/README.md](../tools/unkernel/README.md#publishing-the-image-that-was-built-in-the-cloud).
+   Then try a lab with `&engine=unkernel` added to its address.
 1. **Time Debian in Chrome on a classroom computer:** start a two-machine lab with `image: debian`
    and time `systemctl status` and `sudo apt install -y figlet` against the targets in
    [Debian trial](#debian-trial).
