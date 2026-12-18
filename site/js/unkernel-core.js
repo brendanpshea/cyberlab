@@ -1,6 +1,7 @@
 // One lab machine on the unkernel engine, with the same interface as vm-core.js, so that
 // session.js can drive either engine. Used by the web page (in a worker) and by Node.
-//   sdk: the unkernel module.   parts: { distro, disk(), memoryMiB, kernel, saved }
+//   sdk: the unkernel module.   parts: { distro, disk(), disk2, memoryMiB, kernel, saved }
+//   disk2: size in bytes of an empty second disk (the machine's /dev/sdb), if the image has one
 //   saved: bytes from an earlier save(), to carry on from there
 //   state: bytes of a machine that has just started (made by tools/unkernel/pack.mjs); starting
 //          from it takes a second instead of a full start-up
@@ -18,7 +19,9 @@ export function createVm(sdk, parts, emit) {
   const sizes = new Map();     // port -> [cols, rows]
   const mac = crypto.getRandomValues(new Uint8Array(6));
   mac[0] = (mac[0] & 0xfc) | 2;
-  const disks = [parts.disk()]; // kept across restarts, like a real disk
+  // Kept across restarts, like real disks. The empty one only uses memory for what is written to it.
+  const blank = () => Object.assign(new sdk.ZeroBase(parts.disk2), { identity: `blank-${parts.disk2}` }); // a saved machine checks it on restore
+  const disks = [parts.disk(), ...(parts.disk2 ? [new sdk.CowDisk(blank())] : [])];
   const net = { mac, send: (frame) => emit({ type: "frame", data: frame.slice() }) };
 
   // offload=0: machines must fill in checksums, because frames go to other machines, not to a host.

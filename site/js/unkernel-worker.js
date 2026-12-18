@@ -27,6 +27,7 @@ self.onmessage = async ({ data: message }) => {
         saved, state,
         distro: new sdk.BaseDisk({ size: distro.length, identity: "alpine.erofs", read: (off, len) => distro.subarray(off, off + len) }),
         disk: () => new sdk.CowDisk(chunkedBase(disk, unpack)),
+        disk2: disk.disk2,
       }, (out) => self.postMessage(out, transferable(out.data)));
     } else if (message.type === "serial") vm.serial(message.port, message.data);
     else if (message.type === "frame") vm.frame(message.data);

@@ -437,7 +437,12 @@ Left before it could become the default:
 2. **A person works through the labs in a real browser** with `&engine=unkernel`, on a classroom
    computer, including Firefox and Safari. Only Chromium was tried.
 3. **The seven labs without an answer key** only got as far as setup here.
-4. **Not built or tried yet:** a second disk for storage labs, Podman, a Debian image with systemd
+4. **Second disk and Podman: done on December 18** (image `uk-3175b319743b`). Every machine has
+   the empty 128 MB disk as `/dev/sdb`, and the storage lab passes on it in 12 s (40 s on v86).
+   Podman works without `sudo`, about four times faster than on v86; with `sudo` it works but
+   without limits such as `--pids-limit`, which need a kernel with BPF (details in
+   [tools/unkernel/README.md](../tools/unkernel/README.md#known-differences-from-the-v86-machines)).
+   **Not built or tried yet:** a Debian image with systemd
    (the Debian base of unkernel has none), a long session for stability, memory use with four
    machines on a small laptop, and what an old browser shows (the page says the browser is too old).
 5. **Browser age:** it needs Chrome or Edge 137, Firefox 153 or Safari 27. v86 runs on older ones,

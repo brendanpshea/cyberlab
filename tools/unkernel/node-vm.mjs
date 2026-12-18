@@ -13,6 +13,7 @@ import { createVm } from "../../site/js/unkernel-core.js";
 import { chunkedBase } from "../../site/js/unkernel-disk.js";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
+export const SECOND_DISK = 128 * 1024 * 1024; // the same size as on v86
 if (!process.env.UNKERNEL) throw new Error("Set UNKERNEL to a checkout of the unkernel project.");
 // A checkout has the source (js/node.ts); a folder with only the built engine has dist/node.mjs.
 const entry = ["js/node.ts", "dist/node.mjs", "node.mjs"].map((f) => path.join(process.env.UNKERNEL, f)).find((f) => fs.existsSync(f));
@@ -28,6 +29,7 @@ export async function packedParts(dir, version) {
     kernel: await sdk.loadKernelModule(path.join(dir, "engine/unkernel.wasm")),
     distro: () => new sdk.BaseDisk({ size: distro.length, identity: "alpine.erofs", read: (off, len) => distro.subarray(off, off + len) }),
     disk: () => new sdk.CowDisk(chunkedBase(info, async (i) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(path.join(dir, "disk", `${i}.bin`)))))),
+    disk2: info.disk2,
     state: fs.existsSync(stateFile) ? new Uint8Array(zlib.gunzipSync(fs.readFileSync(stateFile))) : undefined,
   };
 }
@@ -40,6 +42,7 @@ if (process.env.UNKERNEL_IMAGE) {
     distro: () => process.env.UNKERNEL_BASE ?? "alpine",
     // Each machine writes to its own copy in memory; the image file is never changed.
     disk: () => new sdk.CowDisk(new sdk.FileBase(image)),
+    disk2: SECOND_DISK,
   };
 } else if (fs.existsSync(path.join(ROOT, "site/vm/unkernel.json"))) {
   const { version } = JSON.parse(fs.readFileSync(path.join(ROOT, "site/vm/unkernel.json"), "utf8"));

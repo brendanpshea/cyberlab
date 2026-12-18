@@ -85,6 +85,37 @@ for h in /root /home/student; do echo '[ -f /etc/profile ] && . /etc/profile' > 
 chown student:users /home/student/.bash*
 : > /etc/motd`);
 
+// --- containers: the same set-up as the v86 image, plus what this engine needs
+// The root file system is itself an overlay, which podman's overlay driver cannot sit on, so
+// containers use "vfs" (whole copies; fine for the small base image). The packages arrive
+// without their setuid bits here, and podman without sudo needs them on newuidmap and newgidmap.
+await run(`mkdir -p /usr/share/lab /etc/containers
+f=$(wget -qO- http://dl-cdn.alpinelinux.org/alpine/${alpine}/releases/aarch64/latest-releases.yaml | grep -o 'alpine-minirootfs-[0-9.]*-aarch64.tar.gz' | head -n 1)
+wget -qO /usr/share/lab/alpine.tar.gz http://dl-cdn.alpinelinux.org/alpine/${alpine}/releases/aarch64/$f
+printf '[storage]\\ndriver = "vfs"\\n' > /etc/containers/storage.conf
+# Containers that root starts would get a control group, which needs BPF, and this kernel has none.
+# Without one, "sudo podman run" works, but limits such as --pids-limit do not.
+printf '[containers]\\ncgroups = "disabled"\\n' > /etc/containers/containers.conf
+chmod u+s /usr/bin/newuidmap /usr/bin/newgidmap`);
+
+// --- the second, empty disk: the engine calls it wdc; labs call it /dev/sdb, as on v86.
+// inotifyd makes /dev/sdb, /dev/sdb1 ... next to each wdc node the kernel makes or removes.
+await put("/usr/local/sbin/labdisk", `#!/bin/sh
+# Run by inotifyd: $1 is the event (n: made, d: deleted), $3 the name in /dev.
+case "$3" in wdc*) ;; *) exit 0 ;; esac
+to=/dev/sdb\${3#wdc}
+rm -f "$to"
+[ "$1" = d ] && exit 0
+dev=$(cat /sys/class/block/$3/dev 2>/dev/null) || exit 0
+mknod -m 660 "$to" b \${dev%:*} \${dev#*:} && chgrp disk "$to"
+`, "755");
+await put("/etc/local.d/labdisk.start", `#!/bin/sh
+for d in /sys/class/block/wdc*; do [ -e "$d" ] && /usr/local/sbin/labdisk n /dev \${d##*/}; done
+inotifyd /usr/local/sbin/labdisk /dev:nd </dev/null >/dev/null 2>&1 &
+`, "755");
+// LVM only accepts disk drivers that it knows; this engine's is kwblk.
+await run(`sed -i 's/^devices {$/devices {\\n\\ttypes = [ "kwblk", 16 ]/' /etc/lvm/lvm.conf; grep -q kwblk /etc/lvm/lvm.conf`);
+
 // --- start-up: the engine's own early set-up, then OpenRC as on any Alpine machine.
 // "kwbox tty serve" is how the page opens terminals and runs checks.
 await put("/etc/inittab", `::sysinit:/usr/lib/kw/rc

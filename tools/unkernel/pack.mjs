@@ -34,7 +34,8 @@ for (let i = 0; i * chunk < size; i++) {
   packed += z.length;
   present.push(i);
 }
-fs.writeFileSync(path.join(work, "disk.json"), JSON.stringify({ size, chunk, present }));
+const { SECOND_DISK } = await import("./node-vm.mjs");
+fs.writeFileSync(path.join(work, "disk.json"), JSON.stringify({ size, chunk, present, disk2: SECOND_DISK }));
 
 // --- the engine: its web module, the kernel, and the base system
 fs.mkdirSync(path.join(work, "engine/_chunks"), { recursive: true });

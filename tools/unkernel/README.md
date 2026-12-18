@@ -96,12 +96,23 @@ set UNKERNEL=C:\path\to\unkernel-engine
 node tools/unkernel/build-image.mjs build/unkernel/lab.img %UNKERNEL%\alpine.erofs
 node tools/unkernel/pack.mjs build/unkernel/lab.img %UNKERNEL%\alpine.erofs
 node tools/test-lab.mjs --engine unkernel --all
+node tools/try-packages.mjs --engine unkernel disk containers
 ```
 
 ## Known differences from the v86 machines
 
 - Terminals are `/dev/pts/0` and `/dev/pts/1`, not `ttyS0` and `ttyS2`.
-- Disks are `/dev/wda`, `/dev/wdb` …, not `/dev/sda`. There is no second disk for storage labs yet.
+- Disks are `/dev/wda` (the base system), `/dev/wdb` (the lab disk) and `/dev/wdc` (the empty
+  128 MB second disk), not `/dev/sda`. `/usr/local/sbin/labdisk`, run by `inotifyd`, makes
+  `/dev/sdb`, `/dev/sdb1` … next to `wdc`, `wdc1` …, so labs can use the same names as on v86.
+  Programs that print kernel names (`lsblk`, `/proc/mdstat`, `/sys/block`) still say `wdc`, so a
+  check should look at `/dev/sdb…` or compare device numbers, as `site/labs/disks.yaml` does.
+  LVM is told about the disk driver (`kwblk`) in `/etc/lvm/lvm.conf`.
+- Podman stores containers with the `vfs` driver, because the root file system is already an
+  overlay. Containers that root starts get no control group (`/etc/containers/containers.conf`):
+  making one needs BPF, which the kernel lacks. So `sudo podman run` works, but `--pids-limit` and
+  other limits do not; that needs a kernel rebuild with `CONFIG_BPF_SYSCALL` and `CONFIG_CGROUP_BPF`.
+  Without `sudo`, Podman works as on v86. As on v86, use `--network host` or `--network none`.
 - `uname -m` says `aarch64`. Packages come from Alpine's ARM repository.
 - There are no kernel modules: everything is built in, so `lsmod` is empty and `modprobe` does nothing.
 - Starting a machine again (Restart machine, or `reboot`) keeps the disk and does a full start-up.
