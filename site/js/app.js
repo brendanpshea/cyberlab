@@ -22,23 +22,70 @@ const tasksDone = (id, student) => (student ? loadProgress(id, student)?.tasks.f
 const page = (...children) => app.replaceChildren(h("main.home", {}, children));
 const footer = () => h("footer", {}, h("a", { href: "grade.html" }, "For teachers: read lab reports"));
 
+// Drawings are fixed text from this file, never from a lab or a student.
+const DRAWINGS = {
+  linux: '<path d="M5 8l5 4-5 4M12 17h7"/>',
+  networking: '<circle cx="12" cy="5" r="2.2"/><circle cx="5" cy="18" r="2.2"/><circle cx="19" cy="18" r="2.2"/><path d="M11 7l-5 9M13 7l5 9M7.5 18h9"/>',
+  security: '<path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z"/><path d="M9 12l2.2 2.2L15.5 10"/>',
+  other: '<rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 9h16"/>',
+};
+function drawing(name) {
+  const box = h("span.drawing", { "aria-hidden": "true" });
+  box.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${DRAWINGS[name] ?? DRAWINGS.other}</svg>`;
+  return box;
+}
+
+// A picture of a lab, so a new visitor sees at once what they will be doing.
+function terminalPicture() {
+  const line = (prompt, text) => h("div", {}, prompt ? h("span.who", {}, "student@client") : null, prompt ? h("span.dim", {}, ":~$ ") : null, text);
+  return h("div.screen", { "aria-hidden": "true" },
+    h("div.screenbar", {}, h("span.tab.on", {}, h("i"), "client"), h("span.tab", {}, h("i"), "server")),
+    h("div.screentext", {},
+      line(true, "ping -c 2 server"),
+      line(false, h("span.dim", {}, "64 bytes from 10.0.0.10: seq=1 ttl=64")),
+      line(false, h("span.dim", {}, "64 bytes from 10.0.0.10: seq=2 ttl=64")),
+      line(true, "curl http://server:8080"),
+      line(false, h("span.dim", {}, "<h1>hello</h1>")),
+      line(true, h("span.cursor"))),
+    h("div.passed", {}, "✓ Task 2: Reach the server"));
+}
+
 async function showHome() {
   const courses = await readYaml("index");
   const student = getStudent();
+  const labCount = new Set(courses.flatMap((c) => c.labs.map((item) => entry(item).lab))).size;
   const card = (course) => {
     const started = course.labs.filter((item) => tasksDone(entry(item).lab, student)).length;
-    return h("a.card", { href: `?course=${encodeURIComponent(course.id)}` },
+    const share = Math.round((started / course.labs.length) * 100);
+    return h(`a.card.course.${DRAWINGS[course.id] ? course.id : "other"}`, { href: `?course=${encodeURIComponent(course.id)}` },
+      drawing(course.id),
       h("p.code", {}, course.code ?? ""),
       h("h2", {}, course.title),
       h("p", {}, course.about ?? ""),
-      h("p.facts", {}, `${course.labs.length} lab${course.labs.length === 1 ? "" : "s"}`,
-        started ? h("span.done", {}, `${started} started`) : null));
+      started ? h("div.meter", { role: "img", "aria-label": `${started} of ${course.labs.length} labs started` }, h("i", { style: `width:${share}%` })) : null,
+      h("p.facts", {}, `${course.labs.length} lab${course.labs.length === 1 ? "" : "s"}${started ? ` · ${started} started` : ""}`,
+        h("span.go", {}, "Open course →")));
   };
-  page(
-    h("header", {}, h("h1", {}, "CyberLab"),
-      h("p", {}, "Practice on real Linux machines and networks. Everything runs inside this browser tab, cut off from the internet, so nothing you do here can harm a real computer.")),
-    h("section", {}, h("div.cards", {}, courses.map(card))),
-    footer());
+  const step = (number, title, text) => h("li", {}, h("span.number", {}, number), h("h3", {}, title), h("p", {}, text));
+  app.replaceChildren(h("main.front", {},
+    h("header.hero", {}, h("div.inner", {},
+      h("div.pitch", {},
+        h("p.brand", {}, "CyberLab"),
+        h("h1", {}, "Learn Linux, networks and security on real machines."),
+        h("p", {}, "Every lab starts real Linux machines inside this browser tab. They are cut off from the internet, so nothing you do here can harm a real computer."),
+        h("ul.points", {},
+          h("li", {}, h("b", {}, String(labCount)), " labs"),
+          h("li", {}, h("b", {}, String(courses.length)), " courses"),
+          h("li", {}, h("b", {}, "0"), " things to install"))),
+      terminalPicture())),
+    h("div.home", {},
+      h("section", { "aria-label": "Courses" }, h("h2.label", {}, "Choose your course"), h("div.cards", {}, courses.map(card))),
+      h("section", { "aria-label": "How a lab works" }, h("h2.label", {}, "How a lab works"),
+        h("ol.steps", {},
+          step("1", "Start the machines", "Type your name and the lab starts one to four Linux machines, joined by their own small network."),
+          step("2", "Do the tasks", "Work in the terminals as you would on a real server. A viewer shows the traffic between the machines."),
+          step("3", "Check and hand in", "Press Check to test your work inside the machines, then download your report."))),
+      footer())));
 }
 
 async function showCourse(id) {
