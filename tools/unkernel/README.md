@@ -86,8 +86,9 @@ section.
 ## Without Linux
 
 Only steps 1 to 3 need Linux. Their result is the engine: the `dist` folder of the checkout. Put
-it in a folder together with `alpine.erofs` (the `unkernel-engine` folder on the `unkernel-image`
-branch is exactly that) and use that folder as `UNKERNEL` for steps 4 to 7, on any computer with
+it in a folder together with `alpine.erofs` (the `unkernel-engine` folder from the December 18
+branch, now deleted, was exactly that; a copy is in `build/unkernel-engine` on the Windows computer,
+outside git) and use that folder as `UNKERNEL` for steps 4 to 7, on any computer with
 Node 24.20 (Node 24.13 also works with `node --experimental-wasm-jspi`):
 
 ```
