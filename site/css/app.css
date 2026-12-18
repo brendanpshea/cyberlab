@@ -103,6 +103,9 @@ summary { cursor: pointer; color: var(--link); }
 .task h3 { font-size: 16px; margin-bottom: 6px; }
 .task h3::before { content: counter(task) "."; margin-right: 6px; color: var(--soft); }
 .task.passed h3::before { content: "✓"; color: var(--link); }
+/* The opening paragraph of a task says what to achieve; what follows explains how. */
+.task > .markdown > p:first-child { margin: 8px 0 14px; padding: 8px 12px; background: #eef6f3; border-left: 3px solid var(--link); border-radius: 0 6px 6px 0; }
+.task > .markdown > p:first-child code { background: #fff; }
 .task details { margin-top: 8px; font-size: 14px; } .task details .markdown { margin-top: 4px; }
 .row { display: flex; align-items: baseline; gap: 12px; margin-top: 10px; }
 .feedback { margin: 0; font-size: 14px; } .feedback.good { color: var(--link); font-weight: 600; } .feedback.bad { color: var(--bad); }
