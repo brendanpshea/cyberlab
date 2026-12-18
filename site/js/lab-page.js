@@ -4,6 +4,7 @@ import { Session } from "./session.js";
 import { browserVm, loadImage } from "./browser-vm.js";
 import { createTerminal, PORTS } from "./terminals.js";
 import { createPacketViewer } from "./packet-viewer.js";
+import { createEditor } from "./editor.js";
 import { historyScript, makeReport, parseHistory } from "./report.js";
 import * as store from "./store.js";
 
@@ -118,6 +119,7 @@ function runLab(app, lab, student, image, saved) {
       v.tab.setAttribute("aria-selected", other === name);
     }
     const view = views.get(name);
+    if (!editorElement.hidden) showEditor();
     for (const b of layoutButtons) b.setAttribute("aria-pressed", b.value === view.layout);
     view.terminals.forEach((t, i) => { t.element.hidden = view.layout !== "both" && view.layout !== String(i + 1); });
     requestAnimationFrame(() => {
@@ -144,6 +146,23 @@ function runLab(app, lab, student, image, saved) {
   });
 
   session.addEventListener("download-failed", () => say("Part of a machine could not be downloaded, so it may be stuck. Trying again… Check your internet connection."));
+
+  // --- file editor: one for each machine, made when first used
+  const editorElement = h("div.editing", { hidden: true });
+  function showEditor() {
+    const view = views.get(current);
+    view.editor ??= createEditor(session, current);
+    editorElement.replaceChildren(view.editor.element);
+    view.editor.show();
+  }
+  const editorButton = h("button", {
+    onclick: () => {
+      editorElement.hidden = !editorElement.hidden;
+      editorButton.setAttribute("aria-pressed", !editorElement.hidden);
+      if (editorElement.hidden) show(current); else showEditor();
+    },
+  }, "File editor");
+  editorButton.setAttribute("aria-pressed", false);
 
   // --- network traffic
   const trafficElement = h("div.traffic", { hidden: true });
@@ -259,8 +278,8 @@ function runLab(app, lab, student, image, saved) {
       h("ol.tasks", {}, cards.map((c) => c.card))),
     divider,
     h("section.work", { "aria-label": "Machines" },
-      h("div.workbar", {}, tabs, h("span.space"), layouts, trafficButton, h("button", { onclick: powerCycle }, "Restart machine")),
-      panes, trafficElement));
+      h("div.workbar", {}, tabs, h("span.space"), layouts, editorButton, trafficButton, h("button", { onclick: powerCycle }, "Restart machine")),
+      editorElement, panes, trafficElement));
 
   divider.onpointerdown = (event) => {
     divider.setPointerCapture(event.pointerId);

@@ -81,6 +81,11 @@ labs: `git`, `frr` (OSPF), `rsyslog`, `net-snmp`, `iperf3`, `wireguard-tools`, `
 `suricata`, `nping`, `sleuthkit` and `testdisk`. `docs/plan.md` lists how long each takes and what
 to avoid, and `tools/try-packages.mjs` has a working example of each.
 
+Students can edit files in a terminal (`nano`, `vim`) or with the **File editor** button on the lab
+page, which opens a file on the current machine in a text box. It acts as `student` and has a
+"Use sudo" switch, so tasks about permissions still mean something. Write tasks so that either way
+works: say which file to change, not which editor to use.
+
 The emulator is many times slower than a real computer. Avoid RSA keys, large hashes and
 full `nmap -p-` scans. The first
 `python3` command takes up to 20 seconds and later ones about 4, so use `httpd`, `nginx`, `nc` or

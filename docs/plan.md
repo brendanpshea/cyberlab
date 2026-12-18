@@ -183,7 +183,7 @@ Size is relative effort: S, M or L.
 | 6 | **Keep images out of git.** Done: images are stored as GitHub release files, so a rebuild no longer makes the repository bigger. | Frequent rebuilds | Done |
 | 7 | **Unplug a cable**: a button to cut a link. The virtual switch can do it, but the page has no control for it. | N7, N15 | S |
 | 8 | **Podman trial.** Can a machine run a real container (`podman run`, an image, a small build file) in 128 MB? It probably needs a kernel rebuild. Run it like the Debian trial, with targets set first. | A real-containers lab after L11 | M to try |
-| 9 | **File editor in the page**: a panel beside the terminal to open, edit and save a file on a machine. Files would travel through the agent that runs the checks. Build it only if the classroom pilot shows students losing time in `nano`. | Every lab that edits files | M |
+| 9 | **File editor in the page.** Done on December 19: the “File editor” button opens a panel above the terminal to browse folders, and open, edit and save a text file on the current machine. It works as `student`, and “Use sudo” uses the student's own sudo, so it can do no more than the student could in a terminal. It warns when the file was changed in the terminal meanwhile. Files up to 48 KB. `node tools/test-files.mjs` checks it. Not done: edits made there do not appear in the report's command list. | Every lab that edits files | Done |
 
 ### Debian trial
 

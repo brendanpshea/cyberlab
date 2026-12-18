@@ -75,6 +75,8 @@ programs about twice as fast as the stock ones.
 
 Saved labs from the old image can no longer be opened, so do it between classes.
 
+`node tools/test-files.mjs` checks the file editor's reading and writing on a real machine.
+
 After a rebuild, `node tools/test-disk.mjs` checks the empty second disk and
 `node tools/try-packages.mjs` tries the larger programs (OSPF, WireGuard, LVM, Suricata and others)
 on real lab machines.
