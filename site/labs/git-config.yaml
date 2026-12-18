@@ -167,29 +167,56 @@ intro: |
   **configuration as code**. You get a history of every change (who, when and why), you can
   compare versions, and you can undo a mistake safely.
 
+  **Git** is a program that keeps track of changes to a set of files. Words you will meet:
+
+  - A **repository** is a folder of files together with its full history.
+  - A **commit** is one saved change in that history. Each commit has a message that says why, an author, and
+    an ID (a long code such as `a1b2c3d4...`; the first 7 characters, the **short ID**, are enough).
+  - To **clone** is to copy a repository from another machine, history included.
+  - To **push** is to send your new commits to the central repository. To **pull** is to bring new
+    commits from the central repository to your copy.
+  - A **branch** is a separate line of commits. `main` is the name of the main branch in this lab.
+
   You have three machines. **desk** is your workstation. **hub** is the Git server: it holds the
   central repository `/srv/git/site.git`. **web** runs the `nginx` web server for the company
   site. The repository holds the nginx configuration (`site.conf`), the home page
   (`index.html`) and a script `apply.sh` that copies those files into place on the server and
   reloads nginx when something changed.
 
-  The login keys are already set up, so **desk** and **web** can reach the repository without a
-  password with the address `git@hub:/srv/git/site.git`. You are `student` on every machine and
-  can use `sudo` without a password. Work in the home folder on **desk** unless a task says
-  otherwise.
+  The login keys are already set up (a key lets a machine sign in to another machine without a
+  password). On **desk** the key belongs to `student`. On **web** the key belongs to `root`, so on
+  **web** run Git commands with `sudo` in front. The address of the repository is
+  `git@hub:/srv/git/site.git`: user `git`, machine `hub`, then the folder on hub. You are `student` on every
+  machine and can use `sudo` without a password. Work in the home folder on **desk** unless a task
+  says otherwise.
+
+  Reminders from earlier labs: save text in a file with `echo TEXT > FILE` (`>>` adds a line at the
+  end), or use the **File editor** button (with **Use sudo** for system files). A word in CAPITALS in
+  an example is a placeholder: replace it with your own value. If Git output stops with a `:` or
+  `(END)` at the bottom, press `q` to leave it (Space shows the next page). Always give `git commit` a
+  message with `-m`, because without it Git opens an editor.
 tasks:
   - title: Clone the repository and read its history
     text: |
       On **desk**, copy the repository to your home folder (it will be a folder called `site`)
       and tell Git who you are, so your changes carry your name and e-mail address.
 
-      Then read the history. A colleague changed the greeting on the home page. Write the short
+      Then read the history. A colleague changed the greeting on the home page (the first word of the
+      `<p>` line in `index.html`). Write the short
       commit ID (at least the first 7 characters) of that commit in a file called `answer.txt`
       in your home folder.
+
+      - `git clone ADDRESS` copies a repository into a new folder. Use the repository address from the
+        introduction. Run it in your home folder.
+      - `git config --global user.name "YOUR NAME"` and `git config --global user.email "YOUR EMAIL"` tell
+        Git who you are. Replace the capitals with a name and an address of your choice; any address works here.
+      - Inside the new folder (`cd site`), `git log --oneline` lists the commits, newest first, one per line: the
+        short ID, then the message. `git show ID` shows what one commit changed: lines that start with `-` were
+        removed and lines that start with `+` were added.
     hint: |
-      `git clone git@hub:/srv/git/site.git`, then `git config --global user.name "Your Name"` and
-      `git config --global user.email you@example.org`. Inside the folder, `git log --oneline`
-      lists the commits, and `git show ID` shows what one commit changed.
+      Run `git log --oneline`, then `git show ID` for the commits whose message may be about the text of
+      the page, until you see the greeting line change. Save its ID with `echo ID > ~/answer.txt`,
+      replacing ID with the real short ID.
     check:
       on: desk
       run: |
@@ -212,9 +239,17 @@ tasks:
       The last deploy failed: someone pushed a change and `nginx -t` now reports an error in the
       configuration. Find the bad commit in the history of your clone, and **undo it with a new
       commit**. Do not erase it from the history. Then send your fix to **hub**.
+
+      Do it in three steps:
+
+      1. **Find it.** In `site.conf`, every setting must end with a `;`. `git log -p` shows every commit
+         together with its changes (press `q` to leave). Look for the commit that broke this rule.
+      2. **Undo it.** `git revert --no-edit ID` makes a new commit that does the opposite of commit ID
+         (`--no-edit` keeps Git from opening an editor for the message). The history keeps both commits.
+      3. **Send it.** `git push` sends your new commit to hub.
     hint: |
-      `git log -p -3` shows the last commits with their changes. `git revert ID` creates a new
-      commit that undoes an older one. Then `git push`.
+      Look at the `+` lines in `git log -p`: the bad commit adds a line without `;` at the end. Its
+      message is about compression. Use its short ID in `git revert --no-edit ID`, then `git push`.
     points: 2
     check:
       on: hub
@@ -231,12 +266,18 @@ tasks:
         $g log main --format=%B 2>/dev/null | grep -q "This reverts commit $bad" || { echo "The configuration is fine, but no commit on main undoes the bad commit with git revert."; exit 1; }
   - title: Change a setting and push it
     text: |
-      The company moves the site to port **{{newport}}**. Change the `listen` line in
+      The company moves the site to port **{{newport}}**. (A port is a number that tells the machine which
+      program a network request is for; nginx waits for requests on it.) Change the `listen` line in
       `site.conf`, commit the change with a short message that says why, and push it to
       **hub**.
+
+      Edit `~/site/site.conf` with the **File editor** and change only the port number. Then:
+      `git status` lists the files you changed and `git diff` shows the changes line by line.
+      `git commit -am "MESSAGE"` saves all changes to files that Git already knows (`-a`) as one commit
+      with your message (`-m`), for example `git commit -am "Fix typo in the footer"`. Write a message about your own change. `git push` sends
+      the commit to hub. If the push is refused, someone else pushed first: run `git pull`, then push again.
     hint: |
-      Edit `site.conf`, then `git status` and `git diff` show what you changed. Use
-      `git commit -am "message"` and `git push`. If the push is refused, run `git pull` first.
+      Run `git commit -am "..."` with your own message in the quotes, then `git push`.
     check:
       on: hub
       run: |
@@ -251,9 +292,14 @@ tasks:
       Now the web server must use the new version. On **web**, copy the repository to
       `/opt/site` and run `apply.sh` from it (it needs `root`). The company site must then
       answer on port {{newport}} and show the right home page.
+
+      `root` is the administrator account; `sudo` runs a command as `root`. On **web**, use
+      `sudo git clone ADDRESS /opt/site` to clone into the folder `/opt/site`, then `sudo /opt/site/apply.sh` to run
+      the script. The script prints what it did. To see if the site answers, run `curl http://localhost:PORT`
+      on **web** (`curl` fetches a web page and prints it); replace PORT with the port number.
     hint: |
-      `sudo git clone git@hub:/srv/git/site.git /opt/site`, then `sudo /opt/site/apply.sh`.
-      If something fails, read the message: `apply.sh` runs `nginx -t` before it reloads.
+      Run `sudo git clone git@hub:/srv/git/site.git /opt/site`, then `sudo /opt/site/apply.sh`. If something
+      fails, read the message: `apply.sh` runs `nginx -t` before it reloads.
     check:
       - on: web
         run: |
@@ -268,9 +314,18 @@ tasks:
       A **branch** lets you try a change without touching the main line. On **desk**, create a
       branch called `banner`, add a line `<p>Open {{hours}}</p>` to `index.html` on that
       branch, and commit it. Then merge the branch into `main` and push `main` to **hub**.
+
+      - `git switch -c NAME` creates a branch called NAME and moves you onto it. `git switch main` moves back
+        to `main`. `git branch` lists the branches and marks the current one.
+      - Add the line at the end of `~/site/index.html`: use the File editor, or in the terminal put the whole
+        line in single quotes, because `<` and `>` mean something to the shell:
+        `echo '<p>Some text</p>' >> index.html`.
+      - Commit with `git commit -am "MESSAGE"` (see the last tasks).
+      - To **merge** is to bring the commits of another branch into the current one. Switch to `main`, then run
+        `git merge --no-edit banner`. Then `git push` sends `main` to hub.
     hint: |
-      `git switch -c banner` creates and enters the branch. After committing, `git switch main`
-      and `git merge banner`. `git branch` lists your branches.
+      Order: `cd ~/site`, `git switch -c banner`, add the line, `git commit -am "..."`,
+      `git switch main`, `git merge --no-edit banner`, `git push`.
     check:
       on: desk
       run: |
@@ -286,10 +341,20 @@ tasks:
       itself: add a job to the crontab of `root` on **web** that runs every minute, updates
       `/opt/site` from **hub** and runs `apply.sh`. Then push a small change from **desk** and
       see it appear on the web server without touching **web** again.
+
+      Remember **cron** from the services lab: it runs a command at set times, and each job is a line with five time fields
+      and then the command. `* * * * * COMMAND` runs COMMAND every minute. Your command must do three
+      things in order: go into the folder `/opt/site` (`cd`), bring the new commits from hub (`git pull -q`; `-q`
+      means "quiet"), and run `./apply.sh`. Join commands with `&&`, which runs the next one only if the
+      one before it worked.
+
+      Use `sudo EDITOR=nano crontab -e` to edit the crontab of `root`. (Without `EDITOR=nano` it opens `vi`,
+      which is hard to leave.) Root's crontab already has system lines. **Keep them** and add yours at the
+      end; do not replace the whole crontab. In `nano`, save with Ctrl+O then Enter and leave with Ctrl+X.
+      `sudo crontab -l` shows it. To test, change `index.html` on **desk**, commit and push, wait up to one minute, and run
+      `curl http://localhost:{{newport}}` on **web**.
     hint: |
-      The crontab line is `* * * * * COMMAND`. The command can be
-      `cd /opt/site && git pull -q && ./apply.sh`. Use `sudo crontab -e`, or
-      `echo 'LINE' | sudo crontab -` to replace the crontab. `sudo crontab -l` shows it.
+      The line is `* * * * * cd /opt/site && git pull -q && ./apply.sh`.
     points: 2
     check:
       on: web

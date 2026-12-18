@@ -12,31 +12,70 @@ intro: |
   Two Linux machines are plugged into the same switch. **server** is already on the
   network at `10.0.0.10`. **client** has a network card, but nobody has given it an address.
 
-  Click a machine's tab to use it. You are signed in as `student` and can use `sudo`
-  without a password.
+  ## Before you start
+
+  - A **terminal** is a window where you type commands. The line before the cursor is the
+    **prompt**. Type a command after it and press Enter.
+  - Each machine has a tab. Click a tab to use that machine. Each machine has two terminals:
+    **Terminal 1** and **Terminal 2**. **Both** shows them side by side. If one terminal is busy
+    with a running program, use the other one.
+  - You are signed in as `student`. Put `sudo` before a command to run it as the administrator,
+    for example `sudo ip link set eth0 up`. It needs no password.
+  - Your **home folder** is `~`. `pwd` shows where you are. `ls` lists the files here. `cd NAME`
+    goes into the folder NAME, and `cd` alone comes back home. `cat FILE` prints a file.
+  - Save text in a file with `echo TEXT > FILE`. This replaces what the file had. `echo TEXT >> FILE`
+    adds a line at the end instead. For example, `echo hi > a.txt` makes the file `a.txt`.
+  - The **File editor** button opens a file on the current machine. Type the path, click **Open**,
+    change the text, and click **Save**. Tick **Use sudo** for system files.
+  - `Ctrl+C` stops a command that is still running.
+  - A word in CAPITALS in an example, such as `FILE` or `NAME`, is a placeholder. Replace it with
+    your own value.
 tasks:
   - title: Give the client an address
     text: |
-      On **client**, look at the network cards with `ip addr`. Then give `eth0` the
-      address `10.0.0.{{octet}}/24` and make sure the card is up.
-    hint: "`sudo ip addr add ADDRESS/24 dev eth0`, then `sudo ip link set eth0 up`."
+      An **IP address** is the number that names a machine on a network. The `/24` after it says that
+      the first three numbers (`10.0.0`) name the network, so machines with the same first three
+      numbers can talk directly.
+
+      On **client**, run `ip addr` to list the network cards. `lo` is an internal card; the real card is `eth0`. Then give
+      `eth0` the address `10.0.0.{{octet}}/24` and make sure the card is up. The pattern is:
+
+      - `sudo ip addr add 192.168.5.7/24 dev eth0` gives the card `eth0` an address (this one is only
+        an example);
+      - `sudo ip link set eth0 up` switches the card on.
+    hint: "Use the pattern with your address: `sudo ip addr add 10.0.0.{{octet}}/24 dev eth0`, then `sudo ip link set eth0 up`. Check with `ip addr`."
     check:
       on: client
       run: |
         ip -4 -o addr show dev eth0 | grep -q ' 10.0.0.{{octet}}/24 ' || { echo "eth0 does not have the address 10.0.0.{{octet}}/24 yet."; exit 1; }
         ip link show eth0 | grep -q 'state UP\|LOWER_UP' || { echo "eth0 has the address but is not up."; exit 1; }
   - title: Reach the server
-    text: From **client**, `ping` the server. Press `Ctrl+C` to stop.
-    hint: "`ping 10.0.0.10`"
+    text: |
+      On **client**, run `ping 10.0.0.10`. `ping` sends small test messages to an address and prints
+      a line for each answer. Press `Ctrl+C` to stop it.
+    hint: "Type `ping 10.0.0.10` and press Enter. Lines with `bytes from 10.0.0.10` mean it works."
     check:
       on: client
       run: ping -c1 -W3 10.0.0.10 >/dev/null || { echo "The client cannot reach 10.0.0.10."; exit 1; }
   - title: Serve a page
     text: |
-      On **server**, make a folder called `site` in your home folder with an `index.html`
-      that contains the word `hello`. Serve that folder on port 8080, and leave it running.
-      Then fetch it from **client** with `curl`.
-    hint: "Inside the folder, run `httpd -f -v -p 8080`. It prints a line for every visitor."
+      A **web server** is a program that sends web pages to other machines. A **port** is a number that
+      tells a machine which program should get a connection. Web servers often use port 80. Here you
+      use port 8080.
+
+      On **server**, in Terminal 1, run these commands one by one:
+
+      1. `mkdir site` makes a folder called `site`.
+      2. `cd site` goes into it.
+      3. `echo hello > index.html` makes the file `index.html` with the word `hello` in it.
+      4. `httpd -f -v -p 8080` starts a small web server for the current folder. `-p 8080` sets the
+         port, `-v` prints a line for each visitor, and `-f` keeps it running in the terminal. The
+         terminal stays busy. That is correct, so leave it running. If you need the server again, use
+         Terminal 2.
+
+      Then click the **client** tab and run `curl http://10.0.0.10:8080/`. `curl` fetches a web page and
+      prints it. The address has the form `http://ADDRESS:PORT/`. You should see `hello`.
+    hint: "If `curl` says it cannot connect, check that `httpd` is still running in Terminal 1 of **server**, and that you started it inside the `site` folder."
     check:
       on: client
       run: |

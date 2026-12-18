@@ -16,29 +16,39 @@ machines:
 hosts: false
 intro: |
   A small office has two networks, **A** and **B**, joined by a **router**. A router is a machine with
-  one network card on each network that passes traffic from one to the other.
+  one network card on each network. Once forwarding is on, it passes traffic from one network to the other.
 
   | Network | Addresses | Prefix |
   | --- | --- | --- |
-  | A | `10.{{n}}.1.{{a}}` and up | `/26` |
-  | B | `10.{{n}}.2.64` and up | `/26` |
+  | A | `10.{{n}}.1.{{a}}` to the next 63 numbers | `/26` |
+  | B | `10.{{n}}.2.64` to the next 63 numbers | `/26` |
 
-  A `/26` network holds 64 addresses. The first (`.{{a}}` on A) names the network itself and the last is the
+  The **prefix** (the number after the `/`, also called the mask) says how many of the 32 bits of an
+  address name the network. A `/26` leaves 6 bits for machines, and 6 bits give 2 x 2 x 2 x 2 x 2 x 2 = 64 addresses.
+  So a `/26` network holds 64 addresses. The first (`.{{a}}` on A) names the network itself and the last is the
   broadcast address, so neither can belong to a machine. The router's card on A already has the
   first usable address of its network. **alpha** is on A and **beta** is on B (already set up as
   `10.{{n}}.2.74`). Use the addresses, not machine names, in this lab.
+
+  You are signed in as `student` and can use `sudo` without a password. Each machine has the
+  terminals Terminal 1 and Terminal 2. A word in CAPITALS in a command is a placeholder: replace it
+  with your own value. Save text in a file with `echo TEXT > FILE`, or use the **File editor** button.
 
   Open the **Network traffic** viewer at any time to watch the packets that your commands send.
 tasks:
   - title: Address alpha
     text: |
-      **alpha** has no address. Give its `eth0` a free address on network A with the right prefix, and
-      make sure the card is up. Check that it can reach the router's address on A (the first usable
-      address of network A).
+      **alpha** has no address. Give its `eth0` a **free** address on network A (one that no other machine uses and that is not
+      the network or broadcast address) with the right prefix, and make sure the card is up.
+      Then check that it can reach the router's address on A (the first usable address of network A)
+      with `ping -c 3 ADDRESS` (`-c 3` sends three pings and stops).
 
-      Try `ip neigh` afterwards: the router's hardware (MAC) address was learned with ARP, which is
-      visible in the traffic viewer.
-    hint: "Network A has 64 addresses starting at `10.{{n}}.1.{{a}}`. Pick one that is neither the first, the last, nor the router's. `sudo ip addr add ADDRESS/26 dev eth0`, then `sudo ip link set eth0 up`."
+      The pattern is `sudo ip addr add 192.168.7.20/26 dev eth0` (an example, not your answer),
+      then `sudo ip link set eth0 up`.
+
+      Try `ip neigh` afterwards: it lists the hardware (MAC) addresses that alpha has learned with ARP.
+      The router's is there. You can also see ARP in the traffic viewer.
+    hint: "Network A has 64 addresses starting at `10.{{n}}.1.{{a}}`. Pick one that is neither the first, the last, nor the router's (`10.{{n}}.1.{{a+1}}`). Then `sudo ip addr add ADDRESS/26 dev eth0`, `sudo ip link set eth0 up`, and `ping -c 3 10.{{n}}.1.{{a+1}}`."
     check:
       on: alpha
       run: |
@@ -63,8 +73,9 @@ tasks:
     text: |
       The router's second card, `eth1`, is on network B and has no address. Give it the **first usable
       address** of network B, with the `/26` prefix, and bring it up. **beta** should then be able to
-      reach it.
-    hint: "The first usable address is one more than the network address `10.{{n}}.2.64`. Use `ip addr add` and `ip link set` on **router**, as you did on alpha."
+      reach it. Work on **router**, and use the same two commands as in task 1, but with `eth1`
+      instead of `eth0`.
+    hint: "The first usable address is one more than the network address `10.{{n}}.2.64`. Run `sudo ip addr add ADDRESS/26 dev eth1` and `sudo ip link set eth1 up` on **router**. Check with `ip addr`."
     check:
       - on: router
         run: |
@@ -77,8 +88,10 @@ tasks:
   - title: Turn on forwarding
     text: |
       A Linux machine with several cards does not pass traffic between them unless it is told to. Turn on
-      **IP forwarding** on the router.
-    hint: "It is the kernel setting `net.ipv4.ip_forward`. `sudo sysctl -w net.ipv4.ip_forward=1` is one way."
+      **IP forwarding** on the router. It is a setting of the kernel (the core of the operating
+      system). `sudo sysctl -w NAME=VALUE` changes a kernel setting, and `cat /proc/sys/net/ipv4/ip_forward`
+      shows `1` when forwarding is on and `0` when it is off. The setting is called `net.ipv4.ip_forward`.
+    hint: "`sudo sysctl -w net.ipv4.ip_forward=1`, then `cat /proc/sys/net/ipv4/ip_forward` should print `1`."
     check:
       on: router
       run: |
@@ -86,9 +99,11 @@ tasks:
   - title: Add default routes
     text: |
       A host sends traffic for any address it does not know to its **default route**, a router on its own
-      network. Give **alpha** and **beta** a default route through the router's card on their own network.
-      From **alpha**, `ping` the router's address on network B to see that it now works.
-    hint: "`sudo ip route add default via ROUTER_ADDRESS`. Use the router's address on the host's own network."
+      network. Do this on **alpha** and again on **beta**, each time through the router's card on that host's own network.
+      The command is `sudo ip route add default via ROUTER_ADDRESS` (replace ROUTER_ADDRESS), and
+      `ip route` lists the routes. Then, from **alpha**, `ping -c 3` the router's address on network B
+      (the address you gave `eth1` in task 2) to see that it now works.
+    hint: "On alpha: `sudo ip route add default via 10.{{n}}.1.{{a+1}}`. On beta: `sudo ip route add default via 10.{{n}}.2.65`. Check each with `ip route`."
     check:
       - on: alpha
         run: |
@@ -100,9 +115,9 @@ tasks:
           ping -c1 -W3 10.{{n}}.1.{{a+1}} >/dev/null 2>&1 || { echo "beta cannot reach the router's address on network A."; exit 1; }
   - title: Reach the other network
     text: |
-      From **alpha**, `ping` **beta** at `10.{{n}}.2.74`. The request has to cross the router, and the
-      answer has to come back the same way.
-    hint: "If the ping fails, work backwards: can alpha reach the router, does the router forward, and does beta know the way back?"
+      From **alpha**, `ping` **beta** at `10.{{n}}.2.74`. Use `ping -c 3 ADDRESS`. The request has to cross the router, and the
+      answer has to come back the same way, so beta also needs a route back.
+    hint: "If the ping fails, work backwards. Can alpha reach the router (`ping -c 3` its address)? Is forwarding on (`cat /proc/sys/net/ipv4/ip_forward` on router)? Does beta have a default route (`ip route` on beta)?"
     points: 2
     check:
       on: alpha
@@ -110,10 +125,11 @@ tasks:
         ping -c2 -W3 10.{{n}}.2.74 >/dev/null 2>&1 || { echo "alpha gets no answer from beta."; exit 1; }
   - title: Follow the path
     text: |
-      Run `traceroute` from **alpha** to **beta**. Each line is one hop, the router that handled the
-      packet. Write the address shown for the **first hop** into the file `router-hop.txt` in
-      alpha's home folder.
-    hint: "`traceroute -n 10.{{n}}.2.74`, then `echo ADDRESS > router-hop.txt`. The router has two addresses; use the one traceroute shows."
+      Run `traceroute -n ADDRESS` on **alpha**, with the address of beta.
+      `traceroute` shows the path that packets take: each numbered line is one **hop**, a router that
+      handled the packet. (`-n` shows numbers, not names.) Write the address shown for the **first hop** into the
+      file `router-hop.txt` in alpha's home folder, for example with `echo ADDRESS > router-hop.txt`.
+    hint: "`traceroute -n 10.{{n}}.2.74`. The router has two addresses; line 1 shows the one on alpha's network. Then `echo ADDRESS > router-hop.txt`, with that address in place of ADDRESS."
     check:
       on: alpha
       run: |

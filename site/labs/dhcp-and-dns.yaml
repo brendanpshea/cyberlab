@@ -23,22 +23,35 @@ machines:
       mkdir -p /etc/udhcpc; echo 'RESOLV_CONF="no"' > /etc/udhcpc/udhcpc.conf
 hosts: false
 intro: |
-  Nobody types addresses by hand on a real network. **DHCP** gives each machine an address
-  when it joins, and **DNS** turns names into addresses. One program, `dnsmasq`, does both.
+  Nobody types addresses by hand on a real network. **DHCP** (Dynamic Host Configuration Protocol)
+  gives each machine an address when it joins, for a time called a **lease**. **DNS** (Domain Name
+  System) turns names into addresses. One program, `dnsmasq`, does both.
 
-  **server** is at `192.168.{{n}}.1` on the network `192.168.{{n}}.0/24`. **pc1** and **pc2** have network
+  **server** is at `192.168.{{n}}.1` on the network `192.168.{{n}}.0/24` (the `/24` means that the first three numbers name the network). **pc1** and **pc2** have network
   cards but no addresses. Everything is done with `192.168.{{n}}.x` addresses, and there is no internet.
 
-  Each card has a MAC address: `02:00:00:00:00:01` for server, `...:02` for pc1 and `...:03` for pc2. Use `ip link show eth0` to see it.
+  Each card has a **MAC address**, the hardware address of the card: `02:00:00:00:00:01` for server,
+  `02:00:00:00:00:02` for pc1 and `02:00:00:00:00:03` for pc2. `ip link show eth0` shows it after `link/ether`.
+
+  You are signed in as `student` and can use `sudo` without a password. To change a system file,
+  click the **File editor** button on the machine, type the path of the file, click **Open**, change
+  the text, tick **Use sudo**, and click **Save**. You can also use `sudo nano FILE` in a terminal:
+  in `nano`, Ctrl+O then Enter saves, and Ctrl+X leaves. `Ctrl+C` stops a running command. A word
+  in CAPITALS in an example is a placeholder: replace it with your own value.
 
   The **Network traffic** viewer shows the packets that machines send. Keep it open while you work.
 tasks:
   - title: Run a DHCP server
     text: |
       On **server**, set up `dnsmasq` to hand out addresses from `192.168.{{n}}.{{lo}}` to
-      `192.168.{{n}}.{{hi}}`, and start it. The settings live in `/etc/dnsmasq.conf`, which
-      mostly consists of comments.
-    hint: "Add a line `dhcp-range=FIRST,LAST,12h` (the last part is the lease time), then `sudo rc-service dnsmasq start`."
+      `192.168.{{n}}.{{hi}}`, and start it. The settings live in the file `/etc/dnsmasq.conf`, which
+      mostly consists of comments (lines that start with `#` and are ignored).
+
+      Add one line at the end of the file. The line `dhcp-range=FIRST,LAST,LEASE` sets the first and
+      last address to give out and the lease time (`12h` is 12 hours). Replace FIRST and LAST.
+      Then start the program with `sudo rc-service dnsmasq start`. `rc-service` starts, stops and
+      restarts services (programs that run in the background) on this system.
+    hint: "The line has the form `dhcp-range=192.168.{{n}}.{{lo}},192.168.{{n}}.{{hi}},12h`. Save the file, then run `sudo rc-service dnsmasq start`. `rc-service dnsmasq status` should say `started`."
     check:
       on: server
       run: |
@@ -48,9 +61,12 @@ tasks:
         ss -uln | grep -q ':67 ' || { echo "Nothing is listening for DHCP requests on the server."; exit 1; }
   - title: Get an address from DHCP
     text: |
-      On **pc1**, bring `eth0` up and ask for an address with a DHCP client, `udhcpc`. It should receive
-      an address from the range. Watch the Discover, Offer, Request and Ack packets in the traffic viewer.
-    hint: "`sudo ip link set eth0 up`, then `sudo udhcpc -i eth0`. `Ctrl+C` stops it if it keeps running."
+      On **pc1**, bring `eth0` up with `sudo ip link set eth0 up`. Then ask for an address with a DHCP
+      client: `sudo udhcpc -i eth0` (`-i eth0` is the card to use). It should receive
+      an address from the range, and `ip addr` shows it. Watch the four DHCP packets in the traffic
+      viewer: **Discover** (the client asks "is there a DHCP server?"), **Offer** (the server offers an
+      address), **Request** (the client asks for that address) and **Ack** (the server confirms).
+    hint: "If `udhcpc` keeps running after it prints `lease of ... obtained`, press `Ctrl+C`. The address stays. If it finds no server, check on **server** that `dnsmasq` is running (`rc-service dnsmasq status`)."
     check:
       - on: pc1
         run: |
@@ -69,8 +85,13 @@ tasks:
     text: |
       Make the server answer DNS questions for the local domain `{{zone}}`:
       `printer.{{zone}}` is `192.168.{{n}}.{{printer}}` and `server.{{zone}}` is `192.168.{{n}}.1`.
-      Restart `dnsmasq` so the change is read, then test on **server** with `dig`, asking the server itself.
-    hint: "In the config, `address=/printer.{{zone}}/192.168.{{n}}.{{printer}}` (or `host-record=`). Then `sudo rc-service dnsmasq restart` and `dig @192.168.{{n}}.1 printer.{{zone}}`."
+      A **domain** is the ending shared by a group of names. Both records go into `/etc/dnsmasq.conf`
+      (edit it as in task 1). A line `address=/NAME/ADDRESS` makes the server answer for NAME with
+      ADDRESS: you need one line for each of the two names.
+      Restart `dnsmasq` with `sudo rc-service dnsmasq restart` so the change is read. Then test on
+      **server** with `dig @192.168.{{n}}.1 NAME`. `dig` asks a DNS server a question, and `@ADDRESS`
+      says which server to ask. The answer is in the **ANSWER SECTION**; `dig +short` prints only the address.
+    hint: "Add two lines: `address=/printer.{{zone}}/192.168.{{n}}.{{printer}}` and `address=/server.{{zone}}/192.168.{{n}}.1`. Save, restart `dnsmasq`, and test both names with `dig +short @192.168.{{n}}.1 printer.{{zone}}` and the same for `server.{{zone}}`."
     check:
       on: server
       run: |
@@ -79,10 +100,12 @@ tasks:
         [ "$(ans server.{{zone}})" = 192.168.{{n}}.1 ] || { echo "The server does not answer server.{{zone}} with its own address."; exit 1; }
   - title: Use the server for lookups
     text: |
-      DHCP servers usually tell machines where to ask DNS questions too. That is switched off on these
-      clients so that you can see the setting yourself. Make **pc1** use the server for lookups, so that a plain
-      `dig printer.{{zone}}` (without `@`) works on pc1.
-    hint: "Lookups follow `/etc/resolv.conf`; it needs a line `nameserver ADDRESS`."
+      A **lookup** is a DNS question. A machine sends its lookups to the DNS server named in
+      the file `/etc/resolv.conf`. Normally DHCP fills in this file, but on these clients that is
+      switched off, so you set it yourself. On **pc1**, edit `/etc/resolv.conf` (File editor with **Use sudo**,
+      or `sudo nano`) and add a line `nameserver ADDRESS` with the address of your DNS server. Leave the other lines as they are.
+      Then a plain `dig printer.{{zone}}` (without `@`) works on pc1.
+    hint: "The DNS server is **server**, so the line is `nameserver 192.168.{{n}}.1`. Save the file and run `dig printer.{{zone}}` on pc1. It must print `192.168.{{n}}.{{printer}}` in the ANSWER SECTION."
     check:
       on: pc1
       run: |
@@ -91,9 +114,14 @@ tasks:
   - title: Reserve an address for pc2
     text: |
       A reservation gives the same address to the same machine every time, identified by its MAC address. Make
-      the server always give **pc2** the address `192.168.{{n}}.{{fixed}}` (outside the range). Then bring
-      up **pc2**'s card, get its address with DHCP, and check that it received the reserved one.
-    hint: "In the config: `dhcp-host=MAC,ADDRESS`. Restart `dnsmasq`, then `sudo ip link set eth0 up` and `sudo udhcpc -i eth0` on pc2."
+      the server always give **pc2** the address `192.168.{{n}}.{{fixed}}` (outside the range).
+      Do it in three steps:
+
+      1. On **server**, add a line `dhcp-host=MAC,ADDRESS` to `/etc/dnsmasq.conf` with the MAC address
+         of pc2 (see the start of the lab) and the reserved address. Restart `dnsmasq`.
+      2. On **pc2**, run `sudo ip link set eth0 up`, then `sudo udhcpc -i eth0`.
+      3. Check with `ip addr` on pc2 that it received the reserved address.
+    hint: "The line is `dhcp-host=02:00:00:00:00:03,192.168.{{n}}.{{fixed}}`. Restart with `sudo rc-service dnsmasq restart` before you run `udhcpc` on pc2."
     points: 2
     check:
       - on: pc2

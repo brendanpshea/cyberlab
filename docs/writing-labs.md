@@ -49,6 +49,34 @@ tasks:
       timeout: 20             # optional, seconds
 ```
 
+## What the directions must do
+
+**A lab teaches everything it asks the student to do.** Something counts as taught only if this
+lab's `intro` or a task's `text` explains it, or an earlier lab in the same course did. Students in
+Networking and Security have not taken the Linux course.
+
+- **Hints are not teaching.** A student must be able to finish every task without opening a hint.
+  The hint is a second nudge for someone who is still stuck.
+- **Task text says what and why, then how.** Name the command, say what it does, and give one
+  example that is not the answer (another file, another value). Explain each option you use. Leave
+  the thinking (which value, which file, which rule) to the student.
+- **The first lab of each course has a "Before you start" part** in its intro: the terminal and its
+  prompt, the machine tabs and Terminal 1 / Terminal 2 / Both, `sudo`, the home folder, `cd`, `ls`,
+  `cat`, `echo TEXT > FILE` and `>>`, the File editor button, `Ctrl+C`, and placeholders. Later labs
+  give a one-clause reminder at first use.
+- **Editing files:** point to the File editor button (with "Use sudo" for system files). If you
+  mention `nano`, give its keys (`Ctrl+O` then Enter saves, `Ctrl+X` leaves). Never leave a student
+  in `vi`: for cron, use `sudo EDITOR=nano crontab -e`.
+- **Define each technical term** in one plain sentence at first use in the course.
+- **Placeholders are in CAPITALS**, and never look like a value the student could take for their own.
+- **Lockout risks** (a firewall, turning off password logins): the task text itself says to test a
+  new login in Terminal 2 before closing the one that works.
+- **Say exactly** which machine, which folder, which file name, and the format of an answer file.
+- Use short, plain sentences. Many readers use English as a second language.
+
+Simulated learners at three levels read all the labs in December 2026; these rules come from what
+threw them off.
+
 ## What a check should do
 
 - **Exit code 0 means passed.** On failure the last line of output is shown to the student, so

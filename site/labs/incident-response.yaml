@@ -153,17 +153,29 @@ intro: |
   You will do the first four phases in this lab. The **Network traffic** viewer on this page
   can help you. Use these techniques only on systems you own or have written permission to
   work on.
+
+  A **log** is a file where the system writes down events with the time. The file
+  `/var/log/messages` holds the login records of the SSH service. You will use commands from the
+  earlier labs of this course. Reminders: save text in a file with `echo TEXT > FILE` or the
+  **File editor** button (tick **Use sudo** for system files); `Ctrl+C` stops a running command;
+  a word in CAPITALS in an example is a placeholder that you replace with your own value.
 tasks:
   - title: Preserve the evidence
     text: |
       Cleaning up changes the system, and the attacker's traces can disappear. Before you
       change anything, keep a copy of the log. On **server**, copy `/var/log/messages` to
-      `~/evidence/messages`. Then record its **SHA-256 hash** in `~/evidence/SHA256SUMS`, so
-      that anyone can later prove that the copy was not changed.
+      `~/evidence/messages`. Then record the **SHA-256 hash** of your copy in `~/evidence/SHA256SUMS`,
+      so that anyone can later prove that the copy was not changed.
+
+      - `mkdir ~/evidence` makes the folder, and `cd ~/evidence` goes into it.
+      - `cp FROM TO` copies a file, for example `cp /etc/hostname ~/hostname-copy`.
+      - `sha256sum FILE` prints the hash and the name of the file. Save that line with `>`, for example
+        `sha256sum notes.txt > SUMS` (run it from the folder that holds the file, so the name has no path).
+      - `sha256sum -c SHA256SUMS` later checks the file against the saved hash.
     hint: |
-      `mkdir ~/evidence`, then `cp` (or `cat ... >`) to make the copy. `sha256sum messages`
-      prints a hash and a file name; save that line with `>`. Later, `sha256sum -c SHA256SUMS`
-      checks a copy against the saved hash. Run these commands from inside `~/evidence`.
+      From `~/evidence`: `cp /var/log/messages messages`, then `sha256sum messages > SHA256SUMS`.
+      If `cp` says permission denied, put `sudo` before it. Check with `sha256sum -c SHA256SUMS`;
+      it must print `messages: OK`.
     points: 2
     check:
       on: server
@@ -183,14 +195,26 @@ tasks:
       each with just one answer:
 
       - `attacker.txt`: the attacker's address
-      - `account.txt`: the account the attacker logged in to
-      - `time.txt`: the time of the attacker's first successful login, like `03:41:07`
+      - `account.txt`: the account the attacker logged in to (you will need this account again in
+        later tasks)
+      - `time.txt`: the time of the attacker's first successful login, written as `HH:MM:SS`
 
-      Careful: other people log in too, and some of them fail now and then.
+      Careful: other people log in too, and some of them fail now and then. The attacker is the
+      address with the most failed logins that later got in.
+
+      A failed login line looks like `Dec 16 22:46:49 alpine auth.info sshd-session[2104]: Failed password for mara from 10.0.0.9 port 39816 ssh2`.
+      The time is the third column. A good login says `Accepted password`. Useful tools:
+
+      - `grep "Failed password" /var/log/messages` prints only the lines that contain the text;
+      - `grep -o "from [0-9.]*"` prints only the part of each line that matches: the word `from` and the address;
+      - `sort` puts equal lines next to each other, `uniq -c` counts equal lines, and `sort -rn`
+        puts the biggest number first. Chain them with pipes: `COMMAND1 | COMMAND2 | COMMAND3`;
+      - `awk '{print $3}'` prints the third column of each line.
     hint: |
-      `grep "Failed password" /var/log/messages` shows failures; `awk '{print $NF}'` style tricks
-      and `sort | uniq -c` can count them by address. Then look for `Accepted` lines from that
-      address. In each line the third column is the time.
+      Count failures per address: `grep "Failed password" /var/log/messages | grep -o "from [0-9.]*" | sort | uniq -c | sort -rn`.
+      Then look at the accepted logins from the address with many failures:
+      `grep "Accepted" /var/log/messages | grep ADDRESS`. The account is after `for`, and the time is
+      the third column of the first such line.
     points: 2
     check:
       on: server
@@ -204,15 +228,26 @@ tasks:
         [ "$(tr -d ' \t\r\n' < $r/time.txt)" = "0{{hh}}:{{mm}}:{{ss}}" ] || { echo "time.txt does not hold the time of the attacker's first successful login (HH:MM:SS)."; exit 1; }
   - title: Contain the backdoor
     text: |
-      Something on **server** listens on a network port that it should not, and it keeps trying
-      to call out to a computer that does not exist on this network. (The Network traffic viewer
-      shows the repeated requests for one address.) Find what runs there, stop it, and remove
-      whatever starts it again.
+      Something on **server** listens on a network port that it should not (the SSH port 22 and the
+      web port 80 are expected), and it keeps trying to call out to a computer that does not exist
+      on this network. (The Network traffic viewer shows the repeated requests for one address.)
+      Find what runs there, stop it, and remove whatever starts it again.
+
+      - `sudo ss -ltnp` lists the listening ports and the program on each one.
+      - `ps aux` lists all running processes (plain `ps` shows only your own terminal). To find one,
+        add `| grep TEXT`. `pgrep -af TEXT` does the same.
+      - `sudo crontab -l` shows root's cron jobs. Cron reads its table every minute, so remove the job
+        first. `sudo EDITOR=nano crontab -e` opens the table in `nano`: move to the line, press
+        `Ctrl+K` to cut it, then `Ctrl+O` and Enter to save and `Ctrl+X` to leave. Remove only that
+        one line: `crontab -r` would delete every job.
+      - `sudo kill PID` stops one process by its number, and `sudo pkill -f TEXT` stops every process
+        whose command line contains TEXT.
+
+      One program can start another, so run `sudo ss -ltn` again at the end and check that the port is closed.
     hint: |
-      `sudo ss -ltnp` shows which program listens on each port, and `ps` shows the processes.
-      `crontab -l` (as root: `sudo crontab -l`) lists scheduled jobs. Cron reads its table about
-      once a minute, so remove the job first, then stop the programs with `kill` or `pkill`.
-      One program can start another, so check that the port is closed.
+      The cron job line holds the path of the program. Remove that line first, then run
+      `sudo pkill -f` with a word from that path. If the port is still open, `ss -ltnp` shows another
+      program on it: stop that one too.
     points: 2
     check:
       - on: server
@@ -232,16 +267,23 @@ tasks:
     text: |
       The attacker made sure to get back in later. On **server**, close every door:
 
-      - There is an extra account that should not exist, and it has administrator rights.
-        Delete it or lock it.
+      - There is an extra account that should not exist, and it has administrator rights (user ID 0,
+        as in the least-privilege lab). Delete it or lock it.
       - The attacker added a key to root's list of allowed SSH keys. Remove that key, but keep
-        the key of the real administrator.
-      - The attacker knew the password of the broken-into account. Change it or lock it.
+        the key of the real administrator, who works on **laptop**.
+      - The attacker knew the password of the broken-into account, the one you wrote in
+        `~/report/account.txt` in the timeline task. Change its password or lock it.
+
+      Commands: `awk -F: '$3==0' /etc/passwd` lists accounts with user ID 0. `sudo deluser NAME`
+      deletes an account, `sudo passwd -l NAME` locks it and `sudo passwd NAME` sets a new password.
+      The keys are in `/root/.ssh/authorized_keys`, one key on each line. The last word of a line is a
+      comment that says where the key was made, for example `me@somehost`. Edit the file with the
+      **File editor** and **Use sudo**, and delete only the line of the wrong key.
     hint: |
-      Look at `/etc/passwd`: which user besides root has user ID 0? `sudo deluser NAME` removes
-      an account and `sudo passwd -l NAME` locks it. Root's keys are in `/root/.ssh/authorized_keys`;
-      the last field of each line is a comment that tells you whose key it is. `sudo passwd NAME`
-      sets a new password.
+      Run `sudo cat /root/.ssh/authorized_keys` and compare the comments at the end of the lines: a key
+      made on a machine other than **laptop** is not the administrator's. Do not touch the other
+      line. For the user ID 0 account, `sudo deluser NAME`; for the broken-into account,
+      `sudo passwd -l NAME` with the name from `account.txt`.
     points: 2
     check:
       on: server
@@ -259,13 +301,19 @@ tasks:
   - title: Restore the web page
     text: |
       The web site now shows the attacker's message. Backups of the site are in
-      `/var/backups`. Restore the real page from the newest backup. You can test it from
-      **laptop** by fetching `http://10.0.0.10/` with `curl`: the page must show the bakery's
-      pickup order code and nothing from the attacker.
+      `/var/backups`. Restore the real page from the newest backup: the file whose name has the
+      latest date. The restored page must show the bakery's pickup order code from that backup and
+      nothing from the attacker. The web server shows the files in `/var/www/site`.
+
+      `ls /var/backups` lists the archives (`.tar.gz` files). `tar tzf FILE` lists what is inside one,
+      and `sudo tar xzf FILE -C /var/www` unpacks it into the folder `/var/www` (`x` extracts,
+      `z` is for gzip, `f` names the file, `-C` sets the target folder). The archive holds a folder
+      `site`, so it replaces the files in `/var/www/site`. To test it, run `curl http://10.0.0.10/` on
+      **laptop**: `curl` fetches a web page and prints it.
     hint: |
-      `ls /var/backups` lists the archives, `tar tzf FILE` shows what is inside one, and
-      `sudo tar xzf FILE -C /var/www` unpacks it. Check that the page has the right order
-      code, because an old backup has an old code.
+      Pick the archive with the latest date in its name (it sorts last in `ls /var/backups`), run
+      `tar tzf` on it to see its contents, then unpack it with `sudo tar xzf` as above. Finish with
+      `curl http://10.0.0.10/` on **laptop**: the page must show an order code and no attacker text.
     check:
       on: laptop
       run: |
@@ -275,13 +323,22 @@ tasks:
   - title: Block the source
     text: |
       As a last layer, make the firewall on **server** drop all traffic that comes from the
-      attacker's address. Web visitors from other addresses, like your **laptop**, must still
-      reach the web site.
-    hint: |
-      Create a table with `sudo nft add table inet filter`, and an `input` chain with a hook:
-      `sudo nft add chain inet filter input '{ type filter hook input priority 0; policy accept; }'`.
-      Then add a rule with `ip saddr ADDRESS drop`. `sudo nft list ruleset` shows what is
-      active. Note that a chain without `type filter hook input` does nothing.
+      attacker's address, the one you wrote in `~/report/attacker.txt`. Web visitors from other
+      addresses, like your **laptop**, must still reach the web site.
+
+      You used `nft` in the first lab. The server has no rules now, so make a table, a chain and a rule
+      (the quotes around the braces are needed). This example drops traffic from another address, `192.0.2.50`:
+
+      ```
+      sudo nft add table inet filter
+      sudo nft add chain inet filter input '{ type filter hook input priority 0; policy accept; }'
+      sudo nft add rule inet filter input ip saddr 192.0.2.50 drop
+      ```
+
+      `policy accept` allows everything that no rule drops. Rules are read from top to bottom, and
+      `add rule` puts a rule at the end of the chain. `sudo nft list ruleset` shows the active rules
+      and `sudo nft flush ruleset` removes all of them.
+    hint: "Use the same three commands with the attacker's address from `~/report/attacker.txt` in the `ip saddr` rule. Then run `sudo nft list ruleset` and check that the rule is listed."
     check:
       - on: server
         run: |

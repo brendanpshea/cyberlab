@@ -175,17 +175,27 @@ intro: |
   computer accepts the certificate only if it trusts the CA, the name matches the address you typed,
   and the dates are valid. If one of these fails, you see a browser warning.
 
+  **TLS** is the encryption protocol that HTTPS uses. A **public key** is the half of a key pair that
+  you may show to everyone, and a **private key** is the half that stays secret. `openssl` is a
+  toolbox of commands for keys and certificates.
+
   In this lab you work on three machines:
 
   | Machine | Job |
   |---|---|
   | **client** | Your computer. Use `curl` and `openssl` here. |
-  | **web** | A web server (nginx) with four sites on one address. It chooses the certificate by the name you ask for (**SNI**). |
+  | **web** | A web server (nginx) with four sites on one address. It chooses the certificate by the name you ask for (**SNI**, the name that the client sends at the start of the TLS connection). |
   | **ca** | The organisation's certificate authority. It gives out its own certificate and signs certificate requests. |
 
   The sites are `{{good}}.lab`, `{{a}}.lab`, `{{b}}.lab` and `{{c}}.lab`. On **client** the names already point to **web**.
-  You are signed in as `student` everywhere and can use `sudo`. Never turn off certificate checks
+  You are signed in as `student` everywhere and can use `sudo`. Each machine has the terminals
+  Terminal 1 and Terminal 2. Never turn off certificate checks
   (`curl -k`) to "fix" a problem: that removes the whole point of HTTPS.
+
+  Reminders: save text in a file with `echo TEXT > FILE` (`>>` adds a line at the end). To edit a file,
+  click the **File editor** button, type the path, click **Open**, change the text and click **Save**
+  (tick **Use sudo** for system files). A word in CAPITALS in an example is a placeholder: replace it
+  with your own value.
 tasks:
   - title: Trust the organisation's CA
     text: |
@@ -194,11 +204,22 @@ tasks:
       signed the certificate. The CA's own certificate is on **ca** at `http://ca/ca.crt`.
       Download it and add it to the list of trusted CAs on **client**, so that `curl https://{{good}}.lab/`
       works without any special option. Only trust this one CA, and do not turn checks off.
+
+      Two steps:
+
+      1. `curl -o ca.crt http://ca/ca.crt` saves the certificate in the file `ca.crt` (`-o FILE` means
+         "write to this file"). `cat ca.crt` shows it: it is text.
+      2. On this small system, the trust list is one long text file of certificates,
+         `/etc/ssl/certs/ca-certificates.crt`. Add your file at its end with
+         `cat ca.crt | sudo tee -a /etc/ssl/certs/ca-certificates.crt`. The `|` (pipe) hands the output of
+         `cat` to `tee`. `tee -a FILE` adds what it receives to the end of FILE, and `sudo` lets it change a
+         system file.
     hint: |
-      `curl -o ca.crt http://ca/ca.crt`. The trust list on this small system is the file
-      `/etc/ssl/certs/ca-certificates.crt`, a long text file of certificates. Add the new certificate at the end
-      (`cat ca.crt | sudo tee -a ...`). On a full Linux, you copy the file into
-      `/usr/local/share/ca-certificates/` and run `update-ca-certificates` instead.
+      Run these two commands on **client**, one after the other:
+      `curl -o ca.crt http://ca/ca.crt` and
+      `cat ca.crt | sudo tee -a /etc/ssl/certs/ca-certificates.crt`.
+      Then `curl https://{{good}}.lab/` must print a page. (Other Linux systems use the command
+      `update-ca-certificates` instead, but this system does not need it.)
     check:
       on: client
       timeout: 60
@@ -216,10 +237,26 @@ tasks:
       `{{good}}.lab`. In a file `certinfo.txt` in your home folder on **client**, write:
       the **name of the issuer** (the CA that signed it), the **number of days** the certificate is valid
       (from *Not Before* to *Not After*), and the **extra name** for the same site that is listed
-      under *Subject Alternative Name*. Put each fact on its own line.
+      under *Subject Alternative Name*. Put each fact on its own line, in this order, for example:
+
+      ```
+      Example Issuer Name
+      30 days
+      other.example.lab
+      ```
+
+      (This is only an example of the layout.) For the issuer, the name after `CN =` is enough. For the days,
+      write the number (you may add the word `days`). The validity is a whole number of days.
+
+      To get the certificate, `openssl s_client -connect NAME:443 -servername NAME </dev/null` connects to
+      a site with TLS and shows its certificate (`</dev/null` gives it no input, so it stops at once).
+      Hand its output to `openssl x509 -noout -text` with a pipe (`|`) to print the certificate as text.
     hint: |
       `openssl s_client -connect {{good}}.lab:443 -servername {{good}}.lab </dev/null | openssl x509 -noout -text`
-      prints the certificate. Look at *Issuer*, *Validity* and *X509v3 Subject Alternative Name*. Count the days between the two dates.
+      prints the certificate. Look at the lines *Issuer*, *Not Before*, *Not After* and
+      *X509v3 Subject Alternative Name*. The Subject Alternative Name lists two names: one is
+      `{{good}}.lab` itself, and the other is the extra name. Count the days from *Not Before* to *Not After*.
+      Then save the three lines with the **File editor** button (path `certinfo.txt`), or with `echo`.
     points: 2
     check:
       on: client
@@ -240,10 +277,23 @@ tasks:
       - **issuer**: the certificate was not signed by a CA that client trusts (it is self-signed).
 
       Find the problem of each site and write one line per site in `diagnosis.txt` in your home folder,
-      for example `shop.lab name`. Use the words `name`, `expired` or `issuer`.
+      in the form `SITE PROBLEM`, for example `example.lab name` (only an example). Use the words
+      `name`, `expired` or `issuer`.
+
+      Run `curl https://SITE/` for each site. curl prints an error that says which problem it is:
+
+      | curl says | Word to write |
+      |---|---|
+      | `no alternative certificate subject name matches target hostname` | `name` |
+      | `certificate has expired` | `expired` |
+      | `self-signed certificate` (or `unable to get local issuer certificate`) | `issuer` |
+
+      Write the three lines in the File editor (path `diagnosis.txt`), or one by one with
+      `echo "SITE WORD" >> diagnosis.txt`. Task 1 must be done first, or every site shows an issuer error.
     hint: |
-      `curl -sS https://SITE/` prints the error in words. To see the certificate itself, use `openssl s_client -connect SITE:443 -servername SITE </dev/null`
-      and look at `Verify return code`, or pipe into `openssl x509 -noout -subject -issuer -dates`.
+      Run `curl https://{{a}}.lab/`, then the same for `{{b}}.lab` and `{{c}}.lab`, and match each message
+      with the table. To see the certificate itself, use `openssl s_client -connect SITE:443 -servername SITE </dev/null`
+      and look at `Verify return code`, or pipe it into `openssl x509 -noout -subject -issuer -dates`.
     points: 2
     check:
       on: client
@@ -271,12 +321,25 @@ tasks:
       small file with the name and the public key, signed by the private key. On **web**, make a new
       key and a CSR for the right name, send the CSR to the CA's signing service (a web address on **ca**,
       `http://ca/cgi-bin/sign`, that answers a POST with a certificate), and install the answer.
-      Find where nginx reads the certificate and key in `/etc/nginx/http.d/`, then reload nginx.
       When you are done, `curl https://NAME/` from **client** works.
+
+      Steps, all on **web** (NAME is the site you found in task 3):
+
+      1. Find the files. nginx (the web server program) keeps one settings file per site in
+         `/etc/nginx/http.d/`, named `NAME.conf`. `cat /etc/nginx/http.d/NAME.conf` prints it. In the
+         block that has `listen 443 ssl`, the lines `ssl_certificate` and `ssl_certificate_key` give the paths of the
+         certificate and the key.
+      2. Make a new key and a CSR: `sudo openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout KEYPATH -subj "/CN=NAME.lab" -out site.csr`.
+         `-newkey ec ...` makes a new key, `-nodes` means no password on the key, `-keyout` is where the key
+         is written (use the key path from step 1), `-subj "/CN=NAME.lab"` sets the name, and `-out` is the CSR file.
+      3. Send the CSR with `curl --data-binary @site.csr http://ca/cgi-bin/sign | sudo tee CERTPATH`
+         (use the certificate path from step 1). `--data-binary @FILE` sends the file as a POST, a
+         request that carries data, and the CA answers with the certificate. `tee` writes it to the file.
+      4. Reload nginx so that it reads the new files: `sudo rc-service nginx reload`.
     hint: |
-      On **web**: `sudo openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout KEYFILE -subj "/CN=NAME.lab" -out site.csr`.
-      Send it with `curl --data-binary @site.csr http://ca/cgi-bin/sign > site.crt`. Copy the files to the paths in the nginx
-      file, then `sudo rc-service nginx reload`. Check with `openssl x509 -in site.crt -noout -subject -issuer`.
+      The files are `/etc/ssl/lab/NAME.key` and `/etc/ssl/lab/NAME.crt` (check with `cat /etc/nginx/http.d/NAME.conf`).
+      So KEYPATH is `/etc/ssl/lab/NAME.key` and CERTPATH is `/etc/ssl/lab/NAME.crt`, with the real name for NAME.
+      Check the new certificate with `openssl x509 -in /etc/ssl/lab/NAME.crt -noout -subject -issuer`.
     points: 2
     check:
       on: client
@@ -294,11 +357,26 @@ tasks:
       On **web**, write a script `/usr/local/bin/renew-cert` that makes a new key and request
       for the expired site, gets a certificate from the CA, installs it and reloads nginx. Run it once, so the
       site works, and add it to the **root** crontab so that it runs every day (the `crond` service is already running).
+
+      How to do each part:
+
+      - A **script** is a text file of commands that run one after another. Its first line `#!/bin/sh` says which
+        program runs it. Use the commands of the last task, with the name of the expired site. Do not use `sudo`
+        inside: the script runs as root. Create the file with the **File editor** (path `renew-cert` in your home
+        folder), then install it with `sudo cp renew-cert /usr/local/bin/renew-cert` and make it
+        executable (runnable) with `sudo chmod +x /usr/local/bin/renew-cert`. Run it with `sudo /usr/local/bin/renew-cert`.
+      - **cron** is the service that runs commands on a schedule. The **crontab** is its list. Each line has five
+        time fields (minute, hour, day of month, month, day of week) and then the command. A `*` means "every". For
+        example `15 5 * * 1 /usr/local/bin/something` runs at 05:15 every Monday (only an example).
+      - Edit the root crontab with `sudo EDITOR=nano crontab -e`. In `nano`, add your line at the end, press
+        Ctrl+O then Enter to save, and Ctrl+X to leave. `sudo crontab -l` lists the result.
     hint: |
-      Put the commands of the last task in a script (start it with `#!/bin/sh`) and make it executable with `chmod +x`.
-      Write the new files next to the old ones and use `mv`, so nginx never sees a half-written file.
-      `sudo crontab -e` opens the root crontab. A line like `30 3 * * * /usr/local/bin/renew-cert`
-      means 03:30 every day. `sudo crontab -l` lists it.
+      The script is the same as in the last task, in this order: make the key and CSR, get the certificate,
+      install both, reload nginx. Write the new files next to the old ones (for example with the ending `.new`) and
+      use `mv` to put them in place, so nginx never sees a half-written file. For "every day at 03:30" the
+      time fields are `30 3 * * *`. The full line is `30 3 * * * /usr/local/bin/renew-cert`.
+      Cron runs with a short list of program folders, so start the script with the line
+      `export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin` (after `#!/bin/sh`).
     points: 2
     check:
       - on: client
@@ -323,10 +401,18 @@ tasks:
     text: |
       A site should not answer in plain text when HTTPS is available. On **web**, change the settings
       of `{{good}}.lab` so that `http://{{good}}.lab/` answers with a **redirect** (a permanent one, status 301) to
-      the same address starting with `https://`. Reload nginx afterwards.
+      the same address starting with `https://`. A redirect tells the browser "go to this other address".
+      Reload nginx afterwards.
+
+      The settings are in `/etc/nginx/http.d/{{good}}.conf`. Open it with the **File editor** (tick **Use sudo**).
+      A `server { ... }` block is the settings of one site. The first block has `listen 80;` (plain HTTP).
+      In that block, the `root` line says where the page files are. Replace it with a `return` line:
+      `return 301 ADDRESS;` makes nginx answer with status 301 and that new address. Save the file, then
+      `sudo rc-service nginx reload`.
     hint: |
-      In the `server` block that listens on port 80, replace the `root` line with `return 301 https://$host$request_uri;`.
-      Test with `curl -sI http://{{good}}.lab/`: you should see `301` and a `Location:` line.
+      The line is `return 301 https://$host$request_uri;`. nginx replaces `$host` with the name that the visitor
+      asked for and `$request_uri` with the path. Do not change the second block (`listen 443 ssl`).
+      Test with `curl -I http://{{good}}.lab/` (`-I` prints only the headers): you should see `301` and a `Location:` line.
     check:
       on: client
       run: |

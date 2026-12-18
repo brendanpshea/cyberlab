@@ -47,20 +47,44 @@ machines:
       }' > /var/log/shop/access.log
       chmod 644 /var/log/shop/access.log
 intro: |
-  A small web server has been having a bad day. Something is eating its processor, the
-  web site will not start, and nobody has looked at its logs. You are signed in as `student`
-  and can use `sudo` without a password.
+  A small web server has been having a bad day. Something is eating its processor (the part of
+  the computer that does the work), the web site will not start, and nobody has looked at its logs. You
+  are signed in as `student` and can use `sudo` (run one command as the administrator, `root`)
+  without a password.
 
   This machine is slow and has very little memory, so a busy process makes everything
   else feel sluggish. That is useful for noticing the first problem.
+
+  Some words you will need:
+
+  - A **process** is a program that is running. Each process has a number, its **PID**.
+  - A **service** is a program that runs in the background and keeps doing a job, such as a web
+    server. This machine manages services with `rc-service NAME start` (also `stop`, `restart`).
+  - **Boot** means the computer starting up. A service can be set to start by itself at boot.
+  - A **port** is a number (such as 80) that tells the computer which program a network request is
+    for. A web server **listens** on a port, which means it waits for requests there.
+  - A **configuration file** is a text file of settings that a program reads when it starts.
+  - A **log** is a text file where a program writes one line for every event.
+
+  To edit a file, use the **File editor** button above the terminals: type the path of the file, press
+  **Open**, change the text, and press **Save** (or Ctrl+S). Switch on **Use sudo** for files that
+  only `root` may change. You may use any other editor you like. If you use `nano` in the terminal,
+  save with Ctrl+O then Enter, and leave with Ctrl+X. A word in CAPITALS in an example, such as `NAME`, is a placeholder: replace
+  it with your own value.
 tasks:
   - title: Stop the runaway process
     text: |
       One program is using all of the processor. Find it and stop it, and make sure it is
       really gone.
+
+      `top` shows the busiest processes, with the busiest at the top; the first column is the PID, and
+      `%CPU` shows how busy each one is. Press `q` to leave `top`. (`ps aux` lists all processes once;
+      `ps aux | grep NAME` shows only the lines that contain NAME.) `kill PID` asks a process to stop; replace
+      PID with its number. This process belongs to `root`, so put `sudo` in front: `sudo kill PID`. To make sure it is
+      gone, look at `top` or `ps aux` again.
     hint: |
-      `top` shows the busiest processes (press `q` to quit), or use `ps`. `kill PID` stops a
-      process by number. The process belongs to root, so use `sudo`.
+      Run `top` and look at the `COMMAND` column for a script under `/opt/jobs`. If it is still there
+      after `sudo kill PID`, use `sudo kill -9 PID`, which cannot be ignored.
     check:
       on: server
       run: |
@@ -68,14 +92,21 @@ tasks:
         exit 0
   - title: Repair the web server
     text: |
-      The web site is meant to be served by **nginx**, but it will not start. The web page
-      lives in `/var/www/shop`. Fix the configuration in `/etc/nginx/http.d/shop.conf`, make
+      The web site is meant to be served by **nginx**, a web server program. It will not start. The
+      web page lives in `/var/www/shop`. Fix the configuration in `/etc/nginx/http.d/shop.conf`, make
       it listen on port `{{port}}` instead of 80, and start nginx. The page must open when
       you fetch `http://localhost:{{port}}` with `curl`.
+
+      `sudo nginx -t` tests the configuration and shows the file and line number of the first
+      mistake. In this file, each setting is a line `name value;` and ends with a semicolon. Edit the file
+      with the File editor (switch on **Use sudo**), then run `sudo nginx -t` again until it says the test is
+      successful. Then run `sudo rc-service nginx start` to start the service (use `restart` instead of
+      `start` if it is already running). `curl URL` fetches a web page and prints it, for example
+      `curl http://localhost:8080`. `localhost` means "this machine".
     hint: |
-      `sudo nginx -t` tests a configuration and points at the line that is wrong. Edit with
-      `sudo nano /etc/nginx/http.d/shop.conf`. Start the service with `sudo rc-service nginx start`
-      (use `restart` after a change).
+      There is more than one mistake. Read each message of `sudo nginx -t`: it names the line. Check
+      that every setting ends with `;`, and that the `root` folder is the one that holds the page,
+      `/var/www/shop`. Change `listen 80;` to `listen {{port}};`.
     points: 2
     check:
       on: server
@@ -85,23 +116,38 @@ tasks:
         grep -q "{{flag}}" <<<"$body" || { echo "Something answers on port {{port}}, but it is not the shop page."; exit 1; }
   - title: Start nginx at boot
     text: |
-      Services started by hand are gone after a reboot. Make nginx start automatically
-      when the machine boots.
-    hint: "`sudo rc-update add nginx` adds a service to the default runlevel. `rc-update show` lists them."
+      Services started by hand are gone after a reboot (a restart of the machine). Make nginx start
+      automatically when the machine boots.
+
+      `sudo rc-update add NAME` sets the service NAME to start at boot (it adds it to the **default
+      runlevel**, the list of services that start normally). `sudo rc-update show` lists the services and
+      their runlevels.
+    hint: |
+      Run `sudo rc-update add nginx`, then `sudo rc-update show` and look for `nginx`.
     check:
       on: server
       run: |
         [ -e /etc/runlevels/default/nginx ] || [ -e /etc/runlevels/boot/nginx ] || { echo "nginx is not set to start at boot."; exit 1; }
   - title: Read the log
     text: |
-      The shop keeps its web log in `/var/log/shop/access.log`. Each line starts with the
-      visitor's address, and the status code (`401` means a failed login) comes after the
-      request. One address has failed to log in many times. Write that address, and nothing
+      The shop keeps its web log in `/var/log/shop/access.log`. Each line looks like this:
+
+      ```
+      10.9.1.5 - - [17/Dec/2026:10:00:00 +0000] "GET /products HTTP/1.1" 200 313
+      ```
+
+      The first field is the visitor's address, and field 9 is the status code (`401` means a failed
+      login). One address has failed to log in many times. Write that address, and nothing
       else, into the file `answer.txt` in your home folder.
+
+      `awk '$9 == 401' FILE` prints the lines whose field 9 is `401`, and `awk '{print $1}'` prints only the
+      first field. You can join commands with `|`. Save the result with `> FILE`, or with
+      `echo ADDRESS > ~/answer.txt` after you have found it.
     hint: |
-      `grep` selects lines, `awk '{print $1}'` prints the first column, `sort | uniq -c` counts
-      repeats, and `>` writes output to a file. The busiest visitor overall is not necessarily
-      the one failing logins.
+      Run `awk '$9 == 401' /var/log/shop/access.log` and read the addresses. To count them, add
+      `| awk '{print $1}' | sort | uniq -c`. The count is printed in front of the address, so type the
+      address yourself with `echo ADDRESS > ~/answer.txt`, replacing ADDRESS. The busiest visitor overall is not
+      necessarily the one failing logins.
     points: 2
     check:
       on: server
@@ -113,9 +159,14 @@ tasks:
         [ "$(wc -l < $f)" -le 2 ] || { echo "answer.txt should contain only the address."; exit 1; }
   - title: Install a program
     text: |
-      There is no internet, but this machine has a small local package repository. Install the
-      program `{{pkg}}` with the package manager.
-    hint: "`sudo apk add NAME`. `apk search NAME` looks for a package."
+      There is no internet, but this machine has a small local package repository (a store of
+      programs). Install the program `{{pkg}}` with the package manager.
+
+      On this system the package manager is `apk`. A **package** is a program ready to install.
+      `apk search NAME` looks for packages with NAME in the name, and `sudo apk add NAME` installs one.
+      Check the result by running the program, for example `which NAME` prints where it is.
+    hint: |
+      Run `sudo apk add {{pkg}}`, then `which {{pkg}}`.
     check:
       on: server
       run: |
@@ -125,9 +176,18 @@ tasks:
     text: |
       The script `/opt/jobs/report.sh` should run every day at {{hour}}:{{minute}} in the
       morning. Set that up with cron. Give the time in the 24-hour format that cron uses.
+
+      **Cron** is the service that runs commands at set times. Each job is one line in a table called a
+      **crontab**, with five fields and then the command: `minute hour day-of-month month weekday command`.
+      A `*` means "every". So `30 6 * * * /opt/jobs/other.sh` runs `other.sh` every day at 06:30. Note that
+      the minute comes first.
+
+      Edit root's crontab with `sudo EDITOR=nano crontab -e`. (`EDITOR=nano` tells the command to use
+      `nano`; without it the command opens `vi`, which is hard to leave.) The table already has lines
+      for system jobs: keep them and add your line at the end. In `nano`, save with Ctrl+O then Enter and
+      leave with Ctrl+X. `sudo crontab -l` shows the table.
     hint: |
-      Each cron line is `minute hour day month weekday command`. `sudo crontab -e` edits root's
-      table in `vi` (for `nano`, use `sudo EDITOR=nano crontab -e`), and `sudo crontab -l` shows it.
+      Your line has the form `MINUTE HOUR * * * /opt/jobs/report.sh`, with the numbers from this task.
     check:
       on: server
       run: |

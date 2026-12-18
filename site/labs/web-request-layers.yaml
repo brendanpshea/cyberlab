@@ -54,26 +54,33 @@ intro: |
 
   | Layer | What to look for |
   |---|---|
-  | **Link** | MAC addresses |
-  | **Network** | IP addresses and the time to live (TTL) |
-  | **Transport** | Ports and the TCP handshake |
-  | **Application** | DNS and HTTP |
+  | **Link** | **MAC addresses**: the hardware address of a network card, for example `00:11:22:33:44:55` |
+  | **Network** | **IP addresses**: the number that names a machine on a network, and the time to live (TTL) |
+  | **Transport** | **Ports**: numbers that say which program gets the data. Also the TCP handshake |
+  | **Application** | **DNS**: turns a name into an IP address. **HTTP**: the web request itself |
 
-  The **Network traffic** viewer on this page shows every frame the machines send. Click a
-  packet to see its layers one by one. The filter box understands words such as `arp`, `dns`,
-  `tcp`, `http`, and also `ip:10.0.0.5` and `port:80`. In the terminal, `tcpdump` shows the same
-  frames, and you can use either one. Keep the viewer open, and clear it before each new request
-  so it is easy to read.
+  The **Network traffic** viewer on this page shows every frame (one message on the wire) that the
+  machines send. Click a packet to see its layers one by one. The filter box understands words such
+  as `arp`, `dns`, `tcp`, `http`, and also `ip:10.0.0.5` and `port:80`. Keep the viewer open, and
+  clear it before each new request so it is easy to read.
+
+  You can also use `tcpdump` in a terminal. It prints the same frames. Start it with
+  `sudo tcpdump -n -i eth0`, and stop it with `Ctrl+C`. `-i eth0` means "listen on the card eth0"
+  and `-n` means "show numbers, not names". It is a program that keeps running, so start it in
+  Terminal 2 and make your request in Terminal 1.
 
   You are signed in as `student` on both machines and can use `sudo` without a password.
-  Your answers go into small text files in the folder `~/answers` on **client**.
+  Your answers go into small text files in the folder `~/answers` on **client**. The folder
+  already exists. Save an answer with `echo TEXT > ~/answers/FILE.txt`, where TEXT is your answer
+  and FILE is the file name from the task. Or open the file with the **File editor** button.
 tasks:
   - title: Make one web request
     text: |
-      On **client**, fetch the home page of the website `http://{{site}}.lab:{{port}}/`. Use the
-      **name**, not an address. The web server on **server** writes every request to its log, and
-      this task is done when it has seen your request.
-    hint: "`curl http://{{site}}.lab:{{port}}/` prints the page. Watch the **Network traffic** viewer while you do it."
+      On **client**, fetch the home page of the website `http://{{site}}.lab:{{port}}/` with `curl`.
+      `curl URL` fetches a web page and prints it. Replace URL with the address of the site. Use
+      the **name**, not an IP address. The web server on **server** writes every request to its log
+      (a file that records what happened), and this task is done when it has seen your request.
+    hint: "Type `curl http://{{site}}.lab:{{port}}/` on **client** and press Enter. Watch the **Network traffic** viewer while you do it."
     check:
       on: server
       run: |
@@ -84,11 +91,15 @@ tasks:
   - title: Application layer, DNS
     text: |
       Before client could send anything to a website, it had to ask a question, because it only
-      knew the **name**. Find the DNS answer in the traffic. Which IP address did DNS return for
-      `{{site}}.lab`? Write only that address in `~/answers/dns.txt` on **client**.
+      knew the **name**. It asked a **DNS** server (here, **server** does this job). Find the DNS answer
+      in the traffic. If the viewer shows no DNS packet, clear it and make the request again.
+      Which IPv4 address (four numbers with dots) did DNS return for `{{site}}.lab`? Write only that address in
+      `~/answers/dns.txt` on **client**, for example with `echo TEXT > ~/answers/dns.txt`.
     hint: |
-      Filter the viewer with `dns`, or run `sudo tcpdump -n -i eth0 port 53` in a second terminal
-      and make the request again. The answer is in the packet marked **Response**.
+      Filter the viewer with `dns`, or run `sudo tcpdump -n -i eth0 port 53` in Terminal 2
+      (DNS uses port 53) and make the request again in Terminal 1. The answer is in the packet
+      marked **Response**, next to `A`. Ignore the packet that asks for `AAAA`: that is a question
+      about IPv6.
     check:
       on: client
       run: |
@@ -99,10 +110,18 @@ tasks:
   - title: Link layer, a MAC address
     text: |
       On the local network, frames are delivered by **MAC address**, not by IP address. Find the
-      MAC address of **server**. Write it in `~/answers/mac.txt` on **client**.
+      MAC address of **server** (not the one of client). Write it in `~/answers/mac.txt` on **client**,
+      as six pairs of letters and digits with colons.
+
+      One way: client learns the MAC address of a machine with **ARP**. ARP is a question that
+      client sends to the whole network: "who has this IP address? Tell me your MAC address."
+      The **arp** filter in the viewer shows these packets. Also, `ip neigh` lists the MAC addresses
+      that client has learned so far. (`ip neigh` shows nothing until client has talked to server, so
+      make a request first.)
     hint: |
       Look at the **Source** field of the Ethernet layer in any frame that **server** sent, or at
-      the ARP reply (`arp` filter, `Sender MAC`). With `tcpdump`, add `-e` to see MAC addresses.
+      the ARP reply (`arp` filter, `Sender MAC`). Or run `ip neigh` and find the line for
+      `10.0.0.{{s}}`: the MAC address is after `lladdr`. With `tcpdump`, add `-e` to also show MAC addresses.
     check:
       on: client
       run: |
@@ -116,11 +135,14 @@ tasks:
   - title: Network layer, time to live
     text: |
       Every IP packet has a **Time to live** (TTL). Each router lowers it by one, and when it
-      reaches zero the packet is thrown away. The sender chooses the first value. Find the TTL of
+      reaches zero the packet is thrown away. The sender chooses the first value. Here client and
+      server are on the same network, so no router changes it. Find the TTL of
       packets that come **from server** and write the number in `~/answers/ttl.txt` on **client**.
+      Packets that client sends have a different TTL, so check the source address of the packet.
     hint: |
-      Look at the IPv4 layer of a packet whose source is the server. The packets that client sends
-      have a different TTL, because each system chooses its own starting value. With `tcpdump`, add `-v` and look for `ttl`.
+      Look at the IPv4 layer of a packet whose source is the server (`10.0.0.{{s}}`). With `tcpdump`,
+      add `-v` (more detail) and look for `ttl`, as in `ttl 70`. Be sure the packet goes from
+      `10.0.0.{{s}}` to client, not the other way.
     points: 2
     check:
       on: client
@@ -131,14 +153,16 @@ tasks:
         [ "$a" = "{{ttl}}" ] || { echo "ttl.txt does not have the TTL of the server's packets yet. Check that the packet really comes from the server."; exit 1; }
   - title: Transport layer, the handshake
     text: |
-      A TCP connection starts with three packets: **SYN** from the client, **SYN and ACK** from
-      the server, and **ACK** from the client. In the SYN and ACK packet, the server tells client its
+      A TCP connection starts with three packets: **SYN** (a request to start), from the client,
+      **SYN and ACK** (an answer that agrees) from the server, and **ACK** (a confirmation) from the
+      client. In the SYN and ACK packet, the server tells client its
       **Window**: how many bytes it can receive before it must wait. Find that packet and write its Window
-      number in `~/answers/transport.txt` on **client**. The server listens on port {{port}}.
+      number in `~/answers/transport.txt` on **client**. The server listens on port {{port}}. If you
+      see several connections, any SYN and ACK packet from the server will do.
     hint: |
       Filter the viewer with `tcp` and `port:{{port}}`, then open the first packet from the server
       and read **Flags** and **Window**. With `tcpdump -n port {{port}}`, the flags are `[S.]` and the number is after `win`.
-      Use the SYN and ACK packet, not the later ones.
+      Use the SYN and ACK packet (`[S.]`), not the later ones.
     points: 2
     check:
       on: client
@@ -159,12 +183,15 @@ tasks:
         [ "$a" = "$real" ] || { echo "transport.txt does not have the Window from the server's SYN and ACK packet yet."; exit 1; }
   - title: Application layer, a hidden header
     text: |
-      HTTP answers start with a few lines called **headers**. The server on **server** sends a
-      header called `X-Lab-Code`, but a plain `curl` does not print headers. Find its value and write
+      HTTP answers start with a status line such as `HTTP/1.1 200 OK`, then a few lines called
+      **headers**, then the page. The server on **server** sends a
+      header called `X-Lab-Code`, but a plain `curl` does not print headers. Run `curl -i URL`
+      (`-i` means "include the headers"; for example `curl -i http://example.lab:9000/`) with the
+      address of the site, find the value of `X-Lab-Code`, and write
       it in `~/answers/code.txt` on **client**.
     hint: |
-      `curl -i URL` prints the headers too, and `curl -v URL` prints everything. Or filter the viewer with
-      `http` and open the packet that starts with `HTTP/1.1 200 OK`.
+      Run `curl -i http://{{site}}.lab:{{port}}/`. The header line looks like `X-Lab-Code: VALUE`. You can
+      also filter the viewer with `http` and open the packet that starts with `HTTP/1.1 200 OK`.
     points: 2
     check:
       on: client
@@ -175,17 +202,19 @@ tasks:
         [ "$a" = "{{flag}}" ] || { echo "code.txt does not have the value of the X-Lab-Code header yet."; exit 1; }
   - title: The order of events
     text: |
-      When client uses a name for the first time, four protocols appear in the traffic, one after
-      the other: **ARP**, **DNS**, **TCP** and **HTTP**. Find the order in which each one **first
-      appears** and write the four names in that order in `~/answers/order.txt` on **client**, one
-      per line or separated by spaces.
+      When client uses a name for the first time, four protocols appear in the traffic: **ARP** (find
+      a MAC address, see the Link layer task), **DNS**, **HTTP** and **TCP**. They are listed here in
+      alphabetical order, **not** in the order they happen. Find the order in which each one
+      **first appears** and write the four names in that order in `~/answers/order.txt` on **client**,
+      separated by spaces, for example `echo NAME1 NAME2 NAME3 NAME4 > ~/answers/order.txt`.
 
-      client remembers server's MAC address after the first request, so ARP will not appear again.
-      To see everything again, empty the ARP cache, clear the viewer, and make the request again.
+      client remembers the MAC address of server after the first request, so ARP does not appear
+      again. To see everything again, empty the table of remembered MAC addresses (the ARP cache) with
+      `sudo ip neigh flush all`, clear the viewer, and make the request again with `curl`.
     hint: |
-      `sudo ip neigh flush all` empties the ARP cache. Then fetch the page again with `curl`
-      and read the packets from the top. Ask yourself: what must client know before it can send the
-      next packet?
+      Fetch the page again with `curl` and read the packets from the top. Ask yourself: what must
+      client know before it can send each next packet? To send anything to server, it needs the
+      MAC address of server. To send a web request, it needs an IP address and a connection.
     check:
       on: client
       run: |

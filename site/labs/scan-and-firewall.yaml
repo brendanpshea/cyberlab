@@ -42,23 +42,53 @@ intro: |
   administrator's workstation (`10.0.0.5`). Your job is to find out what the server is
   really offering to the network and to close everything that should not be there.
 
-  A **port scanner** such as `nmap` tries to connect to many ports and reports which ones
-  answer. Attackers do this first, so defenders do it too. A **firewall** is a list of rules
-  that decides which network traffic is allowed to reach a machine.
+  Four words you will need. A **port** is a numbered door on a machine, for example 22 or 80.
+  A **service** is a program that waits for connections on a port, such as a web server on
+  port 80. **TCP** is the usual way that two programs connect. To **boot** a machine is to
+  start it. A **port scanner** such as `nmap` tries to connect to many ports and reports which
+  ones answer. Attackers do this first, so defenders do it too. A **firewall** is a list of
+  rules that decides which network traffic is allowed to reach a machine.
 
   Only scan and attack systems you own or have written permission to test. Scanning a network
   you do not have permission for can be illegal, even if you mean no harm.
 
-  You are signed in as `student` and can use `sudo` without a password.
+  ## Before you start
+
+  - A **terminal** is a window where you type commands. The line before the cursor is the
+    **prompt**. Type a command after it and press Enter.
+  - Each machine has a tab. Click a tab to use that machine. Each machine has two terminals:
+    **Terminal 1** and **Terminal 2**. **Both** shows them side by side. If one terminal is busy
+    with a running program, use the other one.
+  - You are signed in as `student`. Put `sudo` before a command to run it as the administrator,
+    for example `sudo nft list ruleset`. It needs no password.
+  - Your **home folder** is `~`. `pwd` shows where you are. `ls` lists the files here. `cd NAME`
+    goes into the folder NAME, and `cd` alone comes back home. `cat FILE` prints a file.
+  - A **pipe** `|` sends the output of the command on its left to the command on its right.
+  - Save text in a file with `echo TEXT > FILE`. This replaces what the file had. `echo TEXT >> FILE`
+    adds a line at the end instead. For example, `echo hi > a.txt` makes the file `a.txt`.
+  - The **File editor** button opens a file on the current machine. Type the path, click **Open**,
+    change the text, and click **Save**. Tick **Use sudo** for system files.
+  - `Ctrl+C` stops a command that is still running.
+  - A word in CAPITALS in an example, such as `FILE` or `NAME`, is a placeholder. Replace it with
+    your own value.
+
 tasks:
   - title: Scan the server
     text: |
       From **admin**, scan the server and find every open TCP port in the range 1 to 10000.
       Write the port numbers, one per line, in a file called `open-ports.txt` in your home
       folder on **admin**.
+
+      Run `nmap -p 1-10000 10.0.0.10`. The option `-p 1-10000` is the range of ports to try,
+      and the address at the end is the machine to scan. The scan takes up to a minute; wait
+      for the prompt to come back. Each result line looks like `80/tcp open http`: the port
+      number, the word `open` and a service name. Only lines with `open` count. Write the number
+      before `/tcp`, not the whole line. For example, if a scan found ports 21 and 8080, you would
+      save them with `echo 21 > demo.txt` and then `echo 8080 >> demo.txt`.
     hint: |
-      `sudo nmap -p 1-10000 10.0.0.10` takes a while. `sudo` makes nmap use a faster scan
-      type. Write only the numbers, for example `22`, not the whole line.
+      You do not need `sudo` for this scan. Look at the `PORT STATE SERVICE` table that `nmap`
+      prints. Make the file with the File editor: open `~/open-ports.txt`, type one number on each
+      line and click **Save**. Do not copy a number from an example; take them from your scan.
     points: 2
     check:
       on: admin
@@ -70,14 +100,27 @@ tasks:
         [ "$got" = "$want" ] || { echo "open-ports.txt does not match the open ports of the server yet. Is it complete, and are there only numbers of open ports in it?"; exit 1; }
   - title: Find the forgotten service
     text: |
-      One of the open ports belongs to a service that nobody remembers. It is not SSH, not the
-      web server and not Telnet. On **server**, find out which service listens on it. Services
-      here are managed by OpenRC. Write the name of that service, as it appears in
-      `/etc/init.d/`, in a file called `forgotten.txt` in your home folder on **server**.
+      One of the open ports belongs to a service that nobody remembers. Port 22 is SSH (a way to
+      log in to a machine over the network), port 23 is Telnet (an old way to log in, without
+      encryption) and port 80 is the web server. The other open port is the forgotten one. On
+      **server**, find out which service listens on it.
+
+      Services here are managed by **OpenRC**, the program that starts and stops services and
+      starts them at boot. Each service has a script in the folder `/etc/init.d`. Useful commands:
+
+      - `sudo ss -ltnp` lists the ports that programs listen on (`-l` listening, `-t` TCP, `-n`
+        show numbers, `-p` show the program) and the program on each one;
+      - `ls /etc/init.d` lists the scripts, and `cat FILE` prints one;
+      - `grep -l TEXT /etc/init.d/*` lists the scripts that contain TEXT. For example,
+        `grep -l 8080 /etc/init.d/*` finds the scripts that mention port 8080.
+
+      The program name that `ss` shows can differ from the script name. Write the name of the
+      script, as it appears in `/etc/init.d/`, in a file called `forgotten.txt` in your home
+      folder on **server**. Save it with `echo NAME > forgotten.txt` or the File editor.
     hint: |
-      `sudo ss -ltnp` shows which program owns each listening port. `rc-status` and
-      `ls /etc/init.d` show the services; look for one you do not recognize, and read its
-      script with `cat`.
+      Read the script of a service you do not recognize with `cat /etc/init.d/NAME`. Its
+      `command_args` line contains the port number. The file `forgotten.txt` must contain only
+      the script name.
     points: 2
     check:
       on: server
@@ -88,8 +131,15 @@ tasks:
   - title: Shut it down for good
     text: |
       On **server**, stop the forgotten service and make sure it does not start again at the
-      next boot. The SSH and web services must keep running.
-    hint: "`sudo rc-service NAME stop` stops a service, and `sudo rc-update del NAME` removes it from startup."
+      next boot. The SSH service (`sshd`) and the web service (`nginx`) must keep running.
+
+      Two commands do this, one for each job. Replace NAME with the script name from the last task:
+
+      - `sudo rc-service NAME stop` stops the service now;
+      - `sudo rc-update del NAME` removes it from the list of services that start at boot.
+
+      `rc-status` lists the services that start at boot and whether they run.
+    hint: "Run both commands with the script name, for example `sudo rc-service oldthing stop` for a service called `oldthing`. Then run `sudo ss -ltn` and check that its port is gone and that ports 22 and 80 are still there."
     points: 2
     check:
       on: server
@@ -99,22 +149,53 @@ tasks:
         nc -z -w3 127.0.0.1 22 && nc -z -w3 127.0.0.1 80 || { echo "SSH or the web server is no longer running. Only stop the forgotten service."; exit 1; }
   - title: Write the firewall
     text: |
-      On **server**, set up an `nftables` firewall (`iptables` is fine too) that drops all
+      On **server**, set up an `nftables` firewall (`nft` is its command) that drops all
       incoming traffic except:
 
       - SSH (port 22), but only from **admin** (`10.0.0.5`)
       - HTTP (port 80), from anywhere
-      - traffic on the loopback interface, and replies to connections the server started itself
+      - traffic on the **loopback** card `lo` (a virtual card the machine uses to talk to
+        itself), and replies to connections the server started itself
 
-      Telnet and anything else must no longer be reachable. Careful: a rule set that blocks
-      everything is not a good firewall, since the web page and SSH must still work.
+      "Incoming" means traffic that arrives at the server. "Drop" means the server discards it
+      without an answer. Telnet and anything else must no longer be reachable, but the web page
+      and SSH from admin must still work.
+
+      An nftables file holds a **table**, which holds a **chain**: a list of rules that is read
+      from top to bottom. The line `policy drop` means that traffic that no rule accepts is
+      dropped. This example (it accepts other ports than yours) shows the whole shape:
+
+      ```
+      flush ruleset
+      table inet filter {
+          chain input {
+              type filter hook input priority 0; policy drop;
+              iif lo accept
+              ct state established,related accept
+              ip saddr 192.168.1.20 tcp dport 8080 accept
+              tcp dport 25 accept
+          }
+      }
+      ```
+
+      `flush ruleset` removes the old rules first. `iif lo accept` accepts the loopback card.
+      `ct state established,related accept` accepts replies. `ip saddr ADDRESS` limits a rule to
+      traffic from one address, and `tcp dport PORT accept` accepts one port. Put your own rules in
+      a file called `~/firewall.nft` on **server** (use the File editor). Load it with
+      `sudo nft -f ~/firewall.nft`. `sudo nft list ruleset` shows the rules that are active, and
+      `sudo nft flush ruleset` removes all rules if you need to start again.
+
+      **Careful: a wrong firewall can lock you out.** Keep Terminal 1 on **server** open. After
+      you load the rules, open Terminal 2 on **admin** and run `ssh student@10.0.0.10`. SSH is a
+      way to log in to another machine over the network. Type `yes` if it asks about a host key,
+      and the password `student`. If you reach the server's prompt, it works: type `exit`. If it
+      does not work, fix the rules in Terminal 1. Do not close Terminal 1 before SSH from
+      Terminal 2 works.
     hint: |
-      Start with a `table inet filter` that has an `input` chain of type `filter` hook `input`
-      with `policy drop`. Then add rules: `iif lo accept`, `ct state established,related accept`,
-      `ip saddr 10.0.0.5 tcp dport 22 accept` and `tcp dport 80 accept`. Put them in a file and
-      load it with `sudo nft -f FILE`, or add the rules one by one with `sudo nft add rule ...`.
-      Try `sudo nft list ruleset` to see what is active. Use a second terminal tab or keep an
-      eye on your own SSH session so you do not lock yourself out.
+      The rule for SSH has the form `ip saddr ADDRESS tcp dport PORT accept`, with the address of
+      **admin**. The rule for the web has no address part. Keep `iif lo accept` and the `ct state`
+      line, and keep `policy drop`. If `sudo nft -f` prints an error, it names the line with the
+      mistake.
     points: 4
     check:
       - on: admin
@@ -151,12 +232,18 @@ tasks:
   - title: Keep the firewall after a reboot
     text: |
       Rules loaded by hand disappear when the machine restarts. On **server**, make sure the
-      same firewall is loaded at boot by the service that belongs to your firewall tool.
+      same firewall is loaded at boot by the service that belongs to your firewall tool: here,
+      the OpenRC service `nftables`.
+
+      When this service starts, it loads the file `/etc/nftables.nft`. That file already holds a
+      ruleset that comes with Alpine Linux, and it does not allow SSH or the web. Your ruleset
+      must replace it. Copy your file over it with `sudo cp ~/firewall.nft /etc/nftables.nft`
+      (`cp FROM TO` copies a file). Then add the service to the boot list with
+      `sudo rc-update add nftables`.
     hint: |
-      Alpine's nftables service reads `/etc/nftables.nft` when it starts (and the files in
-      `/etc/nftables.d/`). Put your rules there, then run `sudo rc-update add nftables`.
-      Note that the file that ships with Alpine already contains a ruleset. For iptables,
-      `sudo rc-service iptables save` and `sudo rc-update add iptables` do the same job.
+      Do both steps: the copy and `rc-update add`. Check the copy with `cat /etc/nftables.nft`; it
+      must show your rules. The rules that load at boot must be the same as the rules that run now,
+      so load your file with `sudo nft -f ~/firewall.nft` again if you changed it.
     points: 3
     check:
       on: server
@@ -184,10 +271,12 @@ tasks:
         echo "The firewall service is not set to start at boot."; exit 1
   - title: Scan again
     text: |
-      From **admin**, scan the server again, over the same range of ports. Write the open
-      ports, one per line, in `after-ports.txt` in your home folder on **admin**. The list
-      should now contain only what you meant to offer.
-    hint: "Use the same `nmap` command as before."
+      From **admin**, scan the server again with the same `nmap` command and the same range of
+      ports. Write the open ports, one per line, in `after-ports.txt` in your home folder on
+      **admin**. Ports that the firewall drops show as `filtered`, not `open`; only `open` ports
+      count. The list should now contain only the ports your firewall allows from admin. The scan
+      can take a minute, because the firewall gives no answer for dropped ports.
+    hint: "Use the same `nmap` command as before: `nmap -p 1-10000 10.0.0.10`. Make the file as in the first scan."
     points: 1
     check:
       on: admin

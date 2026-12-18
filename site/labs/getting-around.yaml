@@ -50,26 +50,58 @@ machines:
       chmod -R a+rX /var/lab
 intro: |
   Welcome to your first Linux lab. Linux is controlled by typing commands in the **shell**.
-  The line where you type is the **prompt**. It ends with `$`, and it shows who you are, which
-  machine you are on, and your current folder. Type a command and press Enter to run it.
 
-  Three commands you need first: `pwd` shows the folder you are in, `ls` lists what is
-  in it, and `cd` moves to another folder. A **path** is the address of a file or folder.
-  An **absolute path** starts with `/` (the top of the file system), for example
-  `/var/log`. A **relative path** starts from where you are now, for example `notes/todo.txt`.
-  The short name `~` means your home folder, `/home/student`. A single dot `.` means
-  the current folder and `..` means the folder above it.
+  ### Before you start
+
+  - **Machines and terminals.** Each machine in the lab is a tab at the top of the page. Click a tab
+    to use that machine. Each machine has two terminals. Use the buttons **Terminal 1**,
+    **Terminal 2** and **Both** to show one terminal or both. A second terminal is useful when
+    one terminal is busy with a program that keeps running.
+  - **The prompt.** The line where you type is the **prompt**. It ends with `$`, and it shows who
+    you are, which machine you are on, and your current folder. Click in the terminal, type a
+    command and press Enter to run it.
+  - **Check and Hint.** Each task has a **Check** button. Press it when you think the task is done;
+    it tells you what is still wrong. A **Hint** gives extra help if you are stuck.
+  - **`sudo`.** Your account is `student`. Normal commands can only change your own files. Put
+    `sudo` in front of a command (for example `sudo ls /root`) to run it as the administrator
+    (`root`), who can change everything. Use it only when a task says so or a system file needs it.
+  - **Folders and paths.** A **path** is the address of a file or folder. An **absolute path**
+    starts with `/` (the top of the file system), for example `/var/log`. A **relative path**
+    starts from where you are now, for example `notes/todo.txt`. The short name `~` means your
+    **home folder**, `/home/student`, where your own files live. A single dot `.` means the
+    current folder and `..` means the folder above it.
+  - **Three commands you need first.** `pwd` shows the folder you are in. `ls` lists what is in it
+    (`ls /var/log` lists another folder). `cd FOLDER` moves you to another folder; `cd` alone takes
+    you home. `cat FILE` prints the text inside a file on the screen.
+  - **Saving text in a file.** `echo hello` prints the word `hello`. Add `>` and a file name to
+    send the text into a file instead: `echo hello > greeting.txt` makes the file
+    `greeting.txt`, or replaces it if it exists. `>>` adds a line at the end of the file and keeps
+    what was there: `echo again >> greeting.txt`.
+  - **The File editor.** The **File editor** button above the terminals opens a text editor for
+    the machine you are on. Type the path of a file in the box (for example `~/greeting.txt`),
+    press **Open**, change the text, and press **Save** (or Ctrl+S). If the file does not exist yet,
+    Save makes it (its folder must exist). Switch on **Use sudo** to open
+    or save files that only the administrator may change.
+  - **Stop a command.** If a command keeps running and you want it to end, press **Ctrl+C**
+    (hold Ctrl and press C).
+  - **Capital letters.** In examples, a word in CAPITAL LETTERS such as `FILE` or `NAME` is a
+    placeholder. Replace it with your own value. Do not type the capital word itself.
 
   Tip: press the Tab key to finish a name for you, and the Up arrow to bring back the last command.
 tasks:
   - title: Make folders and a file
     text: |
-      Inside your home folder, make a folder called `projects`, and inside it a folder called
-      `{{project}}`, and inside that a folder called `notes`. Then make an empty file named
-      `todo.txt` in the `notes` folder. All of it must belong to you, so do not use `sudo`.
+      Inside your home folder, make a folder called `projects`. Inside it, make a folder called
+      `{{project}}`, and inside that a folder called `notes`. The result is the path
+      `~/projects/{{project}}/notes`. Then make an empty file named `todo.txt` in the `notes` folder.
+      All of it must belong to you, so do not use `sudo` (a folder made with `sudo` belongs to `root`).
+
+      Two new commands: `mkdir FOLDER` makes a folder, for example `mkdir ~/photos`. With `-p`,
+      `mkdir -p one/two/three` makes the whole chain at once. `touch FILE` makes an empty file (a
+      file with nothing in it), for example `touch ~/photos/list.txt`. Use `ls -R ~/projects`
+      to look at the result (`-R` also lists the folders inside).
     hint: |
-      `mkdir` makes a folder, and `mkdir -p a/b/c` makes a whole chain at once. `touch NAME`
-      makes an empty file. Use `ls -R ~/projects` to look at the result.
+      Run `mkdir -p ~/projects/{{project}}/notes`, then `touch` the file with its full path.
     check:
       on: server
       run: |
@@ -80,11 +112,15 @@ tasks:
   - title: Copy and rename a file
     text: |
       The file `/usr/share/lab/templates/handbook-v3.txt` holds the newest student handbook.
-      Copy it into your `{{project}}` folder and give the copy the name `handbook.txt`.
+      Copy it into your `~/projects/{{project}}` folder and give the copy the name `handbook.txt`.
       The original must stay where it is.
+
+      `cp SOURCE DESTINATION` copies a file. If the destination is a folder, the copy keeps its
+      name. If the destination is a new file name, the copy gets that name. For example,
+      `cp ~/a.txt ~/photos/b.txt` copies `a.txt` into the `photos` folder and calls the copy `b.txt`.
+      (Do not use `mv`: it moves a file and does not leave the original behind.)
     hint: |
-      `cp SOURCE DESTINATION` copies a file. If the destination is a new file name, the copy gets
-      that name. You can use `~` in a path. Do not use `mv`, because it moves the original away.
+      The destination is `~/projects/{{project}}/handbook.txt`.
     check:
       on: server
       run: |
@@ -97,11 +133,18 @@ tasks:
     text: |
       Somewhere in `/srv/archive` there is exactly one file called `{{target}}.conf`. There are
       hundreds of folders, so do not look by hand. Find the file and write its **full path**
-      into a file named `found.txt` in your home folder. Beware of files with similar names.
+      (the absolute path, which starts with `/`) into a file named `found.txt` in your home folder.
+      Other files have similar names, such as `{{target}}.conf.bak`, so match the whole name.
+
+      `find FOLDER -name 'NAME'` searches a folder and every folder inside it for files with that
+      exact name, and prints the full path of each match. For example,
+      `find /etc -name 'hosts'` finds files called `hosts`. Put the name in single quotes. A `*` in
+      the name stands for any text, so `'*.conf'` matches every name that ends in `.conf`; use `*`
+      only if you want that. To save the printed path, add `> FILE` at the end (see "Saving text
+      in a file" above).
     hint: |
-      `find /srv/archive -name NAME` searches folders and sub-folders for a name. Use `>`
-      to send output into a file, for example `find ... > ~/found.txt`. Put `-name` exactly
-      as the file name, because `-name` needs the whole name unless you use `*`.
+      Run `find /srv/archive -name '{{target}}.conf' > ~/found.txt`, then look at the file with
+      `cat ~/found.txt`. It must hold exactly one path.
     check:
       on: server
       run: |
@@ -115,9 +158,14 @@ tasks:
       you ask. The folder `/opt/{{dept}}` has a hidden file with a secret code word inside.
       Read it and write the code word into a file named `hidden.txt` in your home folder.
       A visible file near it holds a different code. That one is a trap.
+
+      `ls -a FOLDER` lists every file, including hidden ones (`-a` means "all"). `ls -la` adds
+      details, one file per line. `cat FILE` prints a file. To save the word, use
+      `echo WORD > ~/hidden.txt`, and replace `WORD` with the code word you read (not the capital
+      word itself).
     hint: |
-      `ls -a` shows hidden files too (`-l` gives a long list; you can combine them: `ls -la`).
-      `cat FILE` prints a file. `echo WORD > ~/hidden.txt` writes a file.
+      Run `ls -a /opt/{{dept}}`. The hidden file starts with a dot. Read it with `cat`, then use
+      `echo` with `>` to save the word.
     check:
       on: server
       run: |
@@ -129,10 +177,16 @@ tasks:
   - title: Find the biggest report
     text: |
       The folder `/var/lab/reports` holds about 40 report files. Exactly one of them is larger than
-      1 MB. Find it and write its name into a file named `biggest.txt` in your home folder.
+      1 MB (one megabyte, about a million bytes). Find it and write its file name (only the name,
+      not the folder) into a file named `biggest.txt` in your home folder.
+
+      `ls -l FOLDER` lists files with details; the number before the date is the size in bytes.
+      `ls -lh` shows sizes with units such as `2.0M`. `find FOLDER -size +1M` lists only files
+      bigger than 1 MB, and `-size +10k` would mean bigger than 10 kilobytes. Then use `echo` and `>`
+      to save the name.
     hint: |
-      `ls -l` shows sizes in bytes, and `ls -lh` shows them in a friendly form. For many files,
-      `find /var/lab/reports -size +1M` lists only the large ones.
+      Run `find /var/lab/reports -size +1M`. It prints one path; the name is the last part, after the
+      last `/`.
     check:
       on: server
       run: |
@@ -142,15 +196,20 @@ tasks:
         [ "$n" = "report-{{big}}.txt" ] || { echo "That is not the only file larger than 1 MB."; exit 1; }
   - title: Read the manual
     text: |
-      Linux comes with a manual for almost every command. Use it to find out how `ls` can
-      sort files by **modification time**. Then use that to find the **oldest** file in
-      `/var/lab/reports` (the one changed longest ago) and write its name into a file named
-      `oldest.txt` in your home folder.
+      Linux comes with a manual for almost every command. Open the manual page of a command with
+      `man COMMAND`, for example `man ls`. In the manual page: use the arrow keys or Space to
+      scroll, type `/word` and Enter to search (press `n` for the next match), and press `q` to
+      quit. The **modification time** of a file is the time it was last changed.
+
+      Read `man ls` to find two options: the one that sorts files by modification time, and the one
+      that reverses the order of the list. Then use them to find the **oldest** file in
+      `/var/lab/reports` (the one changed longest ago) and write its file name (only the name) into
+      a file named `oldest.txt` in your home folder. An option is a letter after a dash that
+      changes what a command does, as in `ls -l`.
     hint: |
-      `man ls` opens the manual page. Use the arrow keys or Space to scroll, `/word` to search
-      inside the page (press `n` for the next match), and `q` to quit. If you do not know which
-      command to read, `apropos word` searches all manual pages for a word. Also, `ls -l` shows
-      the date of each file. The manual also describes an option that reverses the order.
+      The options are `-t` (sort by modification time, newest first) and `-r` (reverse the order).
+      Try `ls -tr /var/lab/reports`: the oldest file is then the first name in the list. `ls -l`
+      with the same options shows the dates. Save the name with `echo` and `>`.
     points: 2
     check:
       on: server
@@ -164,9 +223,12 @@ tasks:
     text: |
       Log files are in `/var/log`, which is a long way from your home folder. Make a
       **symbolic link** (a shortcut) named `logs` in your home folder that points to `/var/log`.
+
+      `ln -s TARGET LINKNAME` makes a symbolic link. The target (the place it points to) comes first,
+      then the new name. For example, `ln -s /etc/hostname ~/myname` makes `~/myname` point to
+      `/etc/hostname`. `ls -l ~` shows links with an arrow.
     hint: |
-      `ln -s TARGET LINKNAME` makes a symbolic link. The target comes first. `ls -l ~` shows
-      links with an arrow.
+      The target is `/var/log` and the link name is `~/logs`.
     check:
       on: server
       run: |

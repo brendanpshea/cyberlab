@@ -48,18 +48,34 @@ intro: |
   me your MAC". Your computer only does that for addresses it thinks are on its **own network**. Its
   address and **mask** decide what "own network" means.
 
+  The **mask** is the number after the `/` in an address, such as `/24`. It says how many of the
+  first bits of the address name the network. With `/24`, the first three numbers name the network:
+  `10.0.1.5/24` and `10.0.1.9/24` are on the same network. A smaller number, such as `/16`, makes
+  the "own network" bigger. The next lab explains masks in detail.
+
+  A **default gateway** is the router that a machine uses for every address outside its own network.
+
   Open the **Network traffic** viewer to see ARP requests and replies. In a terminal, `tcpdump -n arp`
-  shows the same packets and `ip neigh` shows what the machine has learned. Each machine's MAC
-  address is different for each student, so you must look at your own.
+  shows the same packets and `ip neigh` shows the table of MAC addresses that the machine has
+  learned (the ARP table). Each machine's MAC address is different for each student, so you must
+  look at your own. A MAC address has six pairs of letters and digits with colons. Write them in
+  lowercase with colons, for example `00:11:22:33:44:55` (only an example).
+
+  You are signed in as `student` and can use `sudo` without a password. Save an answer with
+  `echo TEXT > FILE`, where TEXT is your answer and FILE is the file name, or use the **File editor**
+  button. A word in CAPITALS in a command is a placeholder: replace it with your own value.
 tasks:
   - title: A local address
     text: |
       From **client**, `ping` **kiosk** (`10.0.1.{{k}}`). It is on the same network, so **client** asks for
-      kiosk's MAC with ARP and remembers the answer. Look at the neighbour (ARP) table on **client**
-      and find kiosk's MAC address. Write it into the file `kiosk-mac.txt` in client's home folder.
+      kiosk's MAC with ARP and remembers the answer. Run `ip neigh` on **client**
+      to list the ARP table, and find kiosk's MAC address: it is the number after `lladdr` in the line
+      for `10.0.1.{{k}}`. Write it into the file `kiosk-mac.txt` in client's home folder, for example
+      with `echo MAC > kiosk-mac.txt` (replace MAC with the address).
     hint: |
-      `ip neigh` lists the table, or watch the request and reply with `sudo tcpdump -n -e arp`.
-      A MAC looks like `02:00:5e:aa:bb:cc`. Then `echo MAC > kiosk-mac.txt`.
+      Run `ping -c 2 10.0.1.{{k}}` first (`-c 2` sends two pings and stops). Then `ip neigh` shows a line
+      like `10.0.1.{{k}} dev eth0 lladdr 00:11:22:33:44:55 REACHABLE`. You can also watch the request and
+      reply with `sudo tcpdump -n -e arp`. Copy the address after `lladdr`.
     check:
       on: client
       run: |
@@ -69,16 +85,18 @@ tasks:
         [ "$got" = "02:00:5e:{{k1}}:{{k2}}:{{k3}}" ] || { echo "That is not kiosk's MAC address yet."; exit 1; }
   - title: A remote address
     text: |
-      Now `ping` **server** (`10.0.2.{{s}}`) from **client**. It is on another network, so **client**
-      cannot reach it directly.
+      Now run `ping -c 2 10.0.2.{{s}}` on **client**. It is on another network, so **client**
+      cannot reach it directly: it sends the frames to its default gateway, the router, which passes
+      them on.
 
       **Before you look:** which machine's MAC address will client put on the frames it sends to the
       server? Make a guess. Then check with `ip neigh` and the traffic viewer. Does client ever learn
       the server's MAC? Write the MAC address that these frames are sent **to** into the file
-      `next-hop-mac.txt` in client's home folder.
+      `next-hop-mac.txt` in client's home folder. The router has two cards, so it has two MAC
+      addresses. Client can only see the one on its own network (the lan), so write that one.
     hint: |
-      The client ARPs for the machine it sends remote traffic to, its **default gateway**. Look at the
-      ARP table: which address do you see there? Compare `ip route` with `ip neigh`.
+      `ip route` shows the default gateway (the line that starts with `default via`). `ip neigh` shows the
+      ARP table. Find the line for the gateway address `10.0.1.1` and copy the address after `lladdr`.
     points: 2
     check:
       on: client
@@ -94,12 +112,18 @@ tasks:
       `10.0.2.{{s}}` and, at the same time, watch ARP in the traffic viewer or with `tcpdump`. Who is
       kiosk asking for? Compare `ip addr` on kiosk with `ip addr` on client to find the difference.
 
-      Fix **kiosk** so that it reaches the server. Its address must stay `10.0.1.{{k}}`. The fix does
-      not have to survive a reboot.
+      Fix **kiosk** so that it reaches the server. Its address must stay `10.0.1.{{k}}`, but it must use
+      the same mask as client. The fix only has to work until the machine restarts.
+
+      To change an address, delete the old one and add the new one. For example, on a card with
+      `192.168.7.5/16` (only an example), `sudo ip addr del 192.168.7.5/16 dev eth0` removes it and
+      `sudo ip addr add 192.168.7.5/24 dev eth0` adds it with a new mask.
     hint: |
       Kiosk sends an ARP request for the server itself, because its mask makes the server look local.
-      Look at the number after the `/` in the address. `sudo ip addr del` and `sudo ip addr add`
-      change an address. If the default route disappears, add it again with `ip route`.
+      Look at the number after the `/` in the address of kiosk, and compare with client. Then run
+      `sudo ip addr del 10.0.1.{{k}}/16 dev eth0` and `sudo ip addr add 10.0.1.{{k}}/24 dev eth0`. Run
+      `ip route` to check that the line `default via 10.0.1.1` is still there. If it is gone, add it
+      with `sudo ip route add default via 10.0.1.1`.
     points: 2
     check:
       on: kiosk
@@ -110,12 +134,16 @@ tasks:
   - title: Who has this address?
     text: |
       Some machine on the lan also answers for `10.0.1.{{x}}`. Find out which one. Ask for the address
-      with ARP from **client**, and compare the MAC address in the answer with the MACs you found in
-      the first two tasks. Write the **name** of the machine (`client`, `kiosk`, `router` or `server`)
+      with ARP from **client**: run `sudo arping -c 2 -I eth0 ADDRESS`. `arping` sends ARP requests
+      and prints the MAC address of whoever answers (`-c 2` sends two requests, `-I eth0` uses the
+      card eth0). Compare that MAC address with the MACs you found in the first two tasks
+      (kiosk, and the router's lan card). A machine can have more than one IP address, so the answer
+      is the machine whose MAC address matches. Write its **name** (`kiosk` or `router`)
       into the file `owner.txt` in client's home folder.
     hint: |
-      `sudo arping -c2 -I eth0 10.0.1.{{x}}` prints the MAC that answers. You can also `ping` the
-      address and read `ip neigh`. A machine can have more than one address.
+      `sudo arping -c 2 -I eth0 10.0.1.{{x}}` prints a line like `Unicast reply from 10.0.1.{{x}} [MAC]`.
+      Compare that MAC with the one in `kiosk-mac.txt` and the one in `next-hop-mac.txt`, then
+      `echo NAME > owner.txt`.
     check:
       on: client
       run: |
@@ -127,11 +155,16 @@ tasks:
     text: |
       ARP trusts every answer it hears. A liar on the network could say "I am the gateway" and steal
       traffic. This is called **ARP spoofing**, and a later security lab covers it. One defence is a
-      **permanent** neighbour entry that nobody can overwrite.
+      **permanent** neighbour entry: a table line that is never removed, and that a spoofed answer
+      cannot overwrite. (A user with `sudo` can still change it.)
 
-      On **client**, add a permanent entry for the gateway `10.0.1.1` with its true MAC address.
-      The server must stay reachable from client.
-    hint: "`sudo ip neigh replace ADDRESS lladdr MAC dev eth0 nud permanent`. Then `ip neigh show 10.0.1.1`."
+      On **client**, add a permanent entry for the gateway `10.0.1.1` with its true MAC address
+      (the router's lan MAC from task 2). The pattern is
+      `sudo ip neigh replace ADDRESS lladdr MAC dev eth0 nud permanent`. `replace` adds the line or
+      changes it, `lladdr` is followed by the MAC address, and `nud permanent` makes it permanent.
+      For example, `sudo ip neigh replace 192.168.9.1 lladdr 00:11:22:33:44:55 dev eth0 nud permanent`
+      (only an example). Check it with `ip neigh show 10.0.1.1`. The server must stay reachable from client.
+    hint: "Use the gateway address and the MAC from `next-hop-mac.txt`: `sudo ip neigh replace 10.0.1.1 lladdr MAC dev eth0 nud permanent`. `ip neigh show 10.0.1.1` should end with `PERMANENT`."
     points: 2
     check:
       on: client
