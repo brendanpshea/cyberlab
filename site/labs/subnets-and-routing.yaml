@@ -24,27 +24,39 @@ intro: |
   | B | `10.{{n}}.2.64` to the next 63 numbers | `/26` |
 
   The **prefix** (the number after the `/`, also called the mask) says how many of the 32 bits of an
-  address name the network. A `/26` leaves 6 bits for machines, and 6 bits give 2 x 2 x 2 x 2 x 2 x 2 = 64 addresses.
-  So a `/26` network holds 64 addresses. The first (`.{{a}}` on A) names the network itself and the last is the
-  broadcast address, so neither can belong to a machine. The router's card on A already has the
-  first usable address of its network. **alpha** is on A and **beta** is on B (already set up as
-  `10.{{n}}.2.74`). Use the addresses, not machine names, in this lab.
+  address name the network. A `/26` leaves 6 bits for machines, and 6 bits give
+  2 x 2 x 2 x 2 x 2 x 2 = 64 addresses. So a `/26` network holds 64 addresses:
 
-  You are signed in as `student` and can use `sudo` without a password. Each machine has the
-  terminals Terminal 1 and Terminal 2. A word in CAPITALS in a command is a placeholder: replace it
-  with your own value. Save text in a file with `echo TEXT > FILE`, or use the **File editor** button.
+  - The first (`.{{a}}` on A) names the network itself.
+  - The last is the broadcast address.
+  - Neither can belong to a machine.
+
+  **The machines.** The router's card on A already has the first usable address of its network.
+  **alpha** is on A and **beta** is on B (already set up as `10.{{n}}.2.74`). Use the addresses, not
+  machine names, in this lab.
+
+  **Your setup.** You are signed in as `student` and can use `sudo` without a password. Each machine
+  has the terminals Terminal 1 and Terminal 2. A word in CAPITALS in a command is a placeholder:
+  replace it with your own value. Save text in a file with `echo TEXT > FILE`, or use the **File
+  editor** button.
 
   Open the **Network traffic** viewer at any time to watch the packets that your commands send.
 tasks:
   - title: Address alpha
     text: |
-      **alpha** has no address. Give its `eth0` a **free** address on network A (one that no other machine uses and that is not
-      the network or broadcast address) with the right prefix, and make sure the card is up.
-      Then check that it can reach the router's address on A (the first usable address of network A)
-      with `ping -c 3 ADDRESS` (`-c 3` sends three pings and stops).
+      **alpha** has no address. Give its `eth0` a **free** address on network A, with the right
+      prefix, and make sure the card is up. A free address is one that no other machine uses and that
+      is not the network or broadcast address.
 
-      The pattern is `sudo ip addr add 192.168.7.20/26 dev eth0` (an example, not your answer),
-      then `sudo ip link set eth0 up`.
+      The pattern (an example, not your answer):
+
+      ```
+      sudo ip addr add 192.168.7.20/26 dev eth0
+      sudo ip link set eth0 up
+      ```
+
+      Then check that alpha can reach the router's address on A (the first usable address of network
+      A) with `ping -c 3 ADDRESS`. `-c 3` sends three pings and stops.
 
       Try `ip neigh` afterwards: it lists the hardware (MAC) addresses that alpha has learned with ARP.
       The router's is there. You can also see ARP in the traffic viewer.
@@ -89,8 +101,10 @@ tasks:
     text: |
       A Linux machine with several cards does not pass traffic between them unless it is told to. Turn on
       **IP forwarding** on the router. It is a setting of the kernel (the core of the operating
-      system). `sudo sysctl -w NAME=VALUE` changes a kernel setting, and `cat /proc/sys/net/ipv4/ip_forward`
-      shows `1` when forwarding is on and `0` when it is off. The setting is called `net.ipv4.ip_forward`.
+      system), called `net.ipv4.ip_forward`.
+
+      - `sudo sysctl -w NAME=VALUE` changes a kernel setting.
+      - `cat /proc/sys/net/ipv4/ip_forward` shows `1` when forwarding is on and `0` when it is off.
     hint: "`sudo sysctl -w net.ipv4.ip_forward=1`, then `cat /proc/sys/net/ipv4/ip_forward` should print `1`."
     check:
       on: router
@@ -99,10 +113,17 @@ tasks:
   - title: Add default routes
     text: |
       A host sends traffic for any address it does not know to its **default route**, a router on its own
-      network. Do this on **alpha** and again on **beta**, each time through the router's card on that host's own network.
-      The command is `sudo ip route add default via ROUTER_ADDRESS` (replace ROUTER_ADDRESS), and
-      `ip route` lists the routes. Then, from **alpha**, `ping -c 3` the router's address on network B
-      (the address you gave `eth1` in task 2) to see that it now works.
+      network. Add one on **alpha** and again on **beta**, each time through the router's card on that
+      host's own network.
+
+      ```
+      sudo ip route add default via ROUTER_ADDRESS
+      ```
+
+      Replace ROUTER_ADDRESS. `ip route` lists the routes.
+
+      Then, from **alpha**, `ping -c 3` the router's address on network B (the address you gave `eth1`
+      in task 2) to see that it now works.
     hint: "On alpha: `sudo ip route add default via 10.{{n}}.1.{{a+1}}`. On beta: `sudo ip route add default via 10.{{n}}.2.65`. Check each with `ip route`."
     check:
       - on: alpha
@@ -125,10 +146,12 @@ tasks:
         ping -c2 -W3 10.{{n}}.2.74 >/dev/null 2>&1 || { echo "alpha gets no answer from beta."; exit 1; }
   - title: Follow the path
     text: |
-      Run `traceroute -n ADDRESS` on **alpha**, with the address of beta.
-      `traceroute` shows the path that packets take: each numbered line is one **hop**, a router that
-      handled the packet. (`-n` shows numbers, not names.) Write the address shown for the **first hop** into the
-      file `router-hop.txt` in alpha's home folder, for example with `echo ADDRESS > router-hop.txt`.
+      Run `traceroute -n ADDRESS` on **alpha**, with the address of beta. `traceroute` shows the path
+      that packets take: each numbered line is one **hop**, a router that handled the packet. `-n`
+      shows numbers, not names.
+
+      **Save your answer:** write the address shown for the **first hop** into the file
+      `router-hop.txt` in alpha's home folder, for example with `echo ADDRESS > router-hop.txt`.
     hint: "`traceroute -n 10.{{n}}.2.74`. The router has two addresses; line 1 shows the one on alpha's network. Then `echo ADDRESS > router-hop.txt`, with that address in place of ADDRESS."
     check:
       on: alpha

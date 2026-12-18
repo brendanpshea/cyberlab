@@ -37,24 +37,45 @@ intro: |
   -rw-r-----  1  student  users  120  Dec 18 10:00  notes.txt
   ```
 
-  The first character is the type: `-` for a file and `d` for a folder. The next nine characters are
-  three groups of three, for the owner, the group and others. In each group, `r` means read,
-  `w` means write (change), `x` means run it (for a folder: enter it), and `-` means "not allowed". So
-  `rw-r-----` means: the owner can read and write, the group can only read, others can do nothing.
-  After the permissions come the owner (`student`) and the group (`users`).
+  - The first character is the type: `-` for a file and `d` for a folder.
+  - The next nine characters are three groups of three, for the owner, the group and others.
+  - After the permissions come the owner (`student`) and the group (`users`).
+
+  In each group of three:
+
+  | Letter | Meaning |
+  |--------|---------|
+  | `r` | read |
+  | `w` | write (change) |
+  | `x` | run it (for a folder: enter it) |
+  | `-` | not allowed |
+
+  So `rw-r-----` means: the owner can read and write, the group can only read, others can do nothing.
 
   `chmod` changes permissions. There are two ways to write the change.
 
-  - **Letters.** `u` is the owner (user), `g` the group, `o` others and `a` all three. Then `+` adds,
-    `-` removes, and then come the permissions. `chmod g+w notes.txt` lets the group write;
-    `chmod o-rwx notes.txt` takes every permission away from others; `chmod u+x,g-w notes.txt` makes
-    two changes at once.
-  - **Numbers.** Give each permission a value: `r` is 4, `w` is 2, `x` is 1. Add the values for each
-    group, and write three digits: owner, group, others. So `chmod 640 notes.txt` means owner 6 (`rw-`),
-    group 4 (`r--`), others 0 (`---`). `750` means `rwxr-x---`. A fourth digit in front, `2`, switches on
-    the **setgid** permission (see Task 4): `chmod 2750 FOLDER`. Letters can do the same with `g+s`.
+  **Letters.** `u` is the owner (user), `g` the group, `o` others and `a` all three. Then `+` adds,
+  `-` removes, and then come the permissions.
 
-  `chgrp GROUP FILE` changes the group of a file or folder. `id NAME` shows the groups of a user.
+  ```
+  chmod g+w notes.txt       # lets the group write
+  chmod o-rwx notes.txt     # takes every permission away from others
+  chmod u+x,g-w notes.txt   # two changes at once
+  ```
+
+  **Numbers.** Give each permission a value: `r` is 4, `w` is 2, `x` is 1. Add the values for each
+  group, and write three digits: owner, group, others.
+
+  ```
+  chmod 640 notes.txt       # owner 6 (rw-), group 4 (r--), others 0 (---)
+  chmod 750 notes.txt       # rwxr-x---
+  chmod 2750 FOLDER         # the extra 2 in front switches on setgid (see Task 4)
+  ```
+
+  Letters can switch on **setgid** too, with `g+s`.
+
+  Two more commands: `chgrp GROUP FILE` changes the group of a file or folder, and `id NAME` shows
+  the groups of a user.
 tasks:
   - title: Create a user
     text: |
@@ -93,10 +114,11 @@ tasks:
       group must be able to open it and create files in it. Everyone else must not be able to
       look inside it at all.
 
-      `sudo mkdir FOLDER` makes a folder in a place where you are not allowed to write, and `sudo chgrp
-      GROUP FOLDER` gives it to a group. Then set the permissions with `sudo chmod`: work out which
-      of `r`, `w` and `x` each of the three kinds of people needs (see "How to read and change
-      permissions" above). Check the result with `ls -ld FOLDER` (`-d` shows the folder itself, not what is inside).
+      - `sudo mkdir FOLDER` makes a folder in a place where you are not allowed to write.
+      - `sudo chgrp GROUP FOLDER` gives it to a group.
+      - `sudo chmod` sets the permissions. Work out which of `r`, `w` and `x` each of the three
+        kinds of people needs (see "How to read and change permissions" above).
+      - `ls -ld FOLDER` checks the result (`-d` shows the folder itself, not what is inside).
     hint: |
       The owner (`root`) and the group both need `rwx` (4 + 2 + 1 = 7 each); others need nothing (0).
       Write the three digits after `sudo chmod`, then the folder.
@@ -115,12 +137,17 @@ tasks:
       group, so the rest of the team may not be able to use it. A special permission called
       **setgid** on a folder makes new files inside it take the folder's group instead.
 
-      Turn it on for `/srv/{{project}}` (for example with `chmod g+s FOLDER`). Then, as {{user}}, create
-      a file called `welcome.txt` in that folder, and check which group it has.
+      Do these steps:
+
+      1. Turn setgid on for `/srv/{{project}}` (for example with `chmod g+s FOLDER`).
+      2. As {{user}}, create a file called `welcome.txt` in that folder.
+      3. Check which group the file has.
 
       `sudo -u NAME COMMAND` runs one command as the user NAME, for example
-      `sudo -u bob touch /tmp/new.txt`. Because you are not in the group, use `sudo ls -l FOLDER`
-      to look inside the folder; the group is the fourth column.
+      `sudo -u bob touch /tmp/new.txt`.
+
+      Because you are not in the group, use `sudo ls -l FOLDER` to look inside the folder. The group
+      is the fourth column.
     hint: |
       Run `sudo chmod g+s /srv/{{project}}`, then `sudo -u {{user}} touch /srv/{{project}}/welcome.txt`,
       then `sudo ls -l /srv/{{project}}`. In `ls -ld /srv/{{project}}` the group part now shows an `s`
@@ -138,9 +165,10 @@ tasks:
       Your home folder has a script `backup.sh` (a text file of commands that the computer can
       run). It will not run. Make it run for you, and make sure nobody else can change it.
 
-      Look at `ls -l ~/backup.sh` first. A file can only be run if it has the `x` permission for you.
-      Then check whether the group or others have `w`; if they do, remove it. To run a file in your home
-      folder, type its path, for example `~/backup.sh`.
+      1. Look at `ls -l ~/backup.sh`. A file can only be run if it has the `x` permission for you.
+      2. Check whether the group or others have `w`. If they do, remove it.
+
+      To run a file in your home folder, type its path, for example `~/backup.sh`.
     hint: |
       `chmod u+x ~/backup.sh` adds `x` for the owner. `chmod go-w ~/backup.sh` removes `w` from the group and
       others (it does nothing if they did not have it). Test it with `~/backup.sh`.
@@ -159,9 +187,13 @@ tasks:
       change it. The owner must still be able to read it, and the contents must stay as they are.
 
       `find FOLDER -type f -perm -o+w` lists the files (`-type f`) in a folder and all folders inside it
-      where others (`o`) have write permission (`w`); the `-` before `o+w` means "has at least these
-      permissions". Look at the result with `ls -l FILE`. The file belongs to `root`, so you need `sudo` to change
-      its permissions. Run the same `find` again afterwards: it should list nothing.
+      where others (`o`) have write permission (`w`). The `-` before `o+w` means "has at least these
+      permissions".
+
+      1. Run the `find` on `/srv/archive`.
+      2. Look at the result with `ls -l FILE`.
+      3. Change the permissions. The file belongs to `root`, so you need `sudo`.
+      4. Run the same `find` again: it should list nothing.
     hint: |
       Run `find /srv/archive -type f -perm -o+w`. It prints one file. Then use
       `sudo chmod o-rw FILE` with that file's path, which removes read and write for others.

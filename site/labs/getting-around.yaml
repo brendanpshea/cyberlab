@@ -70,13 +70,21 @@ intro: |
     starts from where you are now, for example `notes/todo.txt`. The short name `~` means your
     **home folder**, `/home/student`, where your own files live. A single dot `.` means the
     current folder and `..` means the folder above it.
-  - **Three commands you need first.** `pwd` shows the folder you are in. `ls` lists what is in it
-    (`ls /var/log` lists another folder). `cd FOLDER` moves you to another folder; `cd` alone takes
-    you home. `cat FILE` prints the text inside a file on the screen.
+  - **Commands you need first.**
+    - `pwd` shows the folder you are in.
+    - `ls` lists what is in it (`ls /var/log` lists another folder).
+    - `cd FOLDER` moves you to another folder; `cd` alone takes you home.
+    - `cat FILE` prints the text inside a file on the screen.
   - **Saving text in a file.** `echo hello` prints the word `hello`. Add `>` and a file name to
-    send the text into a file instead: `echo hello > greeting.txt` makes the file
-    `greeting.txt`, or replaces it if it exists. `>>` adds a line at the end of the file and keeps
-    what was there: `echo again >> greeting.txt`.
+    send the text into a file instead:
+
+    ```
+    echo hello > greeting.txt
+    echo again >> greeting.txt
+    ```
+
+    `>` makes the file `greeting.txt`, or replaces it if it exists. `>>` adds a line at the end
+    and keeps what was there.
   - **The File editor.** The **File editor** button above the terminals opens a text editor for
     the machine you are on. Type the path of a file in the box (for example `~/greeting.txt`),
     press **Open**, change the text, and press **Save** (or Ctrl+S). If the file does not exist yet,
@@ -91,15 +99,20 @@ intro: |
 tasks:
   - title: Make folders and a file
     text: |
-      Inside your home folder, make a folder called `projects`. Inside it, make a folder called
-      `{{project}}`, and inside that a folder called `notes`. The result is the path
-      `~/projects/{{project}}/notes`. Then make an empty file named `todo.txt` in the `notes` folder.
-      All of it must belong to you, so do not use `sudo` (a folder made with `sudo` belongs to `root`).
+      Make the folder path `~/projects/{{project}}/notes` in your home folder, then make an empty
+      file named `todo.txt` in the `notes` folder.
 
-      Two new commands: `mkdir FOLDER` makes a folder, for example `mkdir ~/photos`. With `-p`,
-      `mkdir -p one/two/three` makes the whole chain at once. `touch FILE` makes an empty file (a
-      file with nothing in it), for example `touch ~/photos/list.txt`. Use `ls -R ~/projects`
-      to look at the result (`-R` also lists the folders inside).
+      **Careful:** do not use `sudo`. All of it must belong to you, and a folder made with `sudo`
+      belongs to `root`.
+
+      Two new commands:
+
+      - `mkdir FOLDER` makes a folder, for example `mkdir ~/photos`. With `-p`,
+        `mkdir -p one/two/three` makes the whole chain at once.
+      - `touch FILE` makes an empty file (a file with nothing in it), for example
+        `touch ~/photos/list.txt`.
+
+      Use `ls -R ~/projects` to look at the result (`-R` also lists the folders inside).
     hint: |
       Run `mkdir -p ~/projects/{{project}}/notes`, then `touch` the file with its full path.
     check:
@@ -115,10 +128,15 @@ tasks:
       Copy it into your `~/projects/{{project}}` folder and give the copy the name `handbook.txt`.
       The original must stay where it is.
 
-      `cp SOURCE DESTINATION` copies a file. If the destination is a folder, the copy keeps its
-      name. If the destination is a new file name, the copy gets that name. For example,
-      `cp ~/a.txt ~/photos/b.txt` copies `a.txt` into the `photos` folder and calls the copy `b.txt`.
-      (Do not use `mv`: it moves a file and does not leave the original behind.)
+      `cp SOURCE DESTINATION` copies a file.
+
+      - If the destination is a folder, the copy keeps its name.
+      - If the destination is a new file name, the copy gets that name.
+
+      For example, `cp ~/a.txt ~/photos/b.txt` copies `a.txt` into the `photos` folder and calls
+      the copy `b.txt`.
+
+      Do not use `mv`: it moves a file and does not leave the original behind.
     hint: |
       The destination is `~/projects/{{project}}/handbook.txt`.
     check:
@@ -132,16 +150,23 @@ tasks:
   - title: Find a file by name
     text: |
       Somewhere in `/srv/archive` there is exactly one file called `{{target}}.conf`. There are
-      hundreds of folders, so do not look by hand. Find the file and write its **full path**
-      (the absolute path, which starts with `/`) into a file named `found.txt` in your home folder.
-      Other files have similar names, such as `{{target}}.conf.bak`, so match the whole name.
+      hundreds of folders, so do not look by hand. Other files have similar names, such as
+      `{{target}}.conf.bak`, so match the whole name.
+
+      Find the file and write its **full path** (the absolute path, which starts with `/`) into a
+      file named `found.txt` in your home folder.
 
       `find FOLDER -name 'NAME'` searches a folder and every folder inside it for files with that
-      exact name, and prints the full path of each match. For example,
-      `find /etc -name 'hosts'` finds files called `hosts`. Put the name in single quotes. A `*` in
-      the name stands for any text, so `'*.conf'` matches every name that ends in `.conf`; use `*`
-      only if you want that. To save the printed path, add `> FILE` at the end (see "Saving text
-      in a file" above).
+      exact name, and prints the full path of each match. For example:
+
+      ```
+      find /etc -name 'hosts'
+      ```
+
+      - Put the name in single quotes.
+      - A `*` in the name stands for any text, so `'*.conf'` matches every name that ends in
+        `.conf`. Use `*` only if you want that.
+      - To save the printed path, add `> FILE` at the end (see "Saving text in a file" above).
     hint: |
       Run `find /srv/archive -name '{{target}}.conf' > ~/found.txt`, then look at the file with
       `cat ~/found.txt`. It must hold exactly one path.
@@ -157,12 +182,14 @@ tasks:
       On Linux, a file whose name starts with a dot is **hidden**: `ls` does not show it unless
       you ask. The folder `/opt/{{dept}}` has a hidden file with a secret code word inside.
       Read it and write the code word into a file named `hidden.txt` in your home folder.
+
       A visible file near it holds a different code. That one is a trap.
 
-      `ls -a FOLDER` lists every file, including hidden ones (`-a` means "all"). `ls -la` adds
-      details, one file per line. `cat FILE` prints a file. To save the word, use
-      `echo WORD > ~/hidden.txt`, and replace `WORD` with the code word you read (not the capital
-      word itself).
+      - `ls -a FOLDER` lists every file, including hidden ones (`-a` means "all"). `ls -la` adds
+        details, one file per line.
+      - `cat FILE` prints a file.
+      - To save the word, use `echo WORD > ~/hidden.txt`. Replace `WORD` with the code word you
+        read (not the capital word itself).
     hint: |
       Run `ls -a /opt/{{dept}}`. The hidden file starts with a dot. Read it with `cat`, then use
       `echo` with `>` to save the word.
@@ -180,10 +207,12 @@ tasks:
       1 MB (one megabyte, about a million bytes). Find it and write its file name (only the name,
       not the folder) into a file named `biggest.txt` in your home folder.
 
-      `ls -l FOLDER` lists files with details; the number before the date is the size in bytes.
-      `ls -lh` shows sizes with units such as `2.0M`. `find FOLDER -size +1M` lists only files
-      bigger than 1 MB, and `-size +10k` would mean bigger than 10 kilobytes. Then use `echo` and `>`
-      to save the name.
+      - `ls -l FOLDER` lists files with details; the number before the date is the size in bytes.
+      - `ls -lh` shows sizes with units such as `2.0M`.
+      - `find FOLDER -size +1M` lists only files bigger than 1 MB. (`-size +10k` would mean bigger
+        than 10 kilobytes.)
+
+      Then use `echo` and `>` to save the name.
     hint: |
       Run `find /var/lab/reports -size +1M`. It prints one path; the name is the last part, after the
       last `/`.
@@ -196,16 +225,24 @@ tasks:
         [ "$n" = "report-{{big}}.txt" ] || { echo "That is not the only file larger than 1 MB."; exit 1; }
   - title: Read the manual
     text: |
-      Linux comes with a manual for almost every command. Open the manual page of a command with
-      `man COMMAND`, for example `man ls`. In the manual page: use the arrow keys or Space to
-      scroll, type `/word` and Enter to search (press `n` for the next match), and press `q` to
-      quit. The **modification time** of a file is the time it was last changed.
+      Find the **oldest** file in `/var/lab/reports` (the one changed longest ago). Write its file
+      name (only the name) into a file named `oldest.txt` in your home folder.
 
-      Read `man ls` to find two options: the one that sorts files by modification time, and the one
-      that reverses the order of the list. Then use them to find the **oldest** file in
-      `/var/lab/reports` (the one changed longest ago) and write its file name (only the name) into
-      a file named `oldest.txt` in your home folder. An option is a letter after a dash that
-      changes what a command does, as in `ls -l`.
+      Linux comes with a manual for almost every command. Open the manual page of a command with
+      `man COMMAND`, for example `man ls`. In the manual page:
+
+      - Use the arrow keys or Space to scroll.
+      - Type `/word` and Enter to search; press `n` for the next match.
+      - Press `q` to quit.
+
+      Read `man ls` to find two options:
+
+      1. the one that sorts files by modification time (the **modification time** is the time a
+         file was last changed);
+      2. the one that reverses the order of the list.
+
+      An option is a letter after a dash that changes what a command does, as in `ls -l`. Use the
+      two options to find the oldest file.
     hint: |
       The options are `-t` (sort by modification time, newest first) and `-r` (reverse the order).
       Try `ls -tr /var/lab/reports`: the oldest file is then the first name in the list. `ls -l`

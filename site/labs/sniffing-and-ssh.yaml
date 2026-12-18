@@ -51,34 +51,52 @@ intro: |
   You will first capture that password, then replace Telnet with **SSH**, which encrypts
   the connection, and with **key-based login**, where a secret key file replaces the password.
 
-  Only capture traffic and test passwords on systems you own or have written permission to
-  test. Sniffing other people's traffic without permission is illegal in most places.
+  **Warning:** Only capture traffic and test passwords on systems you own or have written
+  permission to test. Sniffing other people's traffic without permission is illegal in most
+  places.
 
-  You are signed in as `student` on every machine and can use `sudo` without a password. Each
-  machine has a tab and two terminals, **Terminal 1** and **Terminal 2**. To save text in a file,
-  use `echo TEXT > FILE` or the **File editor** button. A word in CAPITALS in an example is a
-  placeholder: replace it with your own value. A **port** is a numbered door on a machine, and
-  Telnet uses port 23. The program `tcpdump` prints the frames that a machine sees, and the
-  **Network traffic** viewer on this page shows the same frames.
+  **Before you start:**
+
+  - You are signed in as `student` on every machine and can use `sudo` without a password.
+  - Each machine has a tab and two terminals, **Terminal 1** and **Terminal 2**.
+  - To save text in a file, use `echo TEXT > FILE` or the **File editor** button.
+  - A word in CAPITALS in an example is a placeholder: replace it with your own value.
+  - A **port** is a numbered door on a machine. Telnet uses port 23.
+  - The program `tcpdump` prints the frames that a machine sees. The **Network traffic** viewer
+    on this page shows the same frames.
 tasks:
   - title: Capture the password
     text: |
       On **monitor**, capture the traffic between **client** and **server**. Find the account
-      name and the password the administrator types. Write both, separated by a space or a new
-      line, in a file called `captured.txt` in your home folder on **monitor** (for example with
-      `echo ACCOUNT PASSWORD > captured.txt`, using your two values).
+      name and the password the administrator types.
 
-      Run `sudo tcpdump -A -n -i eth0 port 23`. The option `-i eth0` listens on the network card
-      `eth0`, `port 23` keeps only Telnet traffic, `-A` prints the content of each packet as text
-      and `-n` shows addresses as numbers. The command runs until you press `Ctrl+C`, and the login
-      repeats every few seconds, so be patient.
+      Run this command:
 
-      Many packets carry no text (they say `length 0`). Look at packets that go from `10.0.0.20`
-      (client) to `10.0.0.10` (server) and have a length above 0: the text at the end of the line
-      is what the client typed. The server asks `login:`, and the next such packet from the client
-      holds the account name. The server then asks `Password:`, and the next one holds the
-      password. (A person typing on a keyboard would send one letter per packet; here a script
-      sends each word in one packet.) The server shows the name again, but never the password.
+      ```
+      sudo tcpdump -A -n -i eth0 port 23
+      ```
+
+      - `-i eth0` listens on the network card `eth0`.
+      - `port 23` keeps only Telnet traffic.
+      - `-A` prints the content of each packet as text.
+      - `-n` shows addresses as numbers.
+
+      The command runs until you press `Ctrl+C`. The login repeats every few seconds, so be
+      patient.
+
+      How to read the output:
+
+      1. Many packets carry no text (they say `length 0`). Ignore them.
+      2. Look at packets that go from `10.0.0.20` (client) to `10.0.0.10` (server) and have a
+         length above 0. The text at the end of the line is what the client typed.
+      3. The server asks `login:`. The next such packet from the client holds the account name.
+      4. The server then asks `Password:`. The next one holds the password.
+
+      A person typing on a keyboard would send one letter per packet; here a script sends each
+      word in one packet. The server shows the name again, but never the password.
+
+      **Save your answer:** both values, separated by a space or a new line, in `~/captured.txt`
+      on **monitor**. For example, use `echo ACCOUNT PASSWORD > captured.txt` with your two values.
     hint: |
       To see only what the client sends, add a filter: `sudo tcpdump -A -n -i eth0 port 23 and src host 10.0.0.20`.
       Then the first packet with a length above 0 holds the account name and the second holds the
@@ -99,11 +117,13 @@ tasks:
       in to **server** over SSH as that account, using the password you captured, and then log out
       again.
 
-      `ssh ACCOUNT@10.0.0.10` logs in to the machine `10.0.0.10` as ACCOUNT. The first time, `ssh`
-      shows the server's **host key** (a fingerprint that identifies the server) and asks if you
-      trust it: type `yes` and press Enter. Then type the password; nothing appears on the screen
-      while you type it, which is normal. When the prompt changes to the server's, you are logged
-      in. Type `exit` to log out.
+      `ssh ACCOUNT@10.0.0.10` logs in to the machine `10.0.0.10` as ACCOUNT. Steps:
+
+      1. Run `ssh ACCOUNT@10.0.0.10` with your captured account name.
+      2. The first time, `ssh` shows the server's **host key** (a fingerprint that identifies the
+         server) and asks if you trust it. Type `yes` and press Enter.
+      3. Type the password. Nothing appears on the screen while you type it, which is normal.
+      4. When the prompt changes to the server's, you are logged in. Type `exit` to log out.
     hint: "Use your captured account name in place of ACCOUNT, then the captured password. Check that the prompt shows `server` while you are logged in, and type `exit` at the end."
     check:
       on: server
@@ -116,10 +136,22 @@ tasks:
       key type) in the default place (`~/.ssh`), and do not set a passphrase (an extra password
       that protects the key), so scripts can use it.
 
-      Run `ssh-keygen -t ed25519`. It asks where to save the key: press Enter to accept the default
-      file name. It then asks twice for a passphrase: press Enter both times to leave it empty. The
-      private key is the file `~/.ssh/id_ed25519` and the public key is `~/.ssh/id_ed25519.pub`.
-      The folder `.ssh` has a dot in front of its name, so `ls` hides it; use `ls -l ~/.ssh` to see it.
+      Run this command:
+
+      ```
+      ssh-keygen -t ed25519
+      ```
+
+      1. It asks where to save the key. Press Enter to accept the default file name.
+      2. It asks twice for a passphrase. Press Enter both times to leave it empty.
+
+      The two files it makes:
+
+      - `~/.ssh/id_ed25519` is the private key.
+      - `~/.ssh/id_ed25519.pub` is the public key.
+
+      The folder `.ssh` has a dot in front of its name, so `ls` hides it. Use `ls -l ~/.ssh` to
+      see it.
     hint: "Run `ssh-keygen -t ed25519` and press Enter at every question. Then `ls -l ~/.ssh` should show both files."
     check:
       on: monitor
@@ -133,10 +165,19 @@ tasks:
       you can log in from **monitor** without typing a password.
 
       A server decides who may log in with a key by reading the file `~/.ssh/authorized_keys` of
-      that account: one public key per line. On **monitor**, run `ssh-copy-id ACCOUNT@10.0.0.10`.
-      It asks for the account's password once, adds your public key to that file on the server
-      and sets the file permissions. Then test with `ssh ACCOUNT@10.0.0.10`: it must log in without
-      asking for a password. Type `exit` to come back.
+      that account: one public key per line.
+
+      1. On **monitor**, run:
+
+         ```
+         ssh-copy-id ACCOUNT@10.0.0.10
+         ```
+
+         It asks for the account's password once, adds your public key to that file on the server
+         and sets the file permissions.
+
+      2. Test with `ssh ACCOUNT@10.0.0.10`. It must log in without asking for a password.
+      3. Type `exit` to come back.
     hint: |
       To do it by hand: `cat ~/.ssh/id_ed25519.pub` prints your public key on **monitor**. Log in to
       the server and run `mkdir -p ~/.ssh`, then `echo 'PASTE THE KEY LINE HERE' >> ~/.ssh/authorized_keys`.
@@ -153,12 +194,15 @@ tasks:
       A password can be guessed or sniffed, so make the SSH server on **server** accept keys
       only. The key login from the last task must keep working.
 
-      The settings of the SSH server are in the file `/etc/ssh/sshd_config`. Open it on **server**
-      with the **File editor** (tick **Use sudo**). Find the line `#PasswordAuthentication yes`.
-      A line that starts with `#` is ignored, so remove the `#` and change `yes` to `no`:
-      `PasswordAuthentication no`. Save the file. The SSH server (a **daemon**, which is a service
-      that runs in the background) reads its settings only when it starts, so restart it with
-      `sudo rc-service sshd restart`.
+      The settings of the SSH server are in the file `/etc/ssh/sshd_config`. On **server**:
+
+      1. Open the file with the **File editor** (tick **Use sudo**).
+      2. Find the line `#PasswordAuthentication yes`. A line that starts with `#` is ignored.
+      3. Remove the `#` and change `yes` to `no`, so the line reads `PasswordAuthentication no`.
+      4. Save the file.
+      5. Restart the SSH server with `sudo rc-service sshd restart`. The SSH server (a
+         **daemon**, which is a service that runs in the background) reads its settings only when
+         it starts.
 
       **Careful: a mistake can lock you out.** Keep Terminal 1 on **server** open. Then open
       Terminal 2 on **monitor** and run `ssh ACCOUNT@10.0.0.10`. It must log in with your key and
@@ -185,8 +229,10 @@ tasks:
       Nothing needs Telnet any more. On **server**, stop it and make sure it does not start at
       the next boot (the next time the machine starts). SSH must keep working.
 
-      Telnet runs as the service `telnetd`. `sudo rc-service telnetd stop` stops a service now, and
-      `sudo rc-update del telnetd` removes it from the services that start at boot.
+      Telnet runs as the service `telnetd`. Two commands:
+
+      - `sudo rc-service telnetd stop` stops it now.
+      - `sudo rc-update del telnetd` removes it from the services that start at boot.
     hint: "Run both commands on **server**. `rc-status` lists the services that start at boot; `telnetd` must be gone from the list."
     check:
       - on: monitor

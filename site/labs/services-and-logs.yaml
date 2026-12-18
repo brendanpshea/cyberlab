@@ -66,22 +66,30 @@ intro: |
   - A **configuration file** is a text file of settings that a program reads when it starts.
   - A **log** is a text file where a program writes one line for every event.
 
-  To edit a file, use the **File editor** button above the terminals: type the path of the file, press
-  **Open**, change the text, and press **Save** (or Ctrl+S). Switch on **Use sudo** for files that
-  only `root` may change. You may use any other editor you like. If you use `nano` in the terminal,
-  save with Ctrl+O then Enter, and leave with Ctrl+X. A word in CAPITALS in an example, such as `NAME`, is a placeholder: replace
-  it with your own value.
+  **Editing a file.** Use the **File editor** button above the terminals:
+
+  1. Type the path of the file and press **Open**.
+  2. Change the text.
+  3. Press **Save** (or Ctrl+S).
+
+  Switch on **Use sudo** for files that only `root` may change. You may use any other editor you
+  like. If you use `nano` in the terminal, save with Ctrl+O then Enter, and leave with Ctrl+X.
+
+  **Placeholders.** A word in CAPITALS in an example, such as `NAME`, is a placeholder: replace it
+  with your own value.
 tasks:
   - title: Stop the runaway process
     text: |
       One program is using all of the processor. Find it and stop it, and make sure it is
       really gone.
 
-      `top` shows the busiest processes, with the busiest at the top; the first column is the PID, and
-      `%CPU` shows how busy each one is. Press `q` to leave `top`. (`ps aux` lists all processes once;
-      `ps aux | grep NAME` shows only the lines that contain NAME.) `kill PID` asks a process to stop; replace
-      PID with its number. This process belongs to `root`, so put `sudo` in front: `sudo kill PID`. To make sure it is
-      gone, look at `top` or `ps aux` again.
+      - `top` shows the busiest processes, with the busiest at the top. The first column is the
+        PID, and `%CPU` shows how busy each one is. Press `q` to leave `top`.
+      - `ps aux` lists all processes once. `ps aux | grep NAME` shows only the lines that contain NAME.
+      - `kill PID` asks a process to stop; replace PID with its number. This process belongs to
+        `root`, so put `sudo` in front: `sudo kill PID`.
+
+      To make sure it is gone, look at `top` or `ps aux` again.
     hint: |
       Run `top` and look at the `COMMAND` column for a script under `/opt/jobs`. If it is still there
       after `sudo kill PID`, use `sudo kill -9 PID`, which cannot be ignored.
@@ -93,16 +101,26 @@ tasks:
   - title: Repair the web server
     text: |
       The web site is meant to be served by **nginx**, a web server program. It will not start. The
-      web page lives in `/var/www/shop`. Fix the configuration in `/etc/nginx/http.d/shop.conf`, make
-      it listen on port `{{port}}` instead of 80, and start nginx. The page must open when
-      you fetch `http://localhost:{{port}}` with `curl`.
+      web page lives in `/var/www/shop`.
 
-      `sudo nginx -t` tests the configuration and shows the file and line number of the first
-      mistake. In this file, each setting is a line `name value;` and ends with a semicolon. Edit the file
-      with the File editor (switch on **Use sudo**), then run `sudo nginx -t` again until it says the test is
-      successful. Then run `sudo rc-service nginx start` to start the service (use `restart` instead of
-      `start` if it is already running). `curl URL` fetches a web page and prints it, for example
-      `curl http://localhost:8080`. `localhost` means "this machine".
+      Your goal:
+
+      - Fix the configuration in `/etc/nginx/http.d/shop.conf`.
+      - Make it listen on port `{{port}}` instead of 80.
+      - Start nginx.
+      - The page must open when you fetch `http://localhost:{{port}}` with `curl`.
+
+      How to do it:
+
+      1. Run `sudo nginx -t`. It tests the configuration and shows the file and line number of the
+         first mistake. In this file, each setting is a line `name value;` and ends with a semicolon.
+      2. Edit the file with the File editor (switch on **Use sudo**).
+      3. Run `sudo nginx -t` again. Repeat steps 2 and 3 until it says the test is successful.
+      4. Run `sudo rc-service nginx start` to start the service (use `restart` instead of `start` if
+         it is already running).
+      5. Run `curl http://localhost:{{port}}`.
+
+      `curl URL` fetches a web page and prints it. `localhost` means "this machine".
     hint: |
       There is more than one mistake. Read each message of `sudo nginx -t`: it names the line. Check
       that every setting ends with `;`, and that the `root` folder is the one that holds the page,
@@ -136,13 +154,18 @@ tasks:
       10.9.1.5 - - [17/Dec/2026:10:00:00 +0000] "GET /products HTTP/1.1" 200 313
       ```
 
-      The first field is the visitor's address, and field 9 is the status code (`401` means a failed
-      login). One address has failed to log in many times. Write that address, and nothing
-      else, into the file `answer.txt` in your home folder.
+      - The first field is the visitor's address.
+      - Field 9 is the status code (`401` means a failed login).
 
-      `awk '$9 == 401' FILE` prints the lines whose field 9 is `401`, and `awk '{print $1}'` prints only the
-      first field. You can join commands with `|`. Save the result with `> FILE`, or with
-      `echo ADDRESS > ~/answer.txt` after you have found it.
+      One address has failed to log in many times. Find it.
+
+      **Save your answer:** write that address, and nothing else, into the file `answer.txt` in your
+      home folder.
+
+      - `awk '$9 == 401' FILE` prints the lines whose field 9 is `401`.
+      - `awk '{print $1}'` prints only the first field.
+      - You can join commands with `|`.
+      - Save the result with `> FILE`, or with `echo ADDRESS > ~/answer.txt` after you have found it.
     hint: |
       Run `awk '$9 == 401' /var/log/shop/access.log` and read the addresses. To count them, add
       `| awk '{print $1}' | sort | uniq -c`. The count is printed in front of the address, so type the
@@ -163,8 +186,10 @@ tasks:
       programs). Install the program `{{pkg}}` with the package manager.
 
       On this system the package manager is `apk`. A **package** is a program ready to install.
-      `apk search NAME` looks for packages with NAME in the name, and `sudo apk add NAME` installs one.
-      Check the result by running the program, for example `which NAME` prints where it is.
+
+      - `apk search NAME` looks for packages with NAME in the name.
+      - `sudo apk add NAME` installs one.
+      - `which NAME` prints where a program is, so you can check the result.
     hint: |
       Run `sudo apk add {{pkg}}`, then `which {{pkg}}`.
     check:
@@ -178,14 +203,29 @@ tasks:
       morning. Set that up with cron. Give the time in the 24-hour format that cron uses.
 
       **Cron** is the service that runs commands at set times. Each job is one line in a table called a
-      **crontab**, with five fields and then the command: `minute hour day-of-month month weekday command`.
-      A `*` means "every". So `30 6 * * * /opt/jobs/other.sh` runs `other.sh` every day at 06:30. Note that
-      the minute comes first.
+      **crontab**, with five fields and then the command:
 
-      Edit root's crontab with `sudo EDITOR=nano crontab -e`. (`EDITOR=nano` tells the command to use
-      `nano`; without it the command opens `vi`, which is hard to leave.) The table already has lines
-      for system jobs: keep them and add your line at the end. In `nano`, save with Ctrl+O then Enter and
-      leave with Ctrl+X. `sudo crontab -l` shows the table.
+      ```
+      minute hour day-of-month month weekday command
+      ```
+
+      A `*` means "every". So this line runs `other.sh` every day at 06:30:
+
+      ```
+      30 6 * * * /opt/jobs/other.sh
+      ```
+
+      Note that the minute comes first.
+
+      To edit root's crontab, run:
+
+      ```
+      sudo EDITOR=nano crontab -e
+      ```
+
+      `EDITOR=nano` tells the command to use `nano`; without it the command opens `vi`, which is hard
+      to leave. The table already has lines for system jobs: keep them and add your line at the end.
+      In `nano`, save with Ctrl+O then Enter and leave with Ctrl+X. `sudo crontab -l` shows the table.
     hint: |
       Your line has the form `MINUTE HOUR * * * /opt/jobs/report.sh`, with the numbers from this task.
     check:

@@ -42,15 +42,20 @@ intro: |
   administrator's workstation (`10.0.0.5`). Your job is to find out what the server is
   really offering to the network and to close everything that should not be there.
 
-  Four words you will need. A **port** is a numbered door on a machine, for example 22 or 80.
-  A **service** is a program that waits for connections on a port, such as a web server on
-  port 80. **TCP** is the usual way that two programs connect. To **boot** a machine is to
-  start it. A **port scanner** such as `nmap` tries to connect to many ports and reports which
-  ones answer. Attackers do this first, so defenders do it too. A **firewall** is a list of
-  rules that decides which network traffic is allowed to reach a machine.
+  Words you will need:
 
-  Only scan and attack systems you own or have written permission to test. Scanning a network
-  you do not have permission for can be illegal, even if you mean no harm.
+  - A **port** is a numbered door on a machine, for example 22 or 80.
+  - A **service** is a program that waits for connections on a port, such as a web server on
+    port 80.
+  - **TCP** is the usual way that two programs connect.
+  - To **boot** a machine is to start it.
+  - A **port scanner** such as `nmap` tries to connect to many ports and reports which ones
+    answer. Attackers do this first, so defenders do it too.
+  - A **firewall** is a list of rules that decides which network traffic is allowed to reach a
+    machine.
+
+  **Warning:** Only scan and attack systems you own or have written permission to test. Scanning
+  a network you do not have permission for can be illegal, even if you mean no harm.
 
   ## Before you start
 
@@ -79,12 +84,26 @@ tasks:
       Write the port numbers, one per line, in a file called `open-ports.txt` in your home
       folder on **admin**.
 
-      Run `nmap -p 1-10000 10.0.0.10`. The option `-p 1-10000` is the range of ports to try,
-      and the address at the end is the machine to scan. The scan takes up to a minute; wait
-      for the prompt to come back. Each result line looks like `80/tcp open http`: the port
-      number, the word `open` and a service name. Only lines with `open` count. Write the number
-      before `/tcp`, not the whole line. For example, if a scan found ports 21 and 8080, you would
-      save them with `echo 21 > demo.txt` and then `echo 8080 >> demo.txt`.
+      Run this command:
+
+      ```
+      nmap -p 1-10000 10.0.0.10
+      ```
+
+      - `-p 1-10000` is the range of ports to try.
+      - The address at the end is the machine to scan.
+      - The scan takes up to a minute. Wait for the prompt to come back.
+
+      Each result line looks like `80/tcp open http`: the port number, the word `open` and a
+      service name. Only lines with `open` count. Write the number before `/tcp`, not the whole
+      line. For example, if a scan found ports 21 and 8080, you would save them like this:
+
+      ```
+      echo 21 > demo.txt
+      echo 8080 >> demo.txt
+      ```
+
+      **Save your answer:** `~/open-ports.txt` on **admin**, one port number per line.
     hint: |
       You do not need `sudo` for this scan. Look at the `PORT STATE SERVICE` table that `nmap`
       prints. Make the file with the File editor: open `~/open-ports.txt`, type one number on each
@@ -100,23 +119,30 @@ tasks:
         [ "$got" = "$want" ] || { echo "open-ports.txt does not match the open ports of the server yet. Is it complete, and are there only numbers of open ports in it?"; exit 1; }
   - title: Find the forgotten service
     text: |
-      One of the open ports belongs to a service that nobody remembers. Port 22 is SSH (a way to
-      log in to a machine over the network), port 23 is Telnet (an old way to log in, without
-      encryption) and port 80 is the web server. The other open port is the forgotten one. On
-      **server**, find out which service listens on it.
+      One of the open ports belongs to a service that nobody remembers. On **server**, find out
+      which service listens on it.
+
+      The ports you know:
+
+      - Port 22 is SSH, a way to log in to a machine over the network.
+      - Port 23 is Telnet, an old way to log in, without encryption.
+      - Port 80 is the web server.
+
+      The other open port is the forgotten one.
 
       Services here are managed by **OpenRC**, the program that starts and stops services and
       starts them at boot. Each service has a script in the folder `/etc/init.d`. Useful commands:
 
-      - `sudo ss -ltnp` lists the ports that programs listen on (`-l` listening, `-t` TCP, `-n`
-        show numbers, `-p` show the program) and the program on each one;
+      - `sudo ss -ltnp` lists the ports that programs listen on and the program on each one
+        (`-l` listening, `-t` TCP, `-n` show numbers, `-p` show the program);
       - `ls /etc/init.d` lists the scripts, and `cat FILE` prints one;
       - `grep -l TEXT /etc/init.d/*` lists the scripts that contain TEXT. For example,
         `grep -l 8080 /etc/init.d/*` finds the scripts that mention port 8080.
 
-      The program name that `ss` shows can differ from the script name. Write the name of the
-      script, as it appears in `/etc/init.d/`, in a file called `forgotten.txt` in your home
-      folder on **server**. Save it with `echo NAME > forgotten.txt` or the File editor.
+      The program name that `ss` shows can differ from the script name.
+
+      **Save your answer:** the name of the script, as it appears in `/etc/init.d/`, in
+      `~/forgotten.txt` on **server**. Use `echo NAME > forgotten.txt` or the File editor.
     hint: |
       Read the script of a service you do not recognize with `cat /etc/init.d/NAME`. Its
       `command_args` line contains the port number. The file `forgotten.txt` must contain only
@@ -135,8 +161,10 @@ tasks:
 
       Two commands do this, one for each job. Replace NAME with the script name from the last task:
 
-      - `sudo rc-service NAME stop` stops the service now;
-      - `sudo rc-update del NAME` removes it from the list of services that start at boot.
+      | Command | What it does |
+      |---|---|
+      | `sudo rc-service NAME stop` | Stops the service now. |
+      | `sudo rc-update del NAME` | Removes it from the list of services that start at boot. |
 
       `rc-status` lists the services that start at boot and whether they run.
     hint: "Run both commands with the script name, for example `sudo rc-service oldthing stop` for a service called `oldthing`. Then run `sudo ss -ltn` and check that its port is gone and that ports 22 and 80 are still there."
@@ -163,7 +191,7 @@ tasks:
 
       An nftables file holds a **table**, which holds a **chain**: a list of rules that is read
       from top to bottom. The line `policy drop` means that traffic that no rule accepts is
-      dropped. This example (it accepts other ports than yours) shows the whole shape:
+      dropped. This example shows the whole shape. It accepts other ports than yours:
 
       ```
       flush ruleset
@@ -178,19 +206,33 @@ tasks:
       }
       ```
 
-      `flush ruleset` removes the old rules first. `iif lo accept` accepts the loopback card.
-      `ct state established,related accept` accepts replies. `ip saddr ADDRESS` limits a rule to
-      traffic from one address, and `tcp dport PORT accept` accepts one port. Put your own rules in
-      a file called `~/firewall.nft` on **server** (use the File editor). Load it with
-      `sudo nft -f ~/firewall.nft`. `sudo nft list ruleset` shows the rules that are active, and
-      `sudo nft flush ruleset` removes all rules if you need to start again.
+      What each line does:
 
-      **Careful: a wrong firewall can lock you out.** Keep Terminal 1 on **server** open. After
-      you load the rules, open Terminal 2 on **admin** and run `ssh student@10.0.0.10`. SSH is a
-      way to log in to another machine over the network. Type `yes` if it asks about a host key,
-      and the password `student`. If you reach the server's prompt, it works: type `exit`. If it
-      does not work, fix the rules in Terminal 1. Do not close Terminal 1 before SSH from
-      Terminal 2 works.
+      - `flush ruleset` removes the old rules first.
+      - `iif lo accept` accepts the loopback card.
+      - `ct state established,related accept` accepts replies.
+      - `ip saddr ADDRESS` limits a rule to traffic from one address.
+      - `tcp dport PORT accept` accepts one port.
+
+      Put your own rules in a file called `~/firewall.nft` on **server** (use the File editor).
+      Commands:
+
+      | Command | What it does |
+      |---|---|
+      | `sudo nft -f ~/firewall.nft` | Loads your file. |
+      | `sudo nft list ruleset` | Shows the rules that are active. |
+      | `sudo nft flush ruleset` | Removes all rules, if you need to start again. |
+
+      **Careful: a wrong firewall can lock you out.** Test it like this:
+
+      1. Keep Terminal 1 on **server** open. Load the rules there.
+      2. Open Terminal 2 on **admin** and run `ssh student@10.0.0.10`. SSH is a way to log in to
+         another machine over the network.
+      3. Type `yes` if it asks about a host key, and the password `student`.
+      4. If you reach the server's prompt, it works: type `exit`.
+      5. If it does not work, fix the rules in Terminal 1.
+
+      Do not close Terminal 1 before SSH from Terminal 2 works.
     hint: |
       The rule for SSH has the form `ip saddr ADDRESS tcp dport PORT accept`, with the address of
       **admin**. The rule for the web has no address part. Keep `iif lo accept` and the `ct state`
@@ -237,9 +279,19 @@ tasks:
 
       When this service starts, it loads the file `/etc/nftables.nft`. That file already holds a
       ruleset that comes with Alpine Linux, and it does not allow SSH or the web. Your ruleset
-      must replace it. Copy your file over it with `sudo cp ~/firewall.nft /etc/nftables.nft`
-      (`cp FROM TO` copies a file). Then add the service to the boot list with
-      `sudo rc-update add nftables`.
+      must replace it. Do two steps:
+
+      1. Copy your file over it (`cp FROM TO` copies a file):
+
+         ```
+         sudo cp ~/firewall.nft /etc/nftables.nft
+         ```
+
+      2. Add the service to the boot list:
+
+         ```
+         sudo rc-update add nftables
+         ```
     hint: |
       Do both steps: the copy and `rc-update add`. Check the copy with `cat /etc/nftables.nft`; it
       must show your rules. The rules that load at boot must be the same as the rules that run now,
@@ -272,10 +324,11 @@ tasks:
   - title: Scan again
     text: |
       From **admin**, scan the server again with the same `nmap` command and the same range of
-      ports. Write the open ports, one per line, in `after-ports.txt` in your home folder on
-      **admin**. Ports that the firewall drops show as `filtered`, not `open`; only `open` ports
+      ports. Ports that the firewall drops show as `filtered`, not `open`; only `open` ports
       count. The list should now contain only the ports your firewall allows from admin. The scan
       can take a minute, because the firewall gives no answer for dropped ports.
+
+      **Save your answer:** the open ports, one per line, in `~/after-ports.txt` on **admin**.
     hint: "Use the same `nmap` command as before: `nmap -p 1-10000 10.0.0.10`. Make the file as in the first scan."
     points: 1
     check:

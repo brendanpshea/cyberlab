@@ -44,20 +44,28 @@ intro: |
   Two machines share one network: **client** (`10.0.0.20`) and **server** (`10.0.0.10`).
   This lab is about the two transport protocols.
 
-  **TCP** makes a **connection** first. The client sends a SYN, the server answers with
-  SYN-ACK, and the client finishes with an ACK. This is the **three-way handshake**. After
-  that, TCP numbers the data and sends it again if it gets lost. **UDP** has no connection and
+  **TCP** makes a **connection** first, with the **three-way handshake**:
+
+  1. The client sends a SYN.
+  2. The server answers with SYN-ACK.
+  3. The client finishes with an ACK.
+
+  After that, TCP numbers the data and sends it again if it gets lost. **UDP** has no connection and
   no resending. It just sends a message and hopes it arrives.
 
   A **port** is a number that tells a machine which program should get the data. The server has
-  three TCP ports and one UDP port. Something is also wrong with the network
-  card of the server. You will find out what, look at what a port scan really sees, capture
-  a handshake and then slow down your own network card on purpose.
+  three TCP ports and one UDP port. Something is also wrong with the network card of the server. In
+  this lab you will:
 
-  Only test ports on systems you own or have written permission to test.
+  - find out what is wrong with the card,
+  - look at what a port scan really sees,
+  - capture a handshake,
+  - slow down your own network card on purpose.
 
-  You are signed in as `student` on both machines and can use `sudo` without a password. The
-  **Network traffic** viewer on this page shows the same packets as `tcpdump`.
+  **Warning:** only test ports on systems you own or have written permission to test.
+
+  **Your setup.** You are signed in as `student` on both machines and can use `sudo` without a
+  password. The **Network traffic** viewer on this page shows the same packets as `tcpdump`.
 
   Each machine has two terminals, **Terminal 1** and **Terminal 2**. Use the second one when the
   first is busy with a program that keeps running. `Ctrl+C` stops a running program. Save text in a
@@ -66,18 +74,24 @@ intro: |
 tasks:
   - title: Measure the link and fix it
     text: |
-      From **client**, run `ping -c 20 10.0.0.10`. This sends 20 pings and then prints a summary with
-      the percentage of packets lost. Some are missing: the link loses packets. The cause is a
-      setting on the network card of **server** (not client). Find it and remove it.
+      The link between the machines loses packets. Find the cause on **server** and remove it.
 
-      The tool for such settings is `tc` (traffic control). `tc qdisc show dev eth0` lists the
-      settings of the card `eth0`. A setting named `netem` is a network emulator: it makes a card lose
-      or delay packets on purpose. `sudo tc qdisc del dev eth0 root` removes the setting at the top
-      (`root`) of a card.
+      1. From **client**, run `ping -c 20 10.0.0.10`. This sends 20 pings and then prints a summary
+         with the percentage of packets lost. Some are missing.
+      2. The cause is a setting on the network card of **server** (not client). The tool for such
+         settings is `tc` (traffic control):
 
-      Why does this matter? TCP hides lost packets by sending them again, so you only notice a
-      slow connection. UDP and ping do not resend, so you see the loss directly. Fix it now, so
-      the next tasks are not disturbed.
+         | Command | What it does |
+         | --- | --- |
+         | `tc qdisc show dev eth0` | lists the settings of the card `eth0` |
+         | `sudo tc qdisc del dev eth0 root` | removes the setting at the top (`root`) of a card |
+
+         A setting named `netem` is a network emulator: it makes a card lose or delay packets on
+         purpose.
+
+      Why does this matter? TCP hides lost packets by sending them again, so you only notice a slow
+      connection. UDP and ping do not resend, so you see the loss directly. Fix it now, so the next
+      tasks are not disturbed.
     hint: |
       On **server**, run `tc qdisc show dev eth0`. A line with `netem` and `loss` is the cause. Remove it
       with `sudo tc qdisc del dev eth0 root`, then run `ping -c 20 10.0.0.10` on client again. It
@@ -98,20 +112,30 @@ tasks:
       **open** (a program answers), one is **closed** (nothing listens) and one is **filtered**
       (a firewall drops the packets without a word).
 
-      From **client**, find out which is which. Test one port with `nc -vz -w3 10.0.0.10 PORT`. `nc` (netcat) opens a connection, `-z` means
-      "only test, send nothing", `-v` prints the result and `-w3` gives up after 3 seconds. It says
-      `succeeded` for an open port, `Connection refused` for a closed port, and `timed out` for a
-      filtered port.
+      From **client**, find out which is which. Test one port with:
 
-      Write one line for each port in a file called `ports.txt` in your home folder on **client**,
-      in the form `PORT WORD`, for example `5000 open`. Use the words `open`, `closed` or `filtered`.
-      You can write the file with the **File editor** button, or with `echo` as in
-      `echo "5000 open" > ports.txt` for the first line and `echo "5001 closed" >> ports.txt` to add
-      more lines (`>>` adds at the end). Those ports are only examples.
+      ```
+      nc -vz -w3 10.0.0.10 PORT
+      ```
 
-      Think about what the client sees. An open port answers the SYN with a SYN-ACK. A closed
-      port answers at once with a RST ("connection refused"). A filtered port says nothing, and
-      the client waits until the time runs out.
+      `nc` (netcat) opens a connection, `-z` means "only test, send nothing", `-v` prints the result
+      and `-w3` gives up after 3 seconds.
+
+      | Port state | What the client sees | `nc` says |
+      | --- | --- | --- |
+      | open | the SYN gets a SYN-ACK | `succeeded` |
+      | closed | a RST at once | `Connection refused` |
+      | filtered | nothing; the client waits until the time runs out | `timed out` |
+
+      **Save your answer:** write one line for each port in a file called `ports.txt` in your home
+      folder on **client**, in the form `PORT WORD`. Use the words `open`, `closed` or `filtered`.
+      You can write the file with the **File editor** button, or with `echo` (`>>` adds at the end).
+      These ports are only examples:
+
+      ```
+      echo "5000 open" > ports.txt
+      echo "5001 closed" >> ports.txt
+      ```
     hint: |
       Run `nc -vz -w3 10.0.0.10 {{p1}}`, then the same with `{{p2}}` and `{{p3}}`. Compare "succeeded",
       "refused" and "timed out". The last one is the filtered port. (`nmap -p {{p1}},{{p2}},{{p3}} 10.0.0.10` tests all three at once.)
@@ -137,15 +161,26 @@ tasks:
         done
   - title: Capture a handshake
     text: |
-      On **client**, capture the packets of one complete TCP connection to the **open** port of
-      the server, and save them in a file called `handshake.pcap` in your home folder. The file
-      must show all three steps: SYN, SYN-ACK and ACK.
+      On **client**, capture the packets of one complete TCP connection to the **open** port of the
+      server, and save them in a file called `handshake.pcap` in your home folder. The file must show
+      all three steps: SYN, SYN-ACK and ACK.
 
-      Use two terminals on **client**. In **Terminal 2**, start the capture:
-      `sudo tcpdump -i eth0 -w handshake.pcap port PORT`. `tcpdump` records packets, `-i eth0` is the
-      card, `-w FILE` writes them to a file, and `port PORT` keeps only the packets of that port.
-      It keeps running. In **Terminal 1**, make one connection to the open port with
-      `nc -w3 10.0.0.10 PORT` (press `Ctrl+C` to end it). Then go back to Terminal 2 and stop `tcpdump` with `Ctrl+C`.
+      Use two terminals on **client**:
+
+      1. In **Terminal 2**, start the capture. It keeps running.
+
+         ```
+         sudo tcpdump -i eth0 -w handshake.pcap port PORT
+         ```
+
+         `tcpdump` records packets, `-i eth0` is the card, `-w FILE` writes them to a file, and
+         `port PORT` keeps only the packets of that port.
+      2. In **Terminal 1**, make one connection to the open port. Press `Ctrl+C` to end it.
+
+         ```
+         nc -w3 10.0.0.10 PORT
+         ```
+      3. Go back to Terminal 2 and stop `tcpdump` with `Ctrl+C`.
     hint: |
       With the open port `PORT` (use the number you found in the last task), the commands are
       `sudo tcpdump -i eth0 -w handshake.pcap port PORT` (Terminal 2) and `nc -w3 10.0.0.10 PORT` (Terminal 1).
@@ -169,16 +204,25 @@ tasks:
           END { for (k in ack) exit 0; exit 1 }' <<<"$t" || { echo "handshake.pcap does not show a full handshake (SYN, SYN-ACK, ACK) with the open port of the server."; exit 1; }
   - title: UDP has no handshake
     text: |
-      The server runs a UDP service on port `{{u}}`. It answers with a secret code, but only
-      when it receives the word `hello`. From **client**, send `hello` to it and write the code
-      you get back into a file called `udp.txt` in your home folder on **client**. Write only the code,
-      for example with `echo CODE > udp.txt`.
+      The server runs a UDP service on port `{{u}}`. It answers with a secret code, but only when it
+      receives the word `hello`. From **client**, send `hello` to it and get the code back.
 
-      Send the word with `echo hello | nc -u -w2 10.0.0.10 PORT`. `echo hello` prints the word, the
-      `|` (pipe) hands it to `nc`, `-u` means UDP instead of TCP, and `-w2` waits 2 seconds for an answer.
+      Send the word like this:
 
-      Notice that there is no connection. If you get no answer, you cannot tell why: was the
-      message lost, or did the server ignore it? UDP does not say.
+      ```
+      echo hello | nc -u -w2 10.0.0.10 PORT
+      ```
+
+      - `echo hello` prints the word.
+      - The `|` (pipe) hands it to `nc`.
+      - `-u` means UDP instead of TCP.
+      - `-w2` waits 2 seconds for an answer.
+
+      Notice that there is no connection. If you get no answer, you cannot tell why: was the message
+      lost, or did the server ignore it? UDP does not say.
+
+      **Save your answer:** write only the code into a file called `udp.txt` in your home folder on
+      **client**, for example with `echo CODE > udp.txt`.
     hint: "Use the UDP port `{{u}}`: `echo hello | nc -u -w2 10.0.0.10 {{u}}`. It sends one message and waits two seconds for an answer. If nothing comes back, run it again. The code is the text that is printed."
     check:
       on: client
@@ -188,11 +232,19 @@ tasks:
         [ "$(tr -d ' \t\r\n' < "$f" | tr 'A-F' 'a-f')" = "{{code}}" ] || { echo "udp.txt does not contain the code from the UDP service."; exit 1; }
   - title: Simulate a slow link
     text: |
-      Real networks are not always fast. On **client**, add a delay of **{{delay}} milliseconds**
-      to everything that the network card of the client sends. Then a ping to the server takes at
-      least that long. Use the same tool as in task 1: `sudo tc qdisc add dev eth0 root netem delay 50ms`
-      adds a delay of 50 ms (the example value is not your answer). `tc qdisc show dev eth0` shows
-      the result. If a setting already exists, `sudo tc qdisc del dev eth0 root` removes it first.
+      Real networks are not always fast. On **client**, add a delay of **{{delay}} milliseconds** to
+      everything that the network card of the client sends. Then a ping to the server takes at least
+      that long.
+
+      Use the same tool as in task 1. This example adds a delay of 50 ms (the example value is not
+      your answer):
+
+      ```
+      sudo tc qdisc add dev eth0 root netem delay 50ms
+      ```
+
+      `tc qdisc show dev eth0` shows the result. If a setting already exists,
+      `sudo tc qdisc del dev eth0 root` removes it first.
     hint: |
       Replace the number in the pattern with {{delay}}: `sudo tc qdisc add dev eth0 root netem delay {{delay}}ms`.
       Look at the result with `tc qdisc show dev eth0`, and measure it with `ping -c 3 10.0.0.10`.
@@ -217,13 +269,18 @@ tasks:
         [ "$rtt" -ge $(( {{delay}} * 8 / 10 )) ] || { echo "A ping to the server is not slow enough yet. Is the delay really active?"; exit 1; }
   - title: Open the filtered port
     text: |
-      The filtered port is blocked by a firewall rule on **server**. Remove or change that rule,
-      so the packets are no longer dropped silently. A **firewall** is a set of **rules** that decide
-      which packets may pass. On this system the rules are kept by `nft`. `sudo nft list ruleset`
-      prints all rules, grouped in tables. A table has a family and a name, such as `table inet NAME`.
-      `sudo nft delete table inet NAME` removes one whole table (it is enough here).
-      Nothing listens on that port, so the client
-      should now be refused at once, like on a closed port. The open port must still answer.
+      The filtered port is blocked by a firewall rule on **server**. Remove or change that rule, so
+      the packets are no longer dropped silently.
+
+      A **firewall** is a set of **rules** that decide which packets may pass. On this system the
+      rules are kept by `nft`:
+
+      - `sudo nft list ruleset` prints all rules, grouped in tables. A table has a family and a
+        name, such as `table inet NAME`.
+      - `sudo nft delete table inet NAME` removes one whole table (it is enough here).
+
+      Nothing listens on that port, so the client should now be refused at once, like on a closed
+      port. The open port must still answer.
 
       Your answers in `ports.txt` stay as they were: they describe what you saw at the start.
     hint: |

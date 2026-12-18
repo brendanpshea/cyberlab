@@ -56,16 +56,24 @@ intro: |
   You work on one machine, **workstation**, with the tool `openssl`, a toolbox program for hashes,
   keys and certificates. You will check downloads and signed messages, then create your own key
   pair and your own certificate authority. Use only elliptic-curve keys (`prime256v1` is the
-  name of the curve), they are small and fast.
+  name of the curve). They are small and fast.
 
-  Only use these techniques on systems you own or have written permission to test.
+  **Warning:** Only use these techniques on systems you own or have written permission to test.
 
   ## Before you start
 
   - You are signed in as `student` and the terminal prompt is where you type commands. The machine
     has two terminals, **Terminal 1** and **Terminal 2**.
-  - Your **home folder** is `~`. `pwd` shows the folder you are in, `ls` lists its files, `cd FOLDER`
-    goes into a folder, `cd ~` comes back home, and `cat FILE` prints a file. `mkdir FOLDER` makes a folder.
+  - Your **home folder** is `~`. These commands help you move around:
+
+    | Command | What it does |
+    |---|---|
+    | `pwd` | Shows the folder you are in. |
+    | `ls` | Lists its files. |
+    | `cd FOLDER` | Goes into a folder. |
+    | `cd ~` | Comes back home. |
+    | `cat FILE` | Prints a file. |
+    | `mkdir FOLDER` | Makes a folder. |
   - Save text in a file with `echo TEXT > FILE`, or use the **File editor** button.
   - A word in CAPITALS in an example, such as `FILE` or `NAME`, is a placeholder. Replace it with
     your own value.
@@ -73,9 +81,7 @@ tasks:
   - title: Find the tampered download
     text: |
       The folder `/srv/downloads` holds four installer files and a list called `SHA256SUMS` with
-      the hash of each file when it was published. One file has been changed since then.
-      Find it and write its file name in `tampered.txt` in your home folder (for example with
-      `echo NAME > ~/tampered.txt`).
+      the hash of each file when it was published. One file has been changed since then. Find it.
 
       Go to the folder with `cd /srv/downloads`. Each line of `SHA256SUMS` is a hash and a file name.
       `sha256sum -c LIST` reads such a list, hashes each file again and prints `OK` or `FAILED` for
@@ -83,6 +89,9 @@ tasks:
 
       A hash shows that a file changed, but it does not show who made the list. Anyone can
       recompute a hash for a changed file, so the list itself must come from a source you trust.
+
+      **Save your answer:** the file name in `~/tampered.txt`, for example with
+      `echo NAME > ~/tampered.txt`.
     hint: "In `/srv/downloads`, run `sha256sum -c SHA256SUMS`. The line that says `FAILED` names the file. Write only the file name, without `: FAILED`."
     check:
       on: workstation
@@ -96,16 +105,23 @@ tasks:
       In `/srv/vendor` there are three notices (`notice-1.txt` to `notice-3.txt`), each with a
       signature file (`.sig`), and the vendor's public key `vendor.pub`. Only one notice was
       really signed by the vendor. A second one was signed with another key, and a third one
-      was changed after it was signed. Write the file name of the genuine notice in `genuine.txt`
-      in your home folder.
+      was changed after it was signed.
 
       Go to the folder first with `cd /srv/vendor`, because the commands use short file names.
-      To check a signature, run `openssl dgst -sha256 -verify KEY.pub -signature FILE.sig FILE`: it
-      hashes FILE with SHA-256 and checks the signature with the public key. It prints
+      To check a signature, run:
+
+      ```
+      openssl dgst -sha256 -verify KEY.pub -signature FILE.sig FILE
+      ```
+
+      This hashes FILE with SHA-256 and checks the signature with the public key. It prints
       `Verified OK` if the signature is good, and `Verification failure` if not. For example,
-      `openssl dgst -sha256 -verify other.pub -signature memo.sig memo.txt` checks a file `memo.txt`.
-      Check all three notices. Save the answer with `echo NAME > ~/genuine.txt` (the `~` makes
-      sure the file goes in your home folder, not in `/srv/vendor`).
+      `openssl dgst -sha256 -verify other.pub -signature memo.sig memo.txt` checks a file
+      `memo.txt`. Check all three notices.
+
+      **Save your answer:** the file name of the genuine notice in `~/genuine.txt`, with
+      `echo NAME > ~/genuine.txt`. The `~` makes sure the file goes in your home folder, not in
+      `/srv/vendor`.
     hint: "In `/srv/vendor`: `openssl dgst -sha256 -verify vendor.pub -signature notice-1.sig notice-1.txt`. Then the same with `notice-2` and `notice-3`. Exactly one says `Verified OK`."
     points: 2
     check:
@@ -123,11 +139,17 @@ tasks:
 
       - `mkdir -p ~/keys` makes the folder (`-p` means no error if it exists).
       - `openssl ecparam -name CURVE -genkey -noout -out FILE` makes a private key on the curve
-        CURVE and saves it in FILE. For example, `openssl ecparam -name secp384r1 -genkey -noout -out ~/demo.key`.
+        CURVE and saves it in FILE. For example:
+
+        ```
+        openssl ecparam -name secp384r1 -genkey -noout -out ~/demo.key
+        ```
+
       - `openssl pkey -in PRIVATE -pubout -out PUBLIC` writes the public key that belongs to a
-        private key. Give full paths such as `~/keys/me.key`, so the files end up in the right folder.
+        private key. Give full paths such as `~/keys/me.key`, so the files end up in the right
+        folder.
       - `chmod 600 FILE` makes a file readable and writable by its owner only. The three digits are
-        for the owner, the group and everybody else; `6` means read and write, `0` means nothing.
+        for the owner, the group and everybody else. `6` means read and write, `0` means nothing.
         `ls -l FILE` shows the result as `-rw-------`.
     hint: |
       Make the folder first. Then run the key command with `-out ~/keys/me.key` and your curve
@@ -150,10 +172,13 @@ tasks:
       signature as `report.sig`. Anyone holding `me.pub` can then prove the report came from you
       and was not changed. Do not edit the report.
 
-      Run the commands from your home folder (`cd ~`). `openssl dgst -sha256 -sign PRIVATE -out SIG FILE`
-      hashes FILE and signs the hash with the private key. To test a signature, use
-      `openssl dgst -sha256 -verify PUBLIC -signature SIG FILE`, which prints `Verified OK`. For
-      example, `openssl dgst -sha256 -sign ~/demo.key -out note.sig note.txt` signs a file `note.txt`.
+      Run the commands from your home folder (`cd ~`).
+
+      - Sign: `openssl dgst -sha256 -sign PRIVATE -out SIG FILE` hashes FILE and signs the hash
+        with the private key. For example, `openssl dgst -sha256 -sign ~/demo.key -out note.sig note.txt`
+        signs a file `note.txt`.
+      - Test: `openssl dgst -sha256 -verify PUBLIC -signature SIG FILE` prints `Verified OK` if the
+        signature is good.
     hint: "From your home folder: `openssl dgst -sha256 -sign ~/keys/me.key -out report.sig report.txt`. Test it with `-verify ~/keys/me.pub -signature report.sig report.txt`."
     points: 2
     check:
@@ -169,17 +194,31 @@ tasks:
       certificate is a public key and a name, signed by the CA. A **root CA** has no one above
       it, so it signs its own certificate; this is called **self-signed**. In a new folder `~/ca`,
       create a private key `ca.key` (elliptic curve) and a self-signed certificate `ca.crt` for your
-      CA. Its common name must be `{{org}} Root CA`, it must be valid for at least 365 days, and it
-      must be marked as a CA.
+      CA. The certificate must have:
 
-      The **common name** (CN) is the name stored in the certificate. Steps: `mkdir ~/ca` and
-      `cd ~/ca`, make the key as in the last task, then run
-      `openssl req -x509 -new -key KEY -subj "/CN=SOME NAME" -days 400 -out CERT`. It makes a
-      self-signed certificate (`-x509`) from the key, with the name in `-subj` and a lifetime in
-      days. Keep the quotes, because the name has spaces; type your own name in place of SOME NAME.
-      `openssl x509 -in ca.crt -noout -subject` shows the name, and
-      `openssl x509 -in ca.crt -noout -text` shows everything, including `CA:TRUE` (the mark that
-      says "this is a CA").
+      - the common name `{{org}} Root CA`
+      - a lifetime of at least 365 days
+      - the mark that says it is a CA
+
+      The **common name** (CN) is the name stored in the certificate. Steps:
+
+      1. Run `mkdir ~/ca` and `cd ~/ca`.
+      2. Make the key as in the last task.
+      3. Make the certificate:
+
+         ```
+         openssl req -x509 -new -key KEY -subj "/CN=SOME NAME" -days 400 -out CERT
+         ```
+
+         This makes a self-signed certificate (`-x509`) from the key, with the name in `-subj` and
+         a lifetime in days. Keep the quotes, because the name has spaces. Type your own name in
+         place of SOME NAME.
+
+      To check your work:
+
+      - `openssl x509 -in ca.crt -noout -subject` shows the name.
+      - `openssl x509 -in ca.crt -noout -text` shows everything, including `CA:TRUE` (the mark that
+        says "this is a CA").
     hint: |
       In `~/ca`: `openssl ecparam -name prime256v1 -genkey -noout -out ca.key`, then the `req` command
       with `-key ca.key`, `-subj "/CN={{org}} Root CA"` (the quotes matter), `-days 400` and `-out ca.crt`.
@@ -208,13 +247,25 @@ tasks:
 
       1. Make the key, with the same `ecparam` command as before and `-out server.key`.
       2. Make a **signing request**, a file that asks a CA to sign your key:
-         `openssl req -new -key KEY -subj "/CN=NAME" -out REQUEST`.
-      3. Let the CA sign it: `openssl x509 -req -in REQUEST -CA ca.crt -CAkey ca.key -CAcreateserial -days 90 -out CERT`.
-         The CA key signs; `-CAcreateserial` creates a small file `ca.srl` that counts the certificates
-         the CA has signed.
+
+         ```
+         openssl req -new -key KEY -subj "/CN=NAME" -out REQUEST
+         ```
+
+      3. Let the CA sign it:
+
+         ```
+         openssl x509 -req -in REQUEST -CA ca.crt -CAkey ca.key -CAcreateserial -days 90 -out CERT
+         ```
+
+         The CA key signs. `-CAcreateserial` creates a small file `ca.srl` that counts the
+         certificates the CA has signed.
 
       For example, a request for a host `demo.lab` would use `-subj "/CN=demo.lab"` and
-      `-out demo.csr`. `openssl x509 -in server.crt -noout -subject -issuer` shows the name and who signed it.
+      `-out demo.csr`.
+
+      To check your work, `openssl x509 -in server.crt -noout -subject -issuer` shows the name and
+      who signed it.
     hint: |
       In `~/ca`: `openssl ecparam -name prime256v1 -genkey -noout -out server.key`; then
       `openssl req -new -key server.key -subj "/CN={{host}}.lab" -out server.csr`; then the `x509 -req`

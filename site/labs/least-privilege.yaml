@@ -80,29 +80,40 @@ intro: |
   administrator. Your job is to apply the **principle of least privilege**: every person,
   program and file gets only the access it really needs, and nothing more.
 
-  There are two machines. **server** is the server you clean up. **laptop** is your own
-  workstation, which you use to sign in to the server from the outside. Use these techniques only
-  on systems you own or have written permission to work on.
+  There are two machines:
 
-  You are signed in as `student` on both machines and can use `sudo` without a password. On
-  **server**, work as `student` with `sudo`. The password of `student` on both machines is
-  `student`. Reminders from earlier labs: save text in a file with `echo TEXT > FILE` or the
-  **File editor** button (tick **Use sudo** for system files), and a word in CAPITALS in an
-  example is a placeholder that you replace with your own value. To edit in a terminal you can
-  use `nano`: `Ctrl+O` then Enter saves, `Ctrl+X` leaves.
+  - **server** is the server you clean up.
+  - **laptop** is your own workstation, which you use to sign in to the server from the outside.
+
+  **Warning:** Use these techniques only on systems you own or have written permission to work on.
+
+  **Before you start:**
+
+  - You are signed in as `student` on both machines and can use `sudo` without a password. On
+    **server**, work as `student` with `sudo`.
+  - The password of `student` on both machines is `student`.
+  - Save text in a file with `echo TEXT > FILE` or the **File editor** button (tick **Use sudo**
+    for system files).
+  - A word in CAPITALS in an example is a placeholder that you replace with your own value.
+  - To edit in a terminal you can use `nano`: `Ctrl+O` then Enter saves, `Ctrl+X` leaves.
 tasks:
   - title: Find the second administrator
     text: |
       On Linux, the account with **user ID 0** is the administrator (`root`), whatever its name is.
-      Someone has added a second account with user ID 0 on **server**. Find it, write its name in
-      a file called `hidden-admin.txt` in your home folder on **server**, and then remove the
+      Someone has added a second account with user ID 0 on **server**. Find it, then remove the
       account (or change its user ID) so that only `root` has ID 0.
 
       The file `/etc/passwd` has one line per account, with fields separated by colons. The name is
-      the first field and the user ID is the third. `awk -F: '$3==0' /etc/passwd` prints the lines
-      whose third field is 0 (`-F:` says the fields are split at colons). `root` is one of them;
-      you are looking for the other. `sudo deluser NAME` removes the account NAME; be careful to
-      type the right name, and never remove `root`.
+      the first field and the user ID is the third.
+
+      - `awk -F: '$3==0' /etc/passwd` prints the lines whose third field is 0 (`-F:` says the
+        fields are split at colons). `root` is one of them; you are looking for the other.
+      - `sudo deluser NAME` removes the account NAME.
+
+      **Careful:** type the right name, and never remove `root`.
+
+      **Save your answer:** the name of the extra account in `~/hidden-admin.txt` on **server**.
+      Write it before you remove the account.
     hint: |
       Run `awk -F: '$3==0' /etc/passwd`. The account that is not `root` is the one. Save its name
       with `echo NAME > ~/hidden-admin.txt` before you remove it, then run `sudo deluser NAME`.
@@ -127,9 +138,14 @@ tasks:
 
       - `sudo passwd -l NAME` locks the password (`passwd -S NAME` shows an `L` when it is locked);
       - `sudo usermod -s /sbin/nologin NAME` sets the shell to one that refuses logins;
-      - emptying the file `/home/NAME/.ssh/authorized_keys` removes the keys. Use the full path
-        with the account's name: a path that starts with `~` would be your own home folder. For example,
-        `sudo truncate -s 0 /home/bob/.ssh/authorized_keys` empties the file of an account `bob`.
+      - emptying the file `/home/NAME/.ssh/authorized_keys` removes the keys.
+
+      For the last one, use the full path with the account's name. A path that starts with `~`
+      would be your own home folder. For example, this empties the file of an account `bob`:
+
+      ```
+      sudo truncate -s 0 /home/bob/.ssh/authorized_keys
+      ```
     hint: |
       Do all three, with {{leaver}} in place of NAME: `sudo passwd -l {{leaver}}`,
       `sudo usermod -s /sbin/nologin {{leaver}}`, and `sudo truncate -s 0 /home/{{leaver}}/.ssh/authorized_keys`.
@@ -155,13 +171,28 @@ tasks:
 
       Sudo rules are in the folder `/etc/sudoers.d`, which only root can list: use
       `sudo ls /etc/sudoers.d`. The rule for {{hd}} is in the file with the same name as the account.
-      A rule has the form `USER ALL=(root) NOPASSWD: COMMAND`: USER may run COMMAND as root without
-      a password, and COMMAND must be written with its full path and its arguments, for example
-      `/sbin/rc-service otherservice stop`. `which rc-service` shows the full path of a command.
+
+      A rule has this form:
+
+      ```
+      USER ALL=(root) NOPASSWD: COMMAND
+      ```
+
+      USER may run COMMAND as root without a password. COMMAND must be written with its full path
+      and its arguments, for example `/sbin/rc-service otherservice stop`. `which rc-service` shows
+      the full path of a command.
 
       A mistake in a sudo file can break `sudo` for everybody, so edit it with `visudo`, which checks
-      the syntax before it saves: `sudo EDITOR=nano visudo -f /etc/sudoers.d/FILE` (FILE is the
-      file name). `sudo visudo -c` checks all sudo files, and `sudo -l -U USER` shows what a user may run.
+      the syntax before it saves. FILE is the file name:
+
+      ```
+      sudo EDITOR=nano visudo -f /etc/sudoers.d/FILE
+      ```
+
+      Two more commands:
+
+      - `sudo visudo -c` checks all sudo files.
+      - `sudo -l -U USER` shows what a user may run.
     hint: |
       Replace the whole rule line of {{hd}} with one that has your full command path at the end,
       with `rc-service`, `{{svc}}` and `restart` written out, and nothing else. After saving, run
@@ -182,14 +213,22 @@ tasks:
       only root can change it. The cron job must keep working, so the script must stay where it is
       and stay executable.
 
-      `sudo crontab -l` shows root's scheduled jobs; the path of the script is at the end of the
-      job line. `ls -l FILE` shows the owner and the permissions, for example
-      `-rwxrwxrwx 1 bob bob ... script.sh`. The ten characters at the start are the permissions: after
-      the first one, three for the owner, three for the group and three for everybody else, each
-      as `r` (read), `w` (write) and `x` (run). `sudo chown root:root FILE` makes root the owner.
-      `chmod` sets the permissions with three digits, one each for owner, group and everybody else:
-      `4` is read, `2` is write, `1` is run, and you add them up. So `755` means the owner can
-      read, write and run, and the others can read and run. Choose a value where only the owner can write.
+      Commands:
+
+      - `sudo crontab -l` shows root's scheduled jobs. The path of the script is at the end of the
+        job line.
+      - `ls -l FILE` shows the owner and the permissions, for example
+        `-rwxrwxrwx 1 bob bob ... script.sh`.
+      - `sudo chown root:root FILE` makes root the owner.
+      - `chmod` sets the permissions with three digits.
+
+      The ten characters at the start of an `ls -l` line are the permissions. After the first one
+      come three for the owner, three for the group and three for everybody else, each as `r` (read),
+      `w` (write) and `x` (run).
+
+      In `chmod`, the three digits are for owner, group and everybody else. `4` is read, `2` is
+      write, `1` is run, and you add them up. So `755` means the owner can read, write and run, and
+      the others can read and run. Choose a value where only the owner can write.
     hint: |
       Run `sudo crontab -l` and `ls -l` on the script's path. Then `sudo chown root:root PATH` and
       `sudo chmod 755 PATH`. Run `ls -l PATH` again: the owner is `root` and only the first group of
@@ -213,10 +252,13 @@ tasks:
       install the public key for the account `student` on **server** (server is at `10.0.0.10`),
       so that you can sign in from laptop without typing a password.
 
-      `ssh-keygen -t ed25519` creates the key: press Enter to accept the file name and press Enter
-      twice for an empty passphrase (an extra password for the key). `ssh-copy-id student@10.0.0.10`
-      copies the public key to the server; it asks for the account password once (`student`; nothing
-      shows while you type). Test with `ssh student@10.0.0.10`, and type `exit` to come back.
+      Steps:
+
+      1. `ssh-keygen -t ed25519` creates the key. Press Enter to accept the file name, and press
+         Enter twice for an empty passphrase (an extra password for the key).
+      2. `ssh-copy-id student@10.0.0.10` copies the public key to the server. It asks for the
+         account password once (`student`). Nothing shows while you type.
+      3. `ssh student@10.0.0.10` tests the login. Type `exit` to come back.
     hint: "Run the three commands in order on **laptop**: `ssh-keygen -t ed25519`, `ssh-copy-id student@10.0.0.10`, `ssh student@10.0.0.10`. If `ssh` asks about a host key, type `yes`."
     check:
       on: laptop
@@ -232,10 +274,13 @@ tasks:
       attacker cannot guess a password at all. Change the SSH server so that it accepts keys only.
       Your key sign-in from **laptop** must keep working.
 
-      The settings are in `/etc/ssh/sshd_config` on **server**. Open it with the **File editor** (tick
-      **Use sudo**), find the line `#PasswordAuthentication yes`, remove the `#` (it makes the
-      line a comment) and change `yes` to `no`. Save the file. The SSH server reads its settings only
-      when it starts, so run `sudo rc-service sshd restart`.
+      The settings are in `/etc/ssh/sshd_config` on **server**:
+
+      1. Open it with the **File editor** (tick **Use sudo**).
+      2. Find the line `#PasswordAuthentication yes`.
+      3. Remove the `#` (it makes the line a comment) and change `yes` to `no`.
+      4. Save the file.
+      5. Run `sudo rc-service sshd restart`. The SSH server reads its settings only when it starts.
 
       **Careful: a mistake can lock you out.** Keep Terminal 1 on **server** open. Open Terminal 2
       on **laptop** and run `ssh student@10.0.0.10`. It must log in without asking for a password. If
@@ -261,20 +306,35 @@ tasks:
     text: |
       Secrets must not sit in files. On **server**, the application in `/srv/app` is kept in Git.
       **Git** is a program that stores every version of the files of a project: each saved version is
-      a **commit**, and the list of commits is the **history**. Someone committed a database password
-      and later "removed" it in a newer commit. Find that old password and write it in a file called
-      `old-password.txt` in your home folder. Next, a backup script somewhere on the server still has a
-      different password in plain text. Write the full path of that file in `leaky-file.txt` in your
-      home folder. Then fix it: remove the password from the file, or make the file readable only by
-      its owner.
+      a **commit**, and the list of commits is the **history**.
 
-      In `/srv/app` (use `cd /srv/app`), `git log -p` shows every commit with its changes: a line that
-      starts with `-` was removed and a line that starts with `+` was added. If the text stops with a
-      `:` at the bottom, press Space for the next page and `q` to quit. To search for text in files,
-      use `sudo grep -ril password FOLDER`: `-r` looks in all files below FOLDER, `-i` ignores
-      capital letters and `-l` prints only the file names. Scripts that administrators add are usually
-      in `/usr/local`, and many other files in `/etc` contain the word "password" without holding a
-      secret. `chmod 700 FILE` makes a file usable by its owner only.
+      There are two secrets to find:
+
+      1. Someone committed a database password and later "removed" it in a newer commit. Find that
+         old password.
+      2. A backup script somewhere on the server has a different password in plain text. Find that
+         file, then fix it: remove the password from the file, or make the file readable only by
+         its owner.
+
+      To find the old password, go to `/srv/app` (`cd /srv/app`) and run `git log -p`. It shows
+      every commit with its changes: a line that starts with `-` was removed and a line that starts
+      with `+` was added. If the text stops with a `:` at the bottom, press Space for the next page
+      and `q` to quit.
+
+      To find the script, search for text in files with `sudo grep -ril password FOLDER`:
+
+      - `-r` looks in all files below FOLDER.
+      - `-i` ignores capital letters.
+      - `-l` prints only the file names.
+
+      Scripts that administrators add are usually in `/usr/local`. Many other files in `/etc`
+      contain the word "password" without holding a secret. `chmod 700 FILE` makes a file usable by
+      its owner only.
+
+      **Save your answers**, both in your home folder on **server**:
+
+      - `~/old-password.txt`: the old password from the Git history.
+      - `~/leaky-file.txt`: the full path of the backup script.
 
       The lesson: deleting a line does not remove it from Git history. The right real-world response to
       a leaked password is to **change it** (rotate it), not only to hide it.

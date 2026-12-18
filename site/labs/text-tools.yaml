@@ -130,24 +130,30 @@ intro: |
   1            2 3 4                     5      6    7         8         9   10
   ```
 
-  Field 1 is the visitor's address, field 7 is the page asked for, field 9 is the **status code**
-  (`200` means it worked, `404` page not found, `500` server error), and field 10 is the size of the
-  reply in bytes. Every line has 10 fields, so the status is the second to last field and the size is
-  the last one.
+  - Field 1 is the visitor's address.
+  - Field 7 is the page asked for.
+  - Field 9 is the **status code**: `200` means it worked, `404` page not found, `500` server error.
+  - Field 10 is the size of the reply in bytes.
+
+  Every line has 10 fields, so the status is the second to last field and the size is the last one.
 
   ```
   Dec 17 09:15:02 server sshd[2315]: Failed password for bob from 203.0.113.7 port 41022 ssh2
   1   2  3        4      5           6      7        8   9   10   11          12   13    14
   ```
 
-  Here field 6 is `Failed` (or `Accepted` when the sign-in worked), and field 9 is the user name.
-  The sign-in attempt came from the address in field 11.
-  In this lab's log every `Failed password` line has the user name in field 9.
+  - Field 6 is `Failed` (or `Accepted` when the sign-in worked).
+  - Field 9 is the user name. In this lab's log every `Failed password` line has it in field 9.
+  - Field 11 is the address the sign-in attempt came from.
 
-  You will use small tools that each do one job, and **join them together**. The pipe `|` sends
-  the output of one command into the next one, for example `cat file | wc -l` counts the lines of
-  a file. The arrow `>` sends output into a file instead of the screen, for example
-  `ls > list.txt`. Write all your answer files in your home folder. The tools:
+  You will use small tools that each do one job, and **join them together**.
+
+  - The pipe `|` sends the output of one command into the next one. For example,
+    `cat file | wc -l` counts the lines of a file.
+  - The arrow `>` sends output into a file instead of the screen. For example,
+    `ls > list.txt`.
+
+  Write all your answer files in your home folder. The tools:
 
   - `grep TEXT FILE` prints the lines that contain TEXT. `grep -c TEXT FILE` prints only how many
     lines match. Put TEXT in single quotes if it has spaces.
@@ -163,14 +169,20 @@ intro: |
 tasks:
   - title: Collect the server errors
     text: |
-      A web request that failed on the server has the status code `500`. The status code is field
-      9, the second to last field, of each line of the web log (see the sample line above). Save every such
-      line, and only those lines, in the file `errors.log` in your home folder. Be careful: the number
-      500 can also appear in other places, such as a page name (`/products/500`) or the size of a reply,
-      so a plain `grep 500` finds wrong lines.
+      A web request that failed on the server has the status code `500`. Save every such line
+      of the web log, and only those lines, in the file `errors.log` in your home folder.
 
-      Use `awk` with a test on one field, as in `awk '$(NF-1) == 404' FILE`, which prints the lines whose
-      second to last field is `404`. Add `> errors.log` to save the lines.
+      The status code is the second to last field of each line (see the sample line above).
+      **Careful:** the number 500 can also appear in other places, such as a page name
+      (`/products/500`) or the size of a reply, so a plain `grep 500` finds wrong lines.
+
+      Use `awk` with a test on one field. This prints the lines whose second to last field is `404`:
+
+      ```
+      awk '$(NF-1) == 404' FILE
+      ```
+
+      Add `> errors.log` to save the lines.
     hint: |
       Use the same form with `500` instead of `404`, give `awk` the file `/var/log/shop/access.log`, and
       add `> ~/errors.log`. Look at the result with `head ~/errors.log`.
@@ -190,12 +202,21 @@ tasks:
     text: |
       In `/var/log/shop/auth.log`, a line with `Failed password` is a sign-in that did not work.
       How many failed sign-ins are there for the user `{{user}}`? Write only the number into the
-      file `count.txt` in your home folder. Other users may have a similar name (the log has a
-      user `{{user}}2`), and successful sign-ins (`Accepted`) must not be counted.
+      file `count.txt` in your home folder.
 
-      `grep -c 'TEXT' FILE` counts the lines that contain TEXT, for example
-      `grep -c 'Accepted password for bob from' somefile`. Make TEXT long enough to match only the right
-      lines: in the sample line, the user name sits between `for ` and ` from`. Add `> count.txt` to save the number.
+      Two things must not be counted:
+
+      - other users with a similar name (the log has a user `{{user}}2`);
+      - successful sign-ins (`Accepted`).
+
+      `grep -c 'TEXT' FILE` counts the lines that contain TEXT, for example:
+
+      ```
+      grep -c 'Accepted password for bob from' somefile
+      ```
+
+      Make TEXT long enough to match only the right lines: in the sample line, the user name sits
+      between `for ` and ` from`. Add `> count.txt` to save the number.
     hint: |
       Use `Failed password for {{user}} from` as TEXT (with the space after `{{user}}`), and
       `/var/log/shop/auth.log` as the file. The space and the word `from` stop `{{user}}2` from matching.
@@ -210,14 +231,25 @@ tasks:
   - title: Find the busiest visitors
     text: |
       Which three addresses sent the most requests to the web site? Look at field 1 (the address) of
-      each line in `/var/log/shop/access.log`. Write the three addresses into `top3.txt` in your
-      home folder, one per line, with the busiest first. A line that also has the count in front, like
+      each line in `/var/log/shop/access.log`.
+
+      **Save your answer:** write the three addresses into `top3.txt` in your home folder, one per
+      line, with the busiest first. A line that also has the count in front, like
       `120 198.51.100.7`, is accepted too.
 
-      Join the tools from the intro: take out the field you need, put identical addresses next to each
-      other, count them, put the biggest count first, and keep three lines. Build it one step at a time and
-      look at the output of each step. For example, `awk '{print $3}' FILE | sort | uniq -c` prints
-      each different value of field 3 with its count.
+      Join the tools from the intro, one step at a time. Look at the output of each step.
+
+      1. Take out the field you need.
+      2. Put identical addresses next to each other.
+      3. Count them.
+      4. Put the biggest count first.
+      5. Keep three lines.
+
+      For example, this prints each different value of field 3 with its count:
+
+      ```
+      awk '{print $3}' FILE | sort | uniq -c
+      ```
     hint: |
       The order is: `awk '{print $1}'`, then `sort`, then `uniq -c`, then `sort -rn` (numbers, biggest
       first), then `head -3`. Join them with `|`, give `awk` the file `/var/log/shop/access.log`, and add
@@ -241,10 +273,16 @@ tasks:
       total number of bytes sent in all replies with status `200` (lines whose status is exactly
       `200`). Write only the total into `bytes.txt` in your home folder.
 
-      `awk` can do arithmetic. A program has the form `'TEST { ACTION }'`. In
-      `awk '$2 == "paid" { sum += $3 } END { print sum }' sales.txt`, every line whose field 2 is `paid`
-      adds field 3 to `sum` (`+=` means "add to"), and `END { ... }` runs once after the last line and prints
-      the total. This example is for a different file; choose the right fields for the web log.
+      `awk` can do arithmetic. A program has the form `'TEST { ACTION }'`. For example:
+
+      ```
+      awk '$2 == "paid" { sum += $3 } END { print sum }' sales.txt
+      ```
+
+      - Every line whose field 2 is `paid` adds field 3 to `sum` (`+=` means "add to").
+      - `END { ... }` runs once after the last line and prints the total.
+
+      This example is for a different file; choose the right fields for the web log.
     hint: |
       In the web log the status is `$(NF-1)` and the size is `$NF`. Test the status against
       `200`, add `$NF`, and print the sum at the end. Write the result with `> ~/bytes.txt`.
@@ -259,10 +297,14 @@ tasks:
         [ "$got" = "$want" ] || { echo "The total in bytes.txt is not right yet."; exit 1; }
   - title: Update the configuration with sed
     text: |
-      The shop moved its database. In `/etc/shop/shop.conf`, every `db-old.example.net` must
-      become `{{newhost}}`. Also remove all comment lines (lines that start with `#`) and all
-      empty lines. Save the new text as `shop.conf` in your home folder. Do not change the
-      original file; this is only a draft. Take care: a name can appear twice on one line.
+      The shop moved its database. Make a changed copy of `/etc/shop/shop.conf` with three edits:
+
+      1. Every `db-old.example.net` becomes `{{newhost}}`. Take care: a name can appear twice on one line.
+      2. All comment lines (lines that start with `#`) are removed.
+      3. All empty lines are removed.
+
+      **Save your answer:** save the new text as `shop.conf` in your home folder. Do not change the
+      original file; this is only a draft.
 
       `sed` reads text and prints it changed; it does **not** change the file it reads, so add
       `> shop.conf` to save the result. (Do not use `sed -i`: it changes the original.)
@@ -294,13 +336,21 @@ tasks:
   - title: Build a report
     text: |
       Make a small report of failed sign-ins per user. In `/var/log/shop/auth.log`, count the
-      `Failed password` lines for each user name. Write the result into `report.csv` in your
-      home folder, with one line per user in the form `user,count` (for example `bob,12`, with no
-      spaces). Only users with failed sign-ins belong in it. Put the user with the most failures first.
+      `Failed password` lines for each user name.
+
+      **Save your answer:** write the result into `report.csv` in your home folder.
+
+      - One line per user, in the form `user,count` (for example `bob,12`, with no spaces).
+      - Only users with failed sign-ins belong in it.
+      - Put the user with the most failures first.
 
       Use the same steps as in Task 3, but on the user name (field 9 of the failed lines). `uniq -c`
       puts the count first (`12 bob`), so finish with one more `awk` that prints the fields in the
-      other order with a comma between them: `awk '{print $2 "," $1}'` turns `12 bob` into `bob,12`.
+      other order with a comma between them. This turns `12 bob` into `bob,12`:
+
+      ```
+      awk '{print $2 "," $1}'
+      ```
     hint: |
       Steps: `grep 'Failed password' FILE`, then `awk '{print $9}'`, then `sort`, then `uniq -c`, then
       `sort -rn`, then `awk '{print $2 "," $1}'`, then `> ~/report.csv`. Join them with `|`.

@@ -73,6 +73,12 @@ Networking and Security have not taken the Linux course.
   new login in Terminal 2 before closing the one that works.
 - **Say exactly** which machine, which folder, which file name, and the format of an answer file.
 - Use short, plain sentences. Many readers use English as a second language.
+- **Use layout, not dense paragraphs.** Start a task with one or two sentences that say what to
+  achieve. Steps done in order are a numbered list. Several commands or options are a bullet list
+  or a small table. A command the student types or adapts gets its own code block. A warning is
+  its own paragraph that starts with **Warning:** or **Careful:**. What to hand in is a last line
+  that starts with **Save your answer:**. Keep short paragraphs for ideas, and do not over-format:
+  no headings inside a task, no table for two items.
 
 Simulated learners at three levels read all the labs in December 2026; these rules come from what
 threw them off.

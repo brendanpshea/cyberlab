@@ -37,12 +37,18 @@ tasks:
       the first three numbers (`10.0.0`) name the network, so machines with the same first three
       numbers can talk directly.
 
-      On **client**, run `ip addr` to list the network cards. `lo` is an internal card; the real card is `eth0`. Then give
-      `eth0` the address `10.0.0.{{octet}}/24` and make sure the card is up. The pattern is:
+      On **client**, run `ip addr` to list the network cards. `lo` is an internal card; the real card
+      is `eth0`. Then give `eth0` the address `10.0.0.{{octet}}/24` and make sure the card is up.
 
-      - `sudo ip addr add 192.168.5.7/24 dev eth0` gives the card `eth0` an address (this one is only
-        an example);
-      - `sudo ip link set eth0 up` switches the card on.
+      The pattern (this address is only an example):
+
+      ```
+      sudo ip addr add 192.168.5.7/24 dev eth0
+      sudo ip link set eth0 up
+      ```
+
+      - `ip addr add ADDRESS dev eth0` gives the card `eth0` an address.
+      - `ip link set eth0 up` switches the card on.
     hint: "Use the pattern with your address: `sudo ip addr add 10.0.0.{{octet}}/24 dev eth0`, then `sudo ip link set eth0 up`. Check with `ip addr`."
     check:
       on: client

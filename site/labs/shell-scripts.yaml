@@ -17,32 +17,40 @@ intro: |
   after another, so you can save work you would otherwise type again and again. Here are the basics
   you need. Each task below teaches the extra commands it uses.
 
-  - Write the file in the **File editor** (the button above the terminals; type the path, press **Open**,
-    write the text, press **Save**; a file that does not exist yet is created when you save). You can
-    also use `nano` in the terminal, for example `nano ~/bin/hello.sh`: save with Ctrl+O then Enter, and
-    leave with Ctrl+X.
-  - The first line is `#!/bin/bash`. It tells Linux to run the file with Bash.
-  - Make the file executable with `chmod +x FILE`, then run it with `./name` (or the full path).
-  - Words after the script name are **arguments**. Inside the script, `$1` is the first one and `$2` the second.
-    `$#` is how many there are.
-  - Every command ends with an **exit code**. `0` means success, any other number means a problem.
-    Show the code of the last command with `echo $?`. In a script, `exit 3` stops it with code 3.
-  - `echo TEXT` prints text. Inside double quotes, `$1` is replaced by its value:
+  - **Writing the file.** Use the **File editor** (the button above the terminals). Type the path,
+    press **Open**, write the text, press **Save**. A file that does not exist yet is created when
+    you save. You can also use `nano` in the terminal, for example `nano ~/bin/hello.sh`: save with
+    Ctrl+O then Enter, and leave with Ctrl+X.
+  - **First line.** It is `#!/bin/bash`. It tells Linux to run the file with Bash.
+  - **Running it.** Make the file executable with `chmod +x FILE`, then run it with `./name` (or the
+    full path).
+  - **Arguments.** Words after the script name are **arguments**. Inside the script, `$1` is the
+    first one and `$2` the second. `$#` is how many there are.
+  - **Exit codes.** Every command ends with an **exit code**. `0` means success, any other number
+    means a problem. Show the code of the last command with `echo $?`. In a script, `exit 3` stops
+    it with code 3.
+  - **Printing.** `echo TEXT` prints text. Inside double quotes, `$1` is replaced by its value:
     `echo "Hi $1"` prints `Hi Maria` if the first argument is `Maria`.
 
-  Put all your scripts in a folder called `~/bin` (create it with `mkdir ~/bin`). When you press
-  **Check**, the checks run your scripts as `student`, with inputs you have not seen, so a script that
-  always prints the same text will fail. You are signed in as `student` and can use `sudo` without a
-  password.
+  Put all your scripts in a folder called `~/bin` (create it with `mkdir ~/bin`).
+
+  When you press **Check**, the checks run your scripts as `student`, with inputs you have not seen,
+  so a script that always prints the same text will fail. You are signed in as `student` and can use
+  `sudo` without a password.
 tasks:
   - title: Your first script
     text: |
       Create the folder `~/bin`. Inside it, write a script called `greet.sh`. When you run
-      `~/bin/greet.sh Maria`, it must print exactly `{{greeting}}, Maria!`, and it must work for any name.
-      Make it executable and start it with the `#!` line.
+      `~/bin/greet.sh Maria`, it must print exactly `{{greeting}}, Maria!`, and it must work for any
+      name. Make it executable and start it with the `#!` line.
 
-      A script with only two lines is enough: the `#!/bin/bash` line, and an `echo` line that uses `$1`. For
-      example, a script with the lines `#!/bin/bash` and `echo "Bye $1."` prints `Bye Ana.` when run as `./bye.sh Ana`.
+      A script with only two lines is enough: the `#!/bin/bash` line, and an `echo` line that uses
+      `$1`. For example, this script prints `Bye Ana.` when run as `./bye.sh Ana`:
+
+      ```
+      #!/bin/bash
+      echo "Bye $1."
+      ```
     hint: |
       `mkdir ~/bin`, then write `~/bin/greet.sh` with the File editor, then `chmod +x ~/bin/greet.sh`. Test it with
       `~/bin/greet.sh Maria`. The last word of the echo text must come from `$1`.
@@ -62,10 +70,18 @@ tasks:
       Write `~/bin/total.sh`. It takes two whole numbers, adds them, adds a fixed fee of **{{fee}}**,
       and prints only the result. For example, `total.sh 10 5` prints `{{fee+15}}`. Store the fee in a variable.
 
-      A **variable** is a name that holds a value. Set it with `name=value` (no spaces around `=`) and read it
-      with `$name`. Bash can calculate with whole numbers inside `$(( ... ))`, and you can use variables and
-      `$1` there. For example, `w=7` and then `echo $(( w * 2 + $1 ))` prints `14` plus the first argument.
-      (`+` adds, `-` subtracts, `*` multiplies.)
+      A **variable** is a name that holds a value. Set it with `name=value` (no spaces around `=`) and
+      read it with `$name`.
+
+      Bash can calculate with whole numbers inside `$(( ... ))`, and you can use variables and `$1`
+      there. (`+` adds, `-` subtracts, `*` multiplies.) For example:
+
+      ```
+      w=7
+      echo $(( w * 2 + $1 ))
+      ```
+
+      This prints `14` plus the first argument.
     hint: |
       Start with a line that stores the fee, then one line that prints `$(( ... ))` with `$1`, `$2` and the fee variable
       inside.
@@ -105,12 +121,26 @@ tasks:
       fi
       ```
 
-      `if TEST; then`, then the commands, then optional `elif TEST; then` and `else`, and it ends with `fi`.
-      The test goes in `[ ... ]` with a space after `[` and before `]`. Some tests: `-e PATH` (PATH exists),
-      `-s PATH` (exists and is not empty), `-d PATH` (is a folder), `! TEST` (the opposite), and
-      `[ $# -eq 0 ]` (the number of arguments equals 0; `-eq` compares numbers). Put `"$1"` in double quotes. The
-      script goes through the branches from the top and uses the first one that is true, so think about the
-      order. `exit N` stops the script with code N. Run it, then show the code with `echo $?`.
+      The parts of an `if`: `if TEST; then`, then the commands, then optional `elif TEST; then` and
+      `else`, and it ends with `fi`. The test goes in `[ ... ]` with a space after `[` and before `]`.
+
+      Some tests:
+
+      | Test | True when |
+      |------|-----------|
+      | `-e PATH` | PATH exists |
+      | `-s PATH` | PATH exists and is not empty |
+      | `-d PATH` | PATH is a folder |
+      | `! TEST` | TEST is false (the opposite) |
+      | `[ $# -eq 0 ]` | the number of arguments equals 0 (`-eq` compares numbers) |
+
+      Other points:
+
+      - Put `"$1"` in double quotes.
+      - The script goes through the branches from the top and uses the first one that is true, so
+        think about the order.
+      - `exit N` stops the script with code N.
+      - Run the script, then show the code with `echo $?`.
     hint: |
       Plan the order of the tests: first no argument, then a path that does not exist, then an empty file
       (exists but not `-s`), and last the file with content. Remember that `-s` is also false for a path
@@ -153,11 +183,17 @@ tasks:
       done
       ```
 
-      `*` in a name stands for any text, so `/etc/*.conf` becomes the list of all files in `/etc` that end
-      in `.conf`, already in alphabetical order. The loop sets `f` to each one in turn and runs the lines between `do` and
-      `done`. Three more tools: `basename PATH` prints only the last part of a path (`basename /a/b/c.txt`
-      prints `c.txt`), `wc -l < FILE` prints the number of lines in FILE as a bare number, and `$(COMMAND)`
-      puts the output of a command into text: `echo "today is $(date)"`. Use `"$1"` for the folder.
+      `*` in a name stands for any text, so `/etc/*.conf` becomes the list of all files in `/etc` that
+      end in `.conf`, already in alphabetical order. The loop sets `f` to each one in turn and runs
+      the lines between `do` and `done`.
+
+      Three more tools:
+
+      - `basename PATH` prints only the last part of a path (`basename /a/b/c.txt` prints `c.txt`).
+      - `wc -l < FILE` prints the number of lines in FILE as a bare number.
+      - `$(COMMAND)` puts the output of a command into text: `echo "today is $(date)"`.
+
+      Use `"$1"` for the folder.
     hint: |
       Loop over `"$1"/*.{{ext}}`. Inside the loop, print the `basename` of `"$f"`, a space, and the line count
       of `"$f"`, using `$( ... )` for both parts in one `echo`.
@@ -191,11 +227,22 @@ tasks:
       the cron service `crond` is running on this machine. A name that only contains part of a
       process name, like `cron`, does not count.
 
-      `pgrep -x NAME` looks for a running process whose name is exactly NAME. It exits 0 if it finds one
-      (and prints its PID number), and a non-zero code if not. An `if` can test any command, not only `[ ]`:
-      `if grep -q root /etc/passwd; then echo yes; fi` runs `echo` when `grep` finds a match (`-q` means
-      "print nothing"). To hide the output of a command, add `>/dev/null` after it. Remember `exit 1` in the
-      branch that must fail. Do not use `pgrep -f`: it also looks at the whole command line, including your own script.
+      `pgrep -x NAME` looks for a running process whose name is exactly NAME. It exits 0 if it finds
+      one (and prints its PID number), and a non-zero code if not.
+
+      An `if` can test any command, not only `[ ]`. For example:
+
+      ```
+      if grep -q root /etc/passwd; then echo yes; fi
+      ```
+
+      This runs `echo` when `grep` finds a match (`-q` means "print nothing").
+
+      - To hide the output of a command, add `>/dev/null` after it.
+      - Remember `exit 1` in the branch that must fail.
+
+      **Careful:** do not use `pgrep -f`. It also looks at the whole command line, including your own
+      script.
     hint: |
       Use `if pgrep -x "$1" >/dev/null; then`, print the "is running" line and `exit 0`; `else`, print the
       "is stopped" line and `exit 1`; end with `fi`.
@@ -221,9 +268,13 @@ tasks:
       where N is the number of files it copied. If DIR does not exist, it prints an error message
       (any text) and exits with code **{{e_missing}}**.
 
-      Use what you have learned: `[ ! -d "$1" ]` is true when `$1` is not a folder; a `for` loop goes over the files;
-      `cp "$f" "$f.bak"` copies a file to a new name. To count, set `n=0` before the loop and use `n=$((n+1))`
-      inside it. Print `"Copied $n files"` after the loop.
+      Use what you have learned:
+
+      - `[ ! -d "$1" ]` is true when `$1` is not a folder.
+      - A `for` loop goes over the files.
+      - `cp "$f" "$f.bak"` copies a file to a new name.
+      - To count, set `n=0` before the loop and use `n=$((n+1))` inside it.
+      - Print `"Copied $n files"` after the loop.
     hint: |
       Order of the script: (1) if the folder does not exist, print an error and `exit {{e_missing}}`; (2) `n=0`;
       (3) the `for` loop with `cp` and the counter; (4) the final `echo`.
