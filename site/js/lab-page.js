@@ -28,6 +28,8 @@ export async function showLab(app, id, data) {
   const preview = prepareLab(data, id, store.getStudent());
   const name = h("input", { id: "student", value: store.getStudent(), required: true, autocomplete: "name", maxLength: 80 });
   const choices = h("div.choices");
+  const reader = h("input", { type: "checkbox", checked: localStorage.getItem("cyberlab/screen-reader") === "1",
+    onchange: () => localStorage.setItem("cyberlab/screen-reader", reader.checked ? "1" : "0") });
   const message = h("p.message", { role: "status" });
 
   const refresh = async () => {
@@ -68,6 +70,7 @@ export async function showLab(app, id, data) {
   },
     h("label", { htmlFor: "student" }, "Your name"), name,
     h("p.muted", {}, "It goes on your lab report, and some values in the lab depend on it. Use the same name each time."),
+    h("label.option", {}, reader, " I use a screen reader: make the terminals read out what they print"),
     choices, message);
 
   app.replaceChildren(h("main.home.start", {},
@@ -106,6 +109,11 @@ function runLab(app, lab, student, image, saved) {
     const pane = h("div.pane", { hidden: true }, h("div.pair", {}, terminals.map((t) => t.element)), cover);
     const tab = h("button.tab", { role: "tab", onclick: () => show(machine.name) }, h("span.dot"), machine.label);
     views.set(machine.name, { terminals, pane, tab, cover, layout: "1" });
+    tab.onkeydown = (event) => {
+      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+      const all = [...tabs.children], next = all[(all.indexOf(tab) + (event.key === "ArrowLeft" ? -1 : 1) + all.length) % all.length];
+      next.focus(); next.click();
+    };
     tabs.append(tab);
     panes.append(pane);
   }
@@ -347,15 +355,24 @@ function runLab(app, lab, student, image, saved) {
     views.get(current).terminals[0].focus();
   }
 
-  const divider = h("div.divider", { role: "separator", "aria-label": "Resize instructions" });
-  const page = h("div.lab", {},
+  const divider = h("div.divider", { role: "separator", tabIndex: 0, "aria-orientation": "vertical", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": 30, "aria-label": "Width of the instructions. Left and Right arrow keys change it." });
+  divider.onkeydown = (event) => {
+    if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    event.preventDefault();
+    const now = divider.previousElementSibling.getBoundingClientRect().width + (event.key === "ArrowLeft" ? -40 : 40);
+    const width = Math.min(Math.max(now, 260), innerWidth - 400);
+    page.style.setProperty("--guide", `${width}px`);
+    divider.setAttribute("aria-valuenow", Math.round(width / innerWidth * 100));
+    for (const t of views.get(current).terminals) t.fit();
+  };
+  const page = h("main.lab", {},
     h("header.bar", {}, h("a", { href: "./" }, "CyberLab"), h("h1", {}, lab.title), score, status, h("span.space"),
       h("button", { onclick: save }, "Save"), h("button", { onclick: startOver }, "Start over"), h("button.primary", { onclick: report }, "Download report")),
     h("section.guide", { "aria-label": "Instructions" }, problems, markdown(lab.intro),
       h("details.map", {}, h("summary", {}, "Machines and addresses at the start"),
         h("table", {}, lab.machines.flatMap((m) => m.nics.map((n) =>
           h("tr", {}, h("th", {}, m.label), h("td", {}, n.name), h("td", {}, n.address === "none" ? "no address" : n.address), lab.networks.length > 1 && h("td", {}, n.network)))))),
-      h("ol.tasks", {}, cards.map((c) => c.card))),
+      h("h2.sr", {}, "Tasks"), h("ol.tasks", {}, cards.map((c) => c.card))),
     divider,
     h("section.work", { "aria-label": "Machines" },
       h("div.workbar", {}, tabs, h("span.space"), layouts, editorButton, browserButton, cablesButton, trafficButton, h("button", { onclick: powerCycle }, "Restart machine")),

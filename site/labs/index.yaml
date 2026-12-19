@@ -27,6 +27,7 @@
     - web-request-layers
     - arp
     - subnets-and-routing
+    - windows-commands
     - ospf
     - dhcp-and-dns
     - tcp-and-udp

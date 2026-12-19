@@ -538,7 +538,9 @@ computing: large scans, RSA key generation, password cracking at scale, and long
 10. **Windows-style network commands.** Built on December 19: a machine with `windows: true`
     gives the student `ipconfig`, `ping`, `tracert`, `nslookup`, `arp`, `netstat`, `route`,
     `getmac` and `netsh`, which print the machine's real state in the Windows layout
-    ([details](writing-labs.md)). A lab that uses them, `windows-commands`, is being written.
+    ([details](writing-labs.md)). The lab `windows-commands` (Networking, after subnets and routing) uses them and passes the
+    automated test: read the configuration, ping, trace, look up names, read the ARP table, then
+    find and repair a broken laptop with `netsh`.
 11. **Review of the twelve labs added on December 18.** Done on December 19 for directions only
     (teach every command, lists and code blocks); checks and setup were not changed, except that
     the `ospf` checks now answer at once when OSPF is not started (the whole not-done run took
@@ -553,6 +555,15 @@ computing: large scans, RSA key generation, password cracking at scale, and long
       the network is a hub, so the attacker would see the victim's traffic even without spoofing.
     - `monitoring`: starting `snmpd` on web starts the BusyBox log service again next to rsyslog.
     - `harden-server`: `sudo passwd` only warns about a short password; the text now says so.
+
+12. **Accessibility pass.** Done on December 19 as far as a program can check: the axe checker
+    finds no problem on the home page, a course page, the start form, the lab page (also with the
+    file editor, browser and traffic open) and the grading page. Fixed: a main landmark and
+    heading levels, contrast of one hint, the divider and the machine tabs now work with arrow
+    keys, **F6 moves out of a terminal** (Tab belongs to the shell) and Shift+F6 moves to the
+    instructions, and the start form has "I use a screen reader", which makes the terminals read
+    out what they print. Not done: a pass by a person with a real screen reader (NVDA or
+    VoiceOver), above all for the terminal.
 
 ### Still to do by hand
 

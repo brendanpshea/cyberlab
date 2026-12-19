@@ -107,7 +107,7 @@ async function showCourse(id) {
   page(
     h("header", {}, h("a", { href: "./" }, "← All courses"),
       h("p.code", {}, course.code ?? ""), h("h1", {}, course.title), h("p", {}, course.about ?? "")),
-    h("ol.labs", {}, labs.map(row)),
+    h("h2.sr", {}, "Labs"), h("ol.labs", {}, labs.map(row)),
     footer());
 }
 

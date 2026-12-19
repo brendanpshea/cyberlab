@@ -57,6 +57,7 @@ machines:
       iptables -A FORWARD -d 172.16.{{b}}.{{q}} -j DROP
       cat > /etc/dnsmasq.conf <<'EOT'
       no-resolv
+      local=/{{zone}}/
       no-hosts
       listen-address=192.168.{{a}}.1
       bind-interfaces
@@ -349,5 +350,5 @@ tasks:
       - ask: A user says "I can ping 8.8.8.8 but web pages do not open by name". Which setting do you check first?
         choices: ["The DNS server", "The MAC address", "The TTL"]
         answer: The DNS server
-      - ask: In your own words, why is the first thing to check, on a PC that cannot reach other networks, the default gateway?
+      - ask: A PC can reach machines on its own network but not other networks. Why is the default gateway a good setting to check?
         lines: 3
