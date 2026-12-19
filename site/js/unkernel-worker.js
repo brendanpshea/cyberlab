@@ -1,25 +1,20 @@
 // One unkernel machine in its own worker (the same messages as vm-worker.js).
 import { createVm } from "./unkernel-core.js";
 import { chunkedBase } from "./unkernel-disk.js";
+import { kept } from "./keep.js";
 
 let vm;
 const transferable = (data) => (data instanceof Uint8Array ? [data.buffer] : []);
-const bytes = async (url) => {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`Could not download ${url} (${response.status})`);
-  return response;
-};
-
 self.onmessage = async ({ data: message }) => {
   try {
     if (message.type === "create") {
-      const { base, disk, kernel, state, saved } = message;
+      const { base, version, disk, kernel, state, saved } = message;
       const [sdk, distro] = await Promise.all([
         import(`${base}engine/web.mjs`),
-        bytes(`${base}alpine.erofs`).then((r) => r.arrayBuffer()).then((b) => new Uint8Array(b)),
+        message.distro.arrayBuffer().then((b) => new Uint8Array(b)),
       ]);
       const unpack = async (i) => {
-        const response = await bytes(`${base}disk/${i}.bin`).catch((error) => { self.postMessage({ type: "download-failed" }); throw error; });
+        const response = await kept(version, `${base}disk/${i}.bin`).catch((error) => { self.postMessage({ type: "download-failed" }); throw error; });
         return new Uint8Array(await new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
       };
       vm = createVm(sdk, {

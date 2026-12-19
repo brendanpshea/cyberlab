@@ -12,9 +12,9 @@ const shell = (text) => `"$(printf %s '${toBase64(text)}' | base64 -d)"`;
 // Resolves to {code, status, statusLine, type, size, ip, location, error, body: Uint8Array, cut}
 //   code: curl's exit code (0 is success; 6 name not found, 7 nothing answered, 28 too slow,
 //   60 certificate not accepted). status: the HTTP status, 0 when there was no answer.
-export async function fetchPage(agent, { url, method = "get", data = "", type = "application/x-www-form-urlencoded", insecure = false, referer = "" }) {
+export async function fetchPage(agent, { url, method = "get", data = "", type = "application/x-www-form-urlencoded", insecure = false, referer = "", wait = 20 }) {
   const { code, output } = await asStudent(agent, `d=/tmp/.browser; mkdir -p $d; chmod 700 $d; rm -f $d/body $d/head; : > $d/body
-args=(-sS --globoff -m 20 --max-filesize ${MAX_BYTES} -A 'Mozilla/5.0 (CyberLab browser)' -b $d/cookies -c $d/cookies -D $d/head -o $d/body)
+args=(-sS --globoff -m ${Number(wait) || 20} --max-filesize ${MAX_BYTES} -A 'Mozilla/5.0 (CyberLab browser)' -b $d/cookies -c $d/cookies -D $d/head -o $d/body)
 ${insecure ? "args+=(-k)" : ""}
 ${referer ? `args+=(-e ${shell(referer)})` : ""}
 ${method === "post" ? `printf %s '${toBase64(data)}' | base64 -d > $d/post; args+=(--data-binary @$d/post -H ${shell(`Content-Type: ${type}`)})` : ""}

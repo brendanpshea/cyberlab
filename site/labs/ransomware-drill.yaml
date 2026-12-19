@@ -49,14 +49,16 @@ intro: |
   unreadable without a secret.
 
   Some commands need `sudo`, which runs one command as the administrator. Put it at the start of
-  the line.
+  the line. Type commands in the terminal of **fileserver**. In an example, a word in CAPITALS is a
+  placeholder that you replace with your own value. `~` means your home folder.
 tasks:
   - title: Assess the damage
     text: |
       Look at what the attacker left behind. Two commands help:
 
       - `find /srv/share -name '*.locked'` lists files whose names end in `.locked`, in every
-        folder below `/srv/share`. Add `| wc -l` to count the lines.
+        folder below `/srv/share`. Add `| wc -l` to count the lines: the `|` sends the output of
+        the first command to `wc -l`, which counts lines.
       - `cat FILE` prints a file. For example, `cat /srv/share/README_RESTORE.txt` is the ransom note.
 
       Do **not** pay and do **not** delete anything yet. Then answer the questions.
@@ -76,9 +78,15 @@ tasks:
       and `backup-wed.tar.gz`. The attack happened before some of them were made, so they hold the
       encrypted files and are useless. Find the **newest backup that contains no `.locked` files**.
 
-      `tar -tzf ARCHIVE` lists the files inside a `.tar.gz` archive without unpacking it. For example,
-      `tar -tzf /srv/backup/backup-wed.tar.gz | grep locked` prints only the lines that contain the
-      word `locked`, and prints nothing if there are none.
+      A `.tar.gz` file is an **archive**: one compressed file that holds many files. `tar -tzf ARCHIVE`
+      lists the files inside an archive without unpacking it. `-t` lists, `-z` handles the
+      compression and `-f` names the archive. Add `| grep locked` to print only the lines that
+      contain the word `locked`; it prints nothing if there are none. For example, this checks
+      another archive, called `backup-old.tar.gz`:
+
+      ```
+      tar -tzf /srv/backup/backup-old.tar.gz | grep locked
+      ```
 
       **Save your answer:** the file name, for example `backup-mon.tar.gz`, in `~/clean-backup.txt`.
     hint: "Run the `tar -tzf ... | grep locked` command for each of the three archives. The newest one that prints nothing is the answer."
@@ -94,9 +102,11 @@ tasks:
       Restore the documents into `/srv/share` from the clean backup, and remove what the attacker left.
 
       1. Delete the encrypted files and the ransom note in `/srv/share` (use `sudo`). For example,
-         `find /srv/share -name '*.locked' -delete` deletes every file ending in `.locked`.
-      2. Unpack the backup into the share: `sudo tar -xzf ARCHIVE -C /srv/share`. `-x` extracts, `-z`
-         handles the compression, `-f` names the archive, and `-C` chooses the folder to unpack into.
+         `find /srv/share -name '*.txt' -delete` deletes every file ending in `.txt`; change the
+         pattern to match the encrypted files. `sudo rm FILE` deletes one file, such as the ransom note.
+      2. Unpack the clean backup that you found into the share: `sudo tar -xzf ARCHIVE -C /srv/share`.
+         `-x` extracts, `-z` handles the compression, `-f` names the archive, and `-C` chooses the
+         folder to unpack into.
       3. Look at the result with `find /srv/share -type f`.
 
       Files that changed after the backup was made are lost. This gap is the reason backups should
@@ -119,10 +129,12 @@ tasks:
       The restored data must be backed up again, with a way to prove the backup was not changed.
 
       1. Make an archive of the share in your home folder:
-         `tar -czf ~/share-backup.tar.gz -C /srv/share .`. (`-c` creates, and the dot at the end means
-         "everything in that folder".)
+         `tar -czf ~/share-backup.tar.gz -C /srv/share .`. (`-c` creates, `-z` compresses, `-f`
+         names the new archive, `-C` makes tar work inside `/srv/share`, and the dot at the end
+         means "everything in that folder".)
       2. Record its **SHA-256 hash**, a fingerprint that changes if even one bit of the file changes:
-         `cd ~ && sha256sum share-backup.tar.gz > share-backup.sha256`.
+         `cd ~ && sha256sum share-backup.tar.gz > share-backup.sha256`. (`cd ~` goes to your home
+         folder, and the `>` writes the output of `sha256sum` into a file.)
       3. Check it with `sha256sum -c share-backup.sha256`. It must print `OK`.
 
       A good backup plan is called **3-2-1**: three copies of the data, on two kinds of storage, with
@@ -149,17 +161,23 @@ tasks:
 
       For this drill use exactly the passphrase `{{pass}}`. (A real passphrase must be long and secret.)
 
+      **Warning:** formatting erases everything on the disk. Here `/dev/sdb` is empty and only for
+      this drill. On a real server, check the disk name twice.
+
       1. Format the disk. The options after `--pbkdf` make the passphrase step fast on these slow
          machines:
          ```
          sudo cryptsetup luksFormat --pbkdf pbkdf2 --pbkdf-force-iterations 1000 /dev/sdb
          ```
-         Type `YES` in capitals to confirm, then the passphrase twice.
-      2. Open it under the name `{{vol}}`: `sudo cryptsetup open /dev/sdb {{vol}}`. The readable
-         device appears as `/dev/mapper/{{vol}}`.
-      3. Put a file system on it and mount it: `sudo mkfs.ext4 /dev/mapper/{{vol}}`, then
+         Type `YES` in capitals to confirm, then the passphrase twice. The terminal shows nothing
+         while you type a passphrase; that is normal.
+      2. Open it under the name `{{vol}}` (it asks for the passphrase):
+         `sudo cryptsetup open /dev/sdb {{vol}}`. The readable device appears as
+         `/dev/mapper/{{vol}}`.
+      3. Put a **file system** on it (the structure that stores files on a disk) and mount it
+         (make it appear in a folder): `sudo mkfs.ext4 /dev/mapper/{{vol}}`, then
          `sudo mkdir -p /mnt/{{vol}}`, then `sudo mount /dev/mapper/{{vol}} /mnt/{{vol}}`.
-      4. Copy `~/share-backup.tar.gz` into `/mnt/{{vol}}` with `sudo cp`.
+      4. Copy `~/share-backup.tar.gz` into `/mnt/{{vol}}` with `sudo cp SOURCE DESTINATION`.
       5. **Close it again:** `sudo umount /mnt/{{vol}}`, then `sudo cryptsetup close {{vol}}`.
 
       A passphrase is not used as the key directly. The system runs it through a slow function

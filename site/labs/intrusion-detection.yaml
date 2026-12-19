@@ -81,8 +81,10 @@ tasks:
       Write a rule that raises an alert whenever someone asks the intranet for a page whose address
       starts with `/{{area}}`, then start Suricata with it on **sensor**.
 
-      Rules go in the file `/var/lib/suricata/rules/suricata.rules`, one rule per line. A rule
-      looks like this (an example for another page):
+      Rules go in the file `/var/lib/suricata/rules/suricata.rules` on **sensor**, one rule per
+      line. Open it with the **File editor** button (switch on "Use sudo", because the file belongs
+      to root). A line that starts with `#` is a comment: Suricata ignores it. A rule looks like
+      this (an example for another page, not your answer):
 
       ```
       alert http any any -> 10.0.0.10 80 (msg:"LAB-1234 probe"; http.uri; content:"/example"; sid:1000001; rev:1;)
@@ -103,14 +105,12 @@ tasks:
       1. Match requests whose address contains `/{{area}}`.
       2. Have the text `LAB-{{tag}}` in its `msg`, so that your alerts are easy to find.
 
-      Then, on **sensor**, run:
+      Save the file. Then, on **sensor**, run this command. It starts Suricata (or restarts it,
+      after you change a rule) and waits until it is ready. This can take up to a minute.
 
       ```
       sudo ids-restart
       ```
-
-      It starts Suricata (or restarts it, after you change a rule) and waits until it is ready.
-      This can take up to a minute.
     hint: "The rule is the example with `/{{area}}` in `content` and `LAB-{{tag}}` in `msg`. Save it in the rules file (File editor, \"Use sudo\") and then run `sudo ids-restart`."
     points: 2
     check:
@@ -122,17 +122,20 @@ tasks:
         grep -v '^ *#' "$r" | grep 'LAB-{{tag}}' | grep -q '/{{area}}' || { echo "The rule does not look for /{{area}} yet."; exit 1; }
   - title: Trigger the rule
     text: |
-      Act as an intruder probing the intranet. On **attacker**, ask for a page under `/{{area}}`:
+      Act as an intruder probing the intranet.
 
-      ```
-      curl http://10.0.0.10/{{area}}/
-      ```
+      1. On **attacker**, ask for a page under `/{{area}}`:
 
-      Then, on **sensor**, look at the alert log, where Suricata writes one line per alert:
+         ```
+         curl http://10.0.0.10/{{area}}/
+         ```
 
-      ```
-      sudo cat /var/log/suricata/fast.log
-      ```
+      2. Then, on **sensor**, look at the alert log, where Suricata writes one line per alert.
+         Wait a few seconds after the `curl` first:
+
+         ```
+         sudo cat /var/log/suricata/fast.log
+         ```
 
       To follow the log while new alerts arrive, use `sudo tail -f /var/log/suricata/fast.log`
       (stop with `Ctrl+C`).
@@ -157,7 +160,12 @@ tasks:
       ```
 
       - `grep -o` prints only the part of the line that matches.
-      - `sort | uniq -c` counts how often each different line appears.
+      - `sort | uniq -c` counts how often each different line appears. `sort` puts equal lines
+        next to each other, and `uniq -c` counts them. The `|` sends the output of one command to
+        the next.
+
+      An alert for harmless activity is a **false positive**. An attack that raises no alert is a
+      **false negative**. An alert for a real attack is a **true positive**.
     questions:
       - ask: Which source address caused the most alerts? Write it in full, for example `10.0.0.5`.
         answer: "10.0.0.{{o}}"
@@ -169,19 +177,25 @@ tasks:
   - title: Tune out the false alarm
     text: |
       The alerts from the office drown out the real ones. Change your rule so that the office's
-      health check no longer raises an alert, but a request from **attacker** still does.
+      health check no longer raises an alert, but a request from **attacker** still does. The
+      office asks for a page called `status` in that folder. Attacker asked for the folder itself,
+      with a `/` at the end.
 
-      There are two good ways:
+      There are two good ways (use one):
 
       - Change the **source** part of the header. `!` means "not", so `alert http !10.0.0.5 any -> ...`
         ignores a source address (only an example).
-      - Make the `content` more exact so that it does not match the harmless request.
+      - Make the `content` more exact so that it does not match the harmless request. After a
+        `content` option, `startswith;` means the text must be at the start of the address, and
+        `endswith;` means it must be at the end. So `http.uri; content:"/example/"; startswith; endswith;`
+        matches only the address `/example/` and not `/example/other`.
 
       Then:
 
-      1. Run `sudo ids-restart` on **sensor** (Suricata reads the rules only when it starts).
-      2. Wait for it to finish, then run the `curl` from the last tasks on **attacker** again.
-      3. The check waits about 15 seconds, to see that the office raises no new alerts.
+      1. Change the rule in the rules file (File editor, "Use sudo") and save it.
+      2. Run `sudo ids-restart` on **sensor** (Suricata reads the rules only when it starts).
+      3. Wait for it to finish, then run the `curl` from the earlier task on **attacker** again.
+      4. The check waits about 15 seconds, to see that the office raises no new alerts.
 
       **Careful:** Tuning always has a price. A rule that ignores a whole address would miss an
       attack that came from that machine. Decide what you are willing to lose.
@@ -204,7 +218,9 @@ tasks:
       `{{p2}}` on **sensor**, where no service runs. Real attackers often try ports like this to
       find hidden services.
 
-      Add it to the rules file and give it these properties:
+      Add it as a new line in the rules file, below your first rule (keep the first rule). It has
+      the same shape as the first rule, for example `alert tcp any any -> 10.0.0.10 4444 (msg:"..."; ...)`
+      (4444 is only an example). Give it these properties:
 
       1. It uses `alert tcp` (plain TCP, no HTTP inside) and the header `any any -> 10.0.0.10 {{p2}}`.
       2. Its `msg` has the text `LAB-{{tag2}}`.
@@ -212,7 +228,7 @@ tasks:
       4. It has the option `flags:S;`. This makes it match only the **SYN** packet, the first packet of
          a TCP connection, so one connection gives one alert.
 
-      Run `sudo ids-restart`, and then, on **attacker**, try to connect:
+      Save the file, run `sudo ids-restart` on **sensor**, and then, on **attacker**, try to connect:
 
       ```
       nc -w 3 -v 10.0.0.10 PORT

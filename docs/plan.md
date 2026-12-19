@@ -437,6 +437,15 @@ runs in three, because newer OpenSSH refuses an address for a while after many f
 on the faster engine the attacker's own login came inside that time. The lab's server now turns
 that off (the lab teaches its own limit in the last task). It would have hit students too.
 
+**What a student downloads** (measured on December 19 in headless Chromium, file sizes as
+stored): a one-machine lab fetches about 32 MB the first time: the kernel 12.7 MB (4.7 MB if the
+web server compresses it, as GitHub Pages should; not checked), about 100 disk pieces 7.8 MB, the
+started state 4.7 MB, the base system 4.0 MB and the engine's code 1.7 MB. Each machine of a lab
+used to ask for the base system and its disk pieces again, so a four-machine lab asked for 72 MB.
+Since December 19 the page keeps these files in the browser's own storage (`site/js/keep.js`):
+every machine shares one download (four machines: 37 MB), and a later visit to any lab fetches
+only the pieces it has not seen (second visit: none). Files of older image versions are deleted.
+
 What was open before the switch, and where it stands:
 
 1. **Publish the image.** Done on December 18 (version `uk-0c2a0f887c43`), from the temporary
@@ -518,6 +527,8 @@ computing: large scans, RSA key generation, password cracking at scale, and long
    **Web browser** button whose pages are fetched by the lab machine itself
    ([how it works and its limits](writing-labs.md)). It is switched on in N11
    (`https-certificates`) and S7 (`web-flaws`), and was tested in headless Chromium on both engines.
+   Since December 19 a page's scripts can also make requests through the machine (for cookie
+   theft in a cross-site scripting lab).
    Left: try it in a real browser, and decide which other labs should use it (a cross-site
    scripting lab and a cookies-and-sessions lab would now be possible).
 

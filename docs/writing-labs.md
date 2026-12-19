@@ -78,10 +78,17 @@ style sheets, scripts and up to 16 images of a page are loaded the same way. Cer
 give a warning page that names the fault, with "Show the certificate" and "Go on anyway (not
 safe)"; a refused port, an unknown name or a timeout gives a plain notice.
 
-Limits to know when you write a lab for it: the page's own scripts run (so a cross-site scripting
-attack shows), but they are shut in a sandbox and cannot make requests of their own (`fetch`,
-`XMLHttpRequest`, web sockets) or move the page by script; only clicks on links and form sends
-load a new page. A page is cut after about 1.2 MB. There are no file uploads, frames inside
+Scripts in a page run, so a cross-site scripting attack shows. `document.cookie` gives the
+machine's cookies for that site, except HttpOnly ones (scripts cannot set cookies). A request a
+script makes with `fetch`, `XMLHttpRequest`, `navigator.sendBeacon` or `new Image().src` goes out
+through the machine as real lab traffic, with the cookies, so a script can send a stolen cookie
+to a listener on another machine; the status line then names the address the script asked for
+(at most 30 such requests per page).
+
+Limits to know when you write a lab for it: a script cannot move the page to another address;
+only clicks on links and form sends load a new page. Headers that real browsers enforce (a
+Content-Security-Policy, CORS, SameSite) are not enforced. A page is cut after about 1.2 MB.
+There are no file uploads, frames inside
 pages, or HTTP sign-in boxes. Checks cannot see what the student did in the browser, except
 through what it leaves behind (the server's log, the cookie file), so keep asking for a command
 or a saved file where you need proof. Teach the button in the intro, as you would the File editor.

@@ -52,9 +52,11 @@ tasks:
       On **collector**, set up `rsyslog` to receive messages from the network.
 
       1. The machine already runs a simpler syslog service, called `syslog`. Two services cannot
-         both write the log, so stop it: `sudo rc-service syslog stop`.
-      2. Tell rsyslog to listen on UDP port 514. Make the file `/etc/rsyslog.d/listen.conf` with these two
-         lines (a plain text file, no spaces at the start):
+         both write the log, so stop it: `sudo rc-service syslog stop`. (A warning about "a boot
+         service" is normal.)
+      2. Tell rsyslog to listen on UDP port 514. Make the file `/etc/rsyslog.d/listen.conf` with the
+         **File editor** (tick **Use sudo**) and these two lines (a plain text file, no spaces at the
+         start):
 
          ```
          module(load="imudp")
@@ -74,8 +76,9 @@ tasks:
       Now make **web** send a copy of every message to the collector. On **web**:
 
       1. Stop the old service with `sudo rc-service syslog stop`.
-      2. Make the file `/etc/rsyslog.d/forward.conf` with one line. `*.*` means "every kind of message",
-         and a single `@` means UDP. An example for another server:
+      2. Make the file `/etc/rsyslog.d/forward.conf` (File editor, **Use sudo**) with one line. `*.*`
+         means "every kind of message", and a single `@` means UDP. The line ends with the collector's
+         address and the port. An example for another server:
 
          ```
          *.* @192.168.50.9:514
@@ -109,8 +112,9 @@ tasks:
       machine. Every fact has a number, its **OID**, and a name in the **MIB** (the dictionary of OIDs). A
       question is allowed only with the right **community string**, which works like a shared password.
 
-      1. Write `/etc/snmp/snmpd.conf` with three lines. Use the community `{{comm}}`, and allow questions
-         from the addresses of this network, `10.{{n}}.0.0/24`. An example for another network:
+      1. Write `/etc/snmp/snmpd.conf` (File editor, **Use sudo**) with three lines. Use the community
+         `{{comm}}`, and allow questions from the addresses of this network, `10.{{n}}.0.0/24`. If the
+         file already has text, replace it. An example for another network:
 
          ```
          rocommunity secret 192.168.50.0/24
@@ -127,7 +131,9 @@ tasks:
       snmpget -v2c -c COMMUNITY ADDRESS sysLocation.0
       ```
 
-      `-v2c` picks the protocol version and `-c` gives the community string.
+      Replace COMMUNITY with the community string and ADDRESS with the address of **web**. `-v2c` picks
+      the protocol version and `-c` gives the community string. `sysLocation.0` is the name of the
+      fact you ask for.
     hint: "The file needs `rocommunity {{comm}} 10.{{n}}.0.0/24` and `syslocation {{loc}}`. The question is `snmpget -v2c -c {{comm}} 10.{{n}}.0.20 sysLocation.0`."
     points: 2
     check:
@@ -145,9 +151,10 @@ tasks:
       ```
 
       `ifDescr` is the table of **interfaces** (network cards), one line each. Try also `ifInOctets` and
-      `ifOutOctets`: the bytes that came in and went out of each interface since the machine started.
-      These counters are what real monitoring tools draw as graphs. Use `snmpget` with `sysName.0` to
-      ask for the machine's name.
+      `ifOutOctets`: an octet is a byte, so these are the bytes that came in and went out of each
+      interface since the machine started. These counters are what real monitoring tools draw as
+      graphs. Use `snmpget` with `sysName.0` (same options as in the last task) to ask for the
+      machine's name.
     hint: "Count the lines of `snmpwalk -v2c -c {{comm}} 10.{{n}}.0.20 ifDescr`. One of them is the loopback card `lo`."
     questions:
       - ask: How many interfaces does web report in `ifDescr`?

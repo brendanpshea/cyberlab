@@ -51,7 +51,9 @@ intro: |
   marks the file's directory entry and its space as "free". The data stays until something new is
   written over it.
 
-  Everything you save goes into a folder `~/case` (`~` is your home folder). Make it with `mkdir ~/case`.
+  Everything you save goes into a folder `~/case` (`~` is your home folder). Make it with
+  `mkdir ~/case` (`mkdir` makes a new folder). Type commands in the terminal of **analyst**. In an
+  example, a word in CAPITALS is a placeholder that you replace with your own value.
 tasks:
   - title: Fingerprint the original
     text: |
@@ -63,8 +65,14 @@ tasks:
       a small file.
 
       **Save your answer:** only the hash, without the file name, in `~/case/hash.txt`. One way:
-      `sha256sum FILE | cut -d' ' -f1 > ~/case/hash.txt`. (`cut` keeps the first column of the
-      output, and the `>` writes it to the file.)
+
+      ```
+      sha256sum FILE | cut -d' ' -f1 > ~/case/hash.txt
+      ```
+
+      The `|` sends the output of the command on its left to the command on its right. `cut -d' '
+      -f1` keeps only the first column of the output, where columns are separated by spaces. The
+      `>` writes the result into a file instead of the screen.
     hint: "The file to hash is `/evidence/usb.img`. Make the folder first with `mkdir ~/case`."
     check:
       on: analyst
@@ -78,10 +86,12 @@ tasks:
     text: |
       Never examine the original. Make a **working copy** and protect it from accidents.
 
-      1. Copy the image: `cp /evidence/usb.img ~/case/work.img`.
+      1. Copy the image (`cp SOURCE DESTINATION` copies a file): `cp /evidence/usb.img ~/case/work.img`.
       2. Remove the write permission, so that no command can change the copy by mistake:
-         `chmod a-w ~/case/work.img` (`a-w` means "for all users, remove write").
-      3. Prove the copy is exact: its `sha256sum` must equal the hash of the original.
+         `chmod a-w ~/case/work.img` (`chmod` changes the permissions of a file, and `a-w` means
+         "for all users, remove write").
+      3. Prove the copy is exact: run `sha256sum ~/case/work.img`. Its hash must be the same as the
+         hash in `~/case/hash.txt`.
 
       From now on, use only `~/case/work.img`.
     questions:
@@ -130,9 +140,13 @@ tasks:
       It works for deleted files too, as long as their data has not been overwritten. For example,
       `icat disk.img 12 > ~/case/found.txt` saves inode 12 of an image called `disk.img`.
 
-      Recover **every deleted file** from `~/case/work.img` into the folder `~/case/recovered`. Use any
-      file names. Quote names that contain a space. Then read the files (`cat`) and answer the
-      questions.
+      Recover **every deleted file** from `~/case/work.img` into the folder `~/case/recovered`.
+
+      1. Make the folder: `mkdir ~/case/recovered`.
+      2. Find the inode numbers of the deleted files with `fls -r -d ~/case/work.img`.
+      3. Run `icat` once for each of them. You may use any file names. Simple names without spaces
+         are easiest, such as `file1.txt`.
+      4. Read the files with `cat FILE` (it prints a file) and answer the questions.
 
       There is also a program called `photorec`. It ignores the file system and searches the raw
       data for known file formats, so it can recover files even when the directory is gone, but it
@@ -169,6 +183,14 @@ tasks:
       - It has at least **four log lines**, in the form `DATE TIME | WHO | WHAT HAPPENED`, for what you
         did in this lab: hashing the original, copying it, listing files, recovering files.
         `date` prints the current date and time.
+
+      You can write the file with the **File editor** button, or add one line at a time with
+      `echo "TEXT" >> FILE`. A single `>` replaces the whole file, but `>>` adds to its end. For
+      example, this adds a line for another action, with the date filled in by the shell:
+
+      ```
+      echo "$(date) | Your name | moved the notes to the archive" >> ~/case/custody.txt
+      ```
 
       Then check one last time that the original is still exactly as it was:
       `sha256sum -c` reads lines of "hash, two spaces, file name" and tells you `OK` or `FAILED`. For

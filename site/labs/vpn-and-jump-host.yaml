@@ -141,14 +141,15 @@ tasks:
          cat public.key
          ```
 
-      2. Show the **public** key of the other gateway on its tab and copy it. (On **gwa** you can also
-         fetch it with `ssh student@172.16.{{n}}.2 cat public.key`.)
-      3. Make the card and set it up. An example with other values; replace PEER_PUBLIC_KEY with
-         the other gateway's public key, and the endpoint is the other gateway's address on the
-         internet:
+      2. Get the **public** key of the other gateway: run `cat public.key` on its tab and copy the line
+         (select it with the mouse). It has 44 characters and ends with `=`. Or fetch it over ssh: on
+         **gwa** run `ssh student@172.16.{{n}}.2 cat public.key`, and on **gwb** run the same with the
+         address of gwa on the internet. The password is `student`.
+      3. Make the card and set it up (WireGuard is already part of the system). An example with other
+         values; replace PEER_PUBLIC_KEY with the other gateway's public key, and the endpoint is the
+         other gateway's address on the internet:
 
          ```
-         sudo modprobe wireguard
          sudo ip link add wg0 type wireguard
          sudo ip addr add 10.77.0.1/24 dev wg0
          sudo wg set wg0 listen-port 51234 private-key ~/private.key peer PEER_PUBLIC_KEY allowed-ips 10.77.0.2/32 endpoint 192.0.2.2:51234
@@ -214,9 +215,11 @@ tasks:
           ping -c3 -W4 10.{{n}}.1.10 >/dev/null 2>&1 || { echo "files gets no answer from pca yet."; exit 1; }
   - title: What does the internet see?
     text: |
-      On **gwa**, run `sudo tcpdump -n -i eth1 udp` (`eth1` is the card on the internet). From **pca**
-      ping `10.{{n}}.2.20` at the same time. The ping goes through the tunnel, so tcpdump shows
-      something other than ICMP packets. Stop it with `Ctrl+C`.
+      `tcpdump` shows the packets that pass a network card. On **gwa**, run
+      `sudo tcpdump -n -i eth1 udp` (`eth1` is the card on the internet, `udp` shows only UDP
+      packets, `-n` shows numbers, not names). At the same time, in Terminal 2 of **pca**, run
+      `ping -c 5 10.{{n}}.2.20`. The ping goes through the tunnel, so tcpdump shows something other
+      than ICMP packets. Stop tcpdump with `Ctrl+C`.
     questions:
       - ask: Which UDP port do the tunnel packets use?
         answer: "{{wgport}}"

@@ -9,6 +9,7 @@ const escape = (text) => text.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&
 const base64 = (bytes) => { let s = ""; for (const b of bytes) s += String.fromCharCode(b); return btoa(s); };
 const RULES = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'";
 const PLAIN = "body{font:15px/1.5 system-ui,sans-serif;margin:16px;color:#1c2526;background:#fff}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monospace;margin:0}";
+const MAX_SCRIPTED = 30; // requests the scripts of one page may make
 const MAX_PARTS = 16; // style sheets, pictures and scripts fetched for one page
 
 // Why curl could not show a page, in a browser's words.
@@ -34,6 +35,8 @@ function certificateProblem(message) {
 
 export function createBrowser(session, machine) {
   const agent = () => session.machines.get(machine).agent;
+  let queue = Promise.resolve(); // one request at a time: they share files on the machine
+  const fetchPage = (request) => (queue = queue.catch(() => {}).then(() => web.fetchPage(agent(), request)));
   const history = [];        // {url, method, data}
   let at = -1;               // position in history
   let busy = false;
@@ -82,7 +85,7 @@ export function createBrowser(session, machine) {
   }
 
   async function fetchPart(url, referer) {
-    const page = await web.fetchPage(agent(), { url: url.href, insecure: accepted.has(url.host), referer });
+    const page = await fetchPage({ url: url.href, insecure: accepted.has(url.host), referer });
     return page.code === 0 && page.status >= 200 && page.status < 300 ? page : null;
   }
 
@@ -113,6 +116,26 @@ export function createBrowser(session, machine) {
     helper.textContent = `(() => {
   const tell = (m) => parent.postMessage({ token: ${JSON.stringify(token)}, ...m }, "*");
   try { Object.defineProperty(document, "cookie", { get: () => ${JSON.stringify(cookies)}, set: () => {} }); } catch {}
+  // Requests made by the page's scripts go out through the lab machine, like the page itself.
+  const waiting = new Map(); let count = 0;
+  const ask = (url, method, data, type) => new Promise((done) => { const id = ++count; waiting.set(id, done); tell({ type: "request", id, url: String(url), method: String(method || "get").toLowerCase(), data: data == null ? "" : String(data), content: type || "" }); });
+  addEventListener("message", (e) => { const m = e.data; if (e.source === parent && m && m.token === ${JSON.stringify(token)} && waiting.has(m.id)) { waiting.get(m.id)(m); waiting.delete(m.id); } });
+  window.fetch = async (input, init = {}) => {
+    const url = typeof input === "string" || input instanceof URL ? input : input.url;
+    const type = new Headers(init.headers || {}).get("content-type");
+    const r = await ask(url, init.method, init.body, type);
+    if (!r.status) throw new TypeError("Failed to fetch");
+    return new Response([204, 304].includes(r.status) ? null : r.body, { status: r.status, headers: r.type ? { "content-type": r.type } : {} });
+  };
+  navigator.sendBeacon = (url, data) => { ask(url, "post", data); return true; };
+  const src = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
+  Object.defineProperty(HTMLImageElement.prototype, "src", { get() { return src.get.call(this); }, set(v) { if (/^data:/i.test(v)) src.set.call(this, v); else ask(v, "get").then((r) => this.dispatchEvent(new Event(r.status ? "load" : "error"))); } });
+  window.XMLHttpRequest = class extends EventTarget {
+    open(method, url) { this.m = method; this.u = url; this.readyState = 1; this.h = {}; }
+    setRequestHeader(k, v) { this.h[k.toLowerCase()] = v; }
+    getResponseHeader(k) { return k.toLowerCase() === "content-type" ? this.t || null : null; }
+    send(body) { ask(this.u, this.m, body, this.h["content-type"]).then((r) => { this.readyState = 4; this.status = r.status; this.responseText = this.response = r.body; this.t = r.type; const kind = r.status ? "load" : "error"; for (const k of ["readystatechange", kind, "loadend"]) { const e = new Event(k); if (typeof this["on" + k] === "function") this["on" + k](e); this.dispatchEvent(e); } }); }
+  };
   addEventListener("click", (e) => {
     const a = e.target.closest && e.target.closest("a[href]");
     if (!a || e.defaultPrevented || a.getAttribute("href").startsWith("#")) return;
@@ -139,6 +162,7 @@ export function createBrowser(session, machine) {
     if (source.getAttribute("aria-pressed") === "true" && text !== null) return showOwn(`<pre>${escape(text)}</pre>`);
     if (text !== null && (kind === "text/html" || kind === "application/xhtml+xml" || (!kind && /<html|<body|<!doctype/i.test(text)))) {
       token = crypto.randomUUID();
+      scriptedCount = 0;
       const cookies = await web.cookiesFor(agent(), url.hostname).catch(() => "");
       const html = await prepare(text, url, cookies);
       loads++;
@@ -160,7 +184,7 @@ export function createBrowser(session, machine) {
     let page, request = { ...entry, url: url.href };
     for (let n = 0; ; n++) {
       say(`Loading ${url.host}…`);
-      page = await web.fetchPage(agent(), { ...request, insecure: accepted.has(url.host) });
+      page = await fetchPage({ ...request, insecure: accepted.has(url.host) });
       if (!(page.code === 0 && page.status >= 300 && page.status < 400 && page.location) || n >= 8) break;
       let next;
       try { next = new URL(page.location, url); } catch { break; }
@@ -204,6 +228,18 @@ export function createBrowser(session, machine) {
   }
   const step = (by) => { if (history[at + by]) { at += by; load(history[at], true); } };
 
+  // A request made by a script in the page (fetch, XMLHttpRequest, a picture's address).
+  let scriptedCount = 0;
+  async function scripted(m, target, to) {
+    const reply = (r) => to.postMessage({ token: m.token, id: m.id, ...r }, "*");
+    if (!/^https?:$/.test(target.protocol) || ++scriptedCount > MAX_SCRIPTED) return reply({ status: 0 });
+    const from = shown.url.href;
+    const page = await fetchPage({ url: target.href, method: m.method === "post" ? "post" : "get", data: m.data, type: m.content || undefined, insecure: accepted.has(target.host), referer: from, wait: 6 }).catch(() => null);
+    if (shown?.url.href !== from) return;
+    say(`A script in this page asked for ${target.href}${page?.code === 0 ? ` (${page.status})` : " (no answer)"}`);
+    reply(page?.code === 0 ? { status: page.status, body: decoder.decode(page.body), type: page.type } : { status: 0 });
+  }
+
   async function showCertificate() {
     const url = new URL(lock.dataset.url ?? shown?.url ?? "http://x/");
     if (url.protocol !== "https:") return showNotice("This page has no certificate", ["It came over plain HTTP. Nothing proves which machine sent it, and it was not encrypted on the way."], [h("button", { type: "button", onclick: () => draw() }, "Back to the page")]);
@@ -219,6 +255,7 @@ export function createBrowser(session, machine) {
     if (event.source !== frame.contentWindow || !m || m.token !== token || !shown) return;
     let target;
     try { target = new URL(m.url, shown.url); } catch { return; }
+    if (m.type === "request") return scripted(m, target, event.source);
     if (m.type === "go") load({ url: target.href, method: "get", data: "" });
     else if (m.type === "form" && m.method === "post") load({ url: target.href, method: "post", data: String(m.data) });
     else if (m.type === "form") { target.search = String(m.data); load({ url: target.href, method: "get", data: "" }); }

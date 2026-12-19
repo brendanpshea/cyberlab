@@ -1,4 +1,6 @@
 // Starts machines in workers. The snapshot is downloaded once and shared by all of them.
+import { forgetOthers, kept } from "./keep.js";
+
 const files = new Map();
 
 async function download(url, onProgress) {
@@ -33,12 +35,16 @@ export function loadImage(name = "alpine", onProgress) {
       if (typeof WebAssembly.Suspending !== "function") throw new Error("This browser is too old for the new machine engine. Use a current Chrome, Edge, Firefox or Safari.");
       // The kernel is compiled once and shared by every machine; the disk is fetched piece by piece.
       const unzip = async (r) => new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
-      const [kernel, disk, state] = await Promise.all([
-        download(`${base}engine/unkernel.wasm`, onProgress).then((b) => WebAssembly.compile(b)),
+      // Each file is downloaded once and kept by the browser (keep.js), also for the next visit.
+      const withProgress = async (url) => new Response(await download(url, onProgress));
+      const [kernel, disk, state, distro] = await Promise.all([
+        kept(version, `${base}engine/unkernel.wasm`, withProgress).then((r) => r.arrayBuffer()).then((b) => WebAssembly.compile(b)),
         fetch(`${base}disk.json`).then((r) => r.json()),
-        fetch(`${base}state.bin`).then(unzip),
+        kept(version, `${base}state.bin`).then(unzip),
+        kept(version, `${base}alpine.erofs`).then((r) => r.blob()),
       ]);
-      return { version, base, engine, kernel, disk: { ...disk, identity: version }, state };
+      forgetOthers([version]);
+      return { version, base, engine, kernel, disk: { ...disk, identity: version }, state, distro };
     }
     return { version, base, disk: { size, chunk, disk2 }, state: await download(`${base}state.zst`, onProgress) };
   })()
@@ -57,7 +63,7 @@ export function browserVm(image, saved, emit) {
     else emit(message);
   };
   worker.onerror = (e) => emit({ type: "error", message: e.message || "The machine could not start." });
-  if (unkernel) worker.postMessage({ type: "create", base: image.base, disk: image.disk, kernel: image.kernel, state: saved ? undefined : image.state, saved }, saved ? [saved] : []);
+  if (unkernel) worker.postMessage({ type: "create", base: image.base, version: image.version, disk: image.disk, distro: image.distro, kernel: image.kernel, state: saved ? undefined : image.state, saved }, saved ? [saved] : []);
   else {
     const state = saved ?? image.state.slice(0);
     worker.postMessage({ type: "create", base: image.base, disk: image.disk, state }, [state]);

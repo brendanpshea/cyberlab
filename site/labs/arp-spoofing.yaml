@@ -47,9 +47,13 @@ intro: |
   also reaches **server** on a second network, **wan**. victim's traffic to the server normally
   goes straight through the router.
 
-  Earlier labs showed that a machine learns MAC addresses with **ARP**, and trusts every answer it
-  hears, with no check that the answer is true. **ARP spoofing** abuses that trust: the attacker
-  sends ARP replies that are lies, claiming to own an address it does not own. A victim that
+  Every network card has a **MAC address**, a hardware address such as `02:00:5e:12:34:56`. On one
+  network, machines send data to a MAC address, not to an IP address. A machine learns which MAC
+  address belongs to an IP address with **ARP** (Address Resolution Protocol): it asks "who has
+  this IP address?", the owner answers "I do, my MAC is this", and the machine keeps the answer.
+  It trusts every answer it hears, with no check that the answer is true. **ARP spoofing** abuses
+  that trust: the attacker sends ARP replies that are lies, claiming to own an address it does
+  not own. A victim that
   believes the lie sends its traffic to the attacker instead of the real owner. This is an
   **on-path attack** (also called a man-in-the-middle attack): the attacker sits between the
   victim and where its traffic should go, and can read or change it.
@@ -61,9 +65,13 @@ intro: |
   **Before you start:**
 
   - You are signed in as `student` on every machine and can use `sudo` without a password.
-  - Each machine has a tab and two terminals, **Terminal 1** and **Terminal 2**.
-  - To save text in a file, use `echo TEXT > FILE` or the **File editor** button.
+  - Each machine has a tab and two terminals, **Terminal 1** and **Terminal 2**. Programs in the
+    two terminals run at the same time.
+  - To save text in a file, use `echo TEXT > FILE` (it writes TEXT into FILE) or the **File
+    editor** button.
   - A word in CAPITALS in an example is a placeholder: replace it with your own value.
+  - `sudo` at the start of a command runs it as the administrator.
+  - `Ctrl+C` stops a program that is running in a terminal.
   - `ip neigh` shows the table of MAC addresses a machine has learned (the **ARP table**).
 tasks:
   - title: Normal traffic
@@ -72,8 +80,8 @@ tasks:
       get there.
 
       1. On **victim**, run `curl -s -m 8 http://10.0.2.{{s}}/`. It should print `secret-{{flag}}`.
-      2. Run `ip neigh show 10.0.1.1`. This is the router's MAC address on the lan, the one victim
-         uses for every address outside its own network (see the ARP lab for why).
+      2. Run `ip neigh show 10.0.1.1`. This is the router's MAC address on the lan. victim sends
+         every packet for an address outside its own network to the router's MAC address.
 
       **Save your answer:** that MAC address, in the file `~/router-mac.txt` on **victim**.
     hint: "`ip neigh show 10.0.1.1` prints a line ending `lladdr MAC REACHABLE` (or a similar state). Copy the address after `lladdr` into `router-mac.txt` with `echo MAC > router-mac.txt`."
@@ -88,7 +96,9 @@ tasks:
     text: |
       Be the attacker. On **attacker**, send forged ARP replies to **victim**, claiming that
       `10.0.1.1` (the router) is at the attacker's own MAC address. Use `nping`, a tool for
-      crafting custom packets:
+      crafting custom packets.
+
+      1. On **attacker**, in Terminal 1, paste and run all of this:
 
       ```
       ME=$(cat /sys/class/net/eth0/address)
@@ -101,17 +111,24 @@ tasks:
         -c 30 --delay 500ms 10.0.1.{{n}}
       ```
 
+      The first lines store two MAC addresses in variables (a **variable** keeps a value under a
+      name, and `$NAME` uses it). `ME` is the attacker's own MAC address, read from the network
+      card. `ping` makes attacker learn victim's MAC address, and `ip neigh` shows it, and `awk`
+      picks the MAC out of that line as `VICTIM`. The `\` at the end of a line means that the
+      command goes on in the next line.
+
+      Options of `nping`:
+
       - `--arp-type ARP-reply` sends a reply, not a request: a lying ARP reply works even when
         nobody asked, because machines update their table from any reply they see.
       - `--arp-sender-mac` and `--arp-sender-ip` are the lie: "the owner of `10.0.1.1` has this MAC".
-      - `--arp-target-mac`, `--arp-target-ip` and `--dest-mac` address the reply to the victim. The
-        first two lines of the commands find the victim's MAC: `ping` makes attacker learn it, and
-        `ip neigh` shows it.
-      - `-c 30 --delay 500ms` repeats it for about 15 seconds, so the lie keeps winning over the
-        router's own, true replies.
+      - `--arp-target-mac`, `--arp-target-ip` and `--dest-mac` address the reply to the victim.
+      - `-c 30 --delay 500ms` sends 30 replies, one every half second, for about 15 seconds, so
+        the lie keeps winning over the router's own, true replies.
 
-      Run that command, then, on **victim**, check `ip neigh show 10.0.1.1` again. It should now
-      show the attacker's MAC address instead of the router's.
+      2. While it runs (the terminal is busy for 15 seconds), go to **victim** and run
+         `ip neigh show 10.0.1.1` again. It should now show the attacker's MAC address instead of
+         the router's.
     hint: "Run the command as shown. If victim's table does not change, run it again: ARP entries expire and get relearned, so timing matters."
     points: 2
     check:
@@ -123,24 +140,31 @@ tasks:
       With victim's table poisoned, its traffic to anything outside the lan is sent to **attacker**,
       not the router. Watch it arrive.
 
-      On **attacker**, run:
+      The forged replies last only about 15 seconds, so get everything ready first.
 
-      ```
-      sudo tcpdump -n -i eth0 host 10.0.1.{{n}} and not arp
-      ```
+      1. On **attacker**, in Terminal 2, start `tcpdump`, a program that prints every packet it
+         sees:
 
-      Leave it running, and on **victim**, in the other terminal, run:
+         ```
+         sudo tcpdump -n -i eth0 host 10.0.1.{{n}} and not arp
+         ```
 
-      ```
-      curl -s -m 5 http://10.0.2.{{s}}/
-      ```
+         `-n` shows addresses as numbers, `-i eth0` chooses the network card, and the rest is a
+         filter: only packets to or from victim, and not ARP packets.
+      2. On **attacker**, in Terminal 1, run the `nping` command from the last task again.
+      3. At once, on **victim**, run:
 
-      (It will likely fail or hang, because the attacker does not forward the traffic on; that is
-      expected.) On **attacker**, you should see victim's packets to `10.0.2.{{s}}` go by. Stop
-      `tcpdump` with `Ctrl+C`.
+         ```
+         curl -s -m 5 http://10.0.2.{{s}}/
+         ```
 
-      **Save your answer:** on **attacker**, write the destination IP address you captured
-      (`10.0.2.{{s}}`) into `~/captured-dest.txt`.
+      The `curl` will probably fail or hang, because attacker does not pass the traffic on. That is
+      expected. In `tcpdump` you should see packets such as `IP 10.0.1.{{n}}.40000 > 10.0.2.NN.80`.
+      The address after `>` is the destination, and the number after its last dot is the port.
+      Stop `tcpdump` with `Ctrl+C`.
+
+      **Save your answer:** on **attacker**, write the destination IP address you captured, without
+      the port, into the file `~/captured-dest.txt` (for example with `echo ADDRESS > ~/captured-dest.txt`).
     hint: "If nothing appears, re-run the forged ARP replies (the entry can expire in a few seconds), then re-run the curl on victim while tcpdump is already running."
     points: 2
     check:
@@ -161,19 +185,24 @@ tasks:
       ```
 
       - `-l` scans the whole local network.
+      - `-I eth0` chooses the network card.
       - `-q` shortens the output (quiet).
 
-      While the attack from the last task is still running (re-run the `nping` command on
-      **attacker** if it has stopped), look for `10.0.1.1` in the list. It should appear **twice**,
-      with two different MAC addresses: the real router and the attacker.
+      The attack must be running while you scan.
 
-      **Save your answer:** run the scan again with its output saved, while the attack runs:
+      1. On **attacker**, in Terminal 1, run the `nping` command from the earlier task again.
+      2. At once, on **victim**, run the scan with its output saved. The `>` writes the output
+         into a file instead of the screen:
 
-      ```
-      sudo arp-scan -q -l -I eth0 > scan.txt
-      ```
+         ```
+         sudo arp-scan -q -l -I eth0 > scan.txt
+         ```
 
-      Then the file `~/scan.txt` on **victim** must show `10.0.1.1` twice.
+      3. Read it with `cat scan.txt`. If `10.0.1.1` appears only once, the attack had stopped: start
+         it again and scan again. It should appear **twice**, with two different MAC addresses: the
+         real router and the attacker.
+
+      **Save your answer:** the file `~/scan.txt` on **victim**, with `10.0.1.1` twice.
     questions:
       - ask: Besides seeing an address claimed twice with arp-scan, name one other sign that a machine's ARP table was tampered with.
         lines: 3
@@ -191,20 +220,23 @@ tasks:
     text: |
       Fix **victim** so that no forged reply can change its idea of the router's address again.
 
-      On **victim**, add a **permanent** ARP entry for `10.0.1.1`, using the real router's MAC
-      address from `router-mac.txt`:
+      1. On **victim**, read the real router's MAC address that you saved: `cat ~/router-mac.txt`.
+      2. Add a **permanent** ARP entry for `10.0.1.1` with that address in place of MAC:
 
-      ```
-      sudo ip neigh replace 10.0.1.1 lladdr MAC dev eth0 nud permanent
-      ```
+         ```
+         sudo ip neigh replace 10.0.1.1 lladdr MAC dev eth0 nud permanent
+         ```
 
-      `nud permanent` means the entry is never removed or overwritten by anything victim hears on
-      the network, so a forged reply has no effect. (A user with `sudo` on victim could still
-      change it, which is why this only defends against the network, not a compromised machine.)
+         `replace` adds the entry or changes it. `lladdr MAC` is the MAC address to use, `dev eth0`
+         is the network card, and `nud permanent` means the entry is never removed or overwritten
+         by anything victim hears on the network, so a forged reply has no effect.
+      3. Check it: `ip neigh show 10.0.1.1` should end with `PERMANENT`.
+      4. Test it. On **attacker**, run the forged replies again (the `nping` command from the
+         earlier task). Then on **victim**, `ip neigh show 10.0.1.1` must still show the router's
+         MAC, and the `curl` command from the first task must still print the secret.
 
-      Then, on **attacker**, send the forged replies again (reuse the command from the earlier
-      task). victim must still show the router's true MAC, and must still be able to reach the
-      server.
+      A user with `sudo` on victim could still change the entry, so this defends against the
+      network, not against a compromised machine.
     hint: "`sudo ip neigh replace 10.0.1.1 lladdr MAC dev eth0 nud permanent`, using the MAC from `router-mac.txt`. Check with `ip neigh show 10.0.1.1`: it should end with `PERMANENT`."
     points: 2
     check:

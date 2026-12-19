@@ -79,11 +79,14 @@ tasks:
           network 192.168.6.0/24 area 0
          ```
 
-         Start the lines after the first with one space.
+         Start the lines after the first with one space. The file already has a few lines: keep them
+         and add the new lines at the end.
       3. Start the service with `sudo rc-service frr start`. It can take up to a minute: wait for the prompt to come back.
 
       Use the router ID `{{n}}.0.0.1` for **r1**, and list all three of its networks (use `ip -br addr`
-      to see them). Then run `sudo vtysh -c 'show ip ospf'`: the first lines show the router ID.
+      to see them; each address ends in `/24`, so the network is the first three numbers and `.0/24`).
+      Both files are system files, so tick **Use sudo** in the File editor. Then run
+      `sudo vtysh -c 'show ip ospf'`: the first lines show the router ID.
     hint: "`/etc/frr/frr.conf` on r1 has the lines `router ospf`, ` ospf router-id {{n}}.0.0.1` and one ` network ... area 0` line for each of `10.{{n}}.1.0/24`, `10.{{n}}.12.0/24` and `10.{{n}}.13.0/24`."
     check:
       on: r1
@@ -174,19 +177,24 @@ tasks:
         answer: "10.{{n}}.1.1"
   - title: Unplug a cable
     text: |
-      Now one link fails. Press the **Cables** button on this page. It lists every network card of every
-      machine with a box. Untick the box of the card that connects **r1** to **r3**, which is the
-      cable of the shortest path. (`ip -br addr` on r1 shows which card has the address
-      `10.{{n}}.13.1`.)
+      One link fails, and the routers must find another way. Cut the cable that connects **r1** to
+      **r3**, which is the cable of the shortest path:
+
+      1. Press the **Cables** button on this page. It lists every network card of every machine
+         with a box.
+      2. Untick the box of r1's card that has the address `10.{{n}}.13.1`. (`ip -br addr` on r1 shows
+         which card that is: `eth0`, `eth1` or `eth2`.)
 
       The cable is cut somewhere between the routers, so r1 still thinks its card is working. It finds
       out only because the hello messages from r3 stop coming. When nothing has been heard for the
       **dead interval** (40 seconds by default), the neighbour is declared dead. The routers then draw
       the map again and use the way around the triangle.
 
-      Watch it happen on **r1**: run `sudo vtysh -c 'show ip ospf neighbor'` every few seconds until
-      only one neighbour is left, then `traceroute -n 10.{{n}}.3.1` on **pc**. The traffic should now
-      take three hops, through r2.
+      Watch it happen:
+
+      1. On **r1**, run `sudo vtysh -c 'show ip ospf neighbor'` every few seconds until only one
+         neighbour is left.
+      2. On **pc**, run `traceroute -n 10.{{n}}.3.1`. The traffic should now take three hops, through r2.
 
       The check waits up to two minutes for the routers to settle.
     hint: "Open Cables, find the box for r1 and the card that has `10.{{n}}.13.1`, and untick it. Then wait about 40 seconds. Unplugging a different card does not change the shortest path."
