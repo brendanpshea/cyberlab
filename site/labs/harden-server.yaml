@@ -80,14 +80,20 @@ tasks:
       Short passwords are easy to guess. Make **server** refuse any new password shorter than
       {{minlen}} characters.
 
-      Debian checks new passwords with the module `pam_pwquality`, which is already active. Its settings
-      are in `/etc/security/pwquality.conf` on **server**. Each setting is one line `name = value`, and
-      a line that starts with `#` is a comment (ignored). For example, `minlen = 8` would make 8 the
-      shortest password. Find the line for `minlen`, remove its `#` and set the new number, or add a
-      new line at the end. Use the **File editor** with **Use sudo**.
+      Debian checks new passwords with the module `pam_pwquality`, a small add-on of the login system
+      that is already active. Its settings are in `/etc/security/pwquality.conf` on **server**. Each
+      setting is one line `name = value`, and a line that starts with `#` is a comment (ignored). For
+      example, `minlen = 8` would make 8 the shortest password.
 
-      `sudo passwd {{contractor}}` lets you test it: a password that is too short is refused (press
-      `Ctrl+C` to stop).
+      1. Open `/etc/security/pwquality.conf` with the **File editor** and **Use sudo**.
+      2. Find the line for `minlen`, remove its `#` and set the new number. Or add a new line at the
+         end.
+      3. Save the file.
+
+      To test it, run `sudo passwd {{contractor}}` and type a short password. Because you use `sudo`
+      (the administrator), `passwd` only warns, and does not refuse. The warning must say
+      `BAD PASSWORD: The password is shorter than {{minlen}} characters`. Press `Ctrl+C` at the
+      `Retype` prompt to cancel. An ordinary user who changes their own password is refused.
     hint: |
       The line is `minlen = {{minlen}}`, with no `#` in front.
     check:
@@ -126,9 +132,10 @@ tasks:
       Commands:
 
       - `groups NAME` lists the groups of an account, and `sudo deluser NAME GROUP` removes an
-        account from a group.
-      - The rule of {{ops}} is in the file `/etc/sudoers.d/90-{{ops}}`. A rule has this form: USER may
-        run COMMAND as root without a password:
+        account from a group. For example, `sudo deluser alice backup`.
+      - The rule of {{ops}} is in the file `/etc/sudoers.d/90-{{ops}}`. Only `root` can read it, so
+        use `sudo cat /etc/sudoers.d/90-{{ops}}`. A rule has this form: USER may run COMMAND as
+        root without a password:
 
         ```
         USER ALL=(root) NOPASSWD: COMMAND
@@ -139,6 +146,7 @@ tasks:
       - Edit sudo files with `sudo EDITOR=nano visudo -f FILE`, which checks the syntax before saving.
         A mistake in a sudo file can break `sudo` for everybody.
       - `sudo -l -U NAME` shows what an account may run, and `sudo visudo -c` checks all sudo files.
+        If `sudo -l` asks for a password, type `student`.
     hint: |
       The one command is `/usr/bin/systemctl restart ssh`. Replace the whole rule line, then run
       `sudo -l -U {{ops}}`: only that command may be listed.
@@ -154,9 +162,10 @@ tasks:
         exit 0
   - title: Sign in to SSH with a key
     text: |
-      Passwords can be guessed; a **key pair** cannot. On **admin**, create an **ed25519** key pair for
-      `student` (in `~/.ssh`, no passphrase), and install the public key for the account `student` on
-      **server** (at `10.0.0.10`), so that you can sign in without a password.
+      Passwords can be guessed; a **key pair** cannot. On **admin**, create an **ed25519** key pair
+      (ed25519 is a modern, strong kind of key) for `student` in `~/.ssh`, with no passphrase (a
+      passphrase is an extra password on the key). Install the public key for the account `student`
+      on **server** (at `10.0.0.10`), so that you can sign in without a password.
 
       1. `ssh-keygen -t ed25519` creates the pair: a private key (stays on admin) and a public key
          (goes to the server). Press Enter to accept the file name, and Enter twice for no passphrase.
@@ -201,7 +210,7 @@ tasks:
          `sudo sshd -T | grep -i -e permitroot -e passwordauth -e maxauth`.
       3. `sudo systemctl restart ssh` makes the SSH server read them again.
 
-      **Careful: a mistake can lock you out.** Keep Terminal 1 on **server** open. In Terminal 2 on
+      **Warning:** a mistake can lock you out. Keep Terminal 1 on **server** open. In Terminal 2 on
       **admin**, run `ssh student@10.0.0.10`: it must still sign in with your key. Close Terminal 1
       only after that works.
     questions:
@@ -240,9 +249,10 @@ tasks:
       - `sudo ufw allow 22/tcp` allows TCP traffic to port 22.
       - `sudo ufw enable` turns the firewall on (answer `y`); it takes about 15 seconds.
       - `sudo ufw status verbose` shows the state and the rules.
-      - `nc -zv -w3 10.0.0.10 PORT` on **admin** tests whether a port answers.
+      - `nc -zv -w3 10.0.0.10 PORT` on **admin** tests whether a port answers. `-z` only tests the
+        connection, `-v` prints the result and `-w3` waits at most 3 seconds.
 
-      **Careful: add the SSH rule before you run `sudo ufw enable`**, or the firewall will cut your
+      **Warning:** add the SSH rule before you run `sudo ufw enable`, or the firewall will cut your
       own connection. Test from Terminal 2 on **admin** before you close Terminal 1.
     questions:
       - ask: Why is "deny everything, then allow what is needed" safer than "allow everything, then block bad ports"?

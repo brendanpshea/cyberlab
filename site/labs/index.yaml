@@ -45,6 +45,8 @@
     - cryptography
     - least-privilege
     - web-flaws
+    - web-sessions
+    - xss
     - arp-spoofing
     - intrusion-detection
     - incident-response

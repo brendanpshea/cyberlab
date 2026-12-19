@@ -37,6 +37,7 @@ hosts: false                  # optional: do not put the machines' names in /etc
 hubs: [lan]                   # optional: this network shows every frame to every machine
 cables: true                  # optional: a Cables button lets the student unplug any network card
 browser: true                 # optional: a Web browser button (see "Web browser" below)
+# a machine may have  windows: true  for Windows-style network commands (see "Windows commands")
 
 intro: |                      # Markdown, shown above the tasks
 tasks:
@@ -65,6 +66,30 @@ tasks:
 A task with questions passes when its checks pass, every checked answer is right, and every written
 answer is filled in. Answers go into the report, and the report reader marks written ones "read
 this", so the teacher can take points back. The answers are in the public lab file, like the checks.
+
+**Windows commands:** a machine with `windows: true` (Alpine machines only) gives the student
+the Windows network commands, which print this machine's real state in the Windows layout:
+
+| Command | Forms that work |
+|---|---|
+| `ipconfig` | plain, `/all`, `/release`, `/renew` (uses the DHCP client), `/flushdns`, `/displaydns` (shows the hosts file) |
+| `ping` | `-n COUNT`, `-t` (until Ctrl+C), `-l SIZE`, `-w MILLISECONDS`; four pings by default; `-c` gives a message that points to `-n` |
+| `tracert` | `-d`, `-h HOPS` |
+| `nslookup` | `NAME` or `ADDRESS`, with an optional server; no interactive mode |
+| `arp` | `-a`, `-d [ADDRESS]`, `-s ADDRESS MAC` |
+| `netstat` | `-a`, `-n`, `-o` in any mix, and `-r` |
+| `route` | `print`, `add NET mask MASK GATEWAY`, `delete NET` |
+| `getmac`, `cls` | |
+| `netsh` | `interface show interface`; `interface ip show config` and `show dns`; `interface ip set address "Ethernet" static ADDRESS MASK [GATEWAY]` or `dhcp`; `interface ip set dns "Ethernet" static ADDRESS` |
+
+Cards are called "Ethernet", "Ethernet 2" and so on (`eth0`, `eth1`). Names work in capitals too
+(`IPCONFIG`), and an unknown command gives the Windows "is not recognized" message. It is still a
+Linux machine: the prompt, the folders and every other command are Linux, so say so in the intro.
+The commands are on the student's path only (`/opt/windows/bin`), so **setup scripts and checks,
+which run as root, keep the Linux `ping`, `arp`, `route`, `netstat` and `nslookup`**; a check that
+must run a Windows command uses `su - student -c 'bash -l -c "ipconfig"'`. On such a machine the
+student reaches the Linux form with the full path, for example `/bin/ping`. The code is
+`site/js/windows-tools.js`.
 
 **Web browser:** with `browser: true` the lab shows a **Web browser** button. It opens a small
 browser panel above the terminals, one per machine, for the machine whose tab is selected. Each

@@ -1,0 +1,346 @@
+title: "Cookies and sessions: how a web site remembers who you are"
+course: Security
+level: Intermediate
+minutes: 45
+summary: See how a web site keeps you signed in with cookies and session IDs, steal a weak session, then fix the code so stolen or guessed cookies no longer work.
+vars:
+  port: { min: 8000, max: 8899 }
+  user: { pick: [alice, bob, carol, dina] }
+  other: { pick: [morgan, riley, sam, noor] }
+  pw: { token: 6 }
+  otherpw: { token: 6 }
+  secret: { token: 8 }
+browser: true
+machines:
+  web:
+    ip: 10.0.0.10/24
+    setup: |
+      set -e
+      mkdir -p /srv/app
+      sqlite3 /srv/app/app.db "create table users(name text primary key, pw text, note text); create table sessions(sid text primary key, user text, created integer);"
+      sqlite3 /srv/app/app.db "insert into users values('{{user}}','{{pw}}','just a normal note, nothing secret here');"
+      sqlite3 /srv/app/app.db "insert into users values('{{other}}','{{otherpw}}','flag-{{secret}}');"
+      cat > /srv/app/login.php <<'EOT'
+      <?php
+      // Sign-in page. Checks the name and password against the users table.
+      header('Content-Type: text/html');
+      $db = new PDO('sqlite:/srv/app/app.db');
+      $error = '';
+      if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+          $name = $_POST['name'] ?? '';
+          $pw = $_POST['pw'] ?? '';
+          $stmt = $db->prepare('select pw from users where name = ?');
+          $stmt->execute([$name]);
+          $row = $stmt->fetch();
+          if ($row && $row['pw'] === $pw) {
+              // FLAW: the "session ID" is only the user's name, written in base64. It
+              // is not a secret and not random: anyone who can guess a name can build
+              // a working cookie for that user, without ever knowing the password.
+              $sid = base64_encode($name);
+              setcookie('sess', $sid, 0, '/');
+              header('Location: /members.php');
+              exit;
+          }
+          $error = 'Wrong name or password.';
+      }
+      ?>
+      <!doctype html>
+      <html><body>
+      <h3>Sign in</h3>
+      <form method="post">
+        Name: <input name="name"><br>
+        Password: <input name="pw" type="password"><br>
+        <input type="submit" value="Sign in">
+      </form>
+      <?php if ($error) echo "<p>" . htmlspecialchars($error) . "</p>"; ?>
+      </body></html>
+      EOT
+      cat > /srv/app/members.php <<'EOT'
+      <?php
+      // Members page. Only someone with a cookie naming a real session may see it.
+      header('Content-Type: text/plain');
+      $db = new PDO('sqlite:/srv/app/app.db');
+      $sid = $_COOKIE['sess'] ?? '';
+      $name = base64_decode($sid, true);
+      if ($name === false || $name === '') { http_response_code(403); echo "Not signed in.\n"; exit; }
+      $stmt = $db->prepare('select name, note from users where name = ?');
+      $stmt->execute([$name]);
+      $row = $stmt->fetch();
+      if (!$row) { http_response_code(403); echo "Not signed in.\n"; exit; }
+      echo "Welcome, {$row['name']}.\n";
+      echo "Your private note: {$row['note']}\n";
+      EOT
+      cat > /srv/app/logout.php <<'EOT'
+      <?php
+      // FLAW: this only tells the browser to forget the cookie (Max-Age in the past).
+      // The server keeps no list of sessions, so it has nothing to cancel: the exact
+      // same cookie value still works if anyone sends it again.
+      setcookie('sess', '', time() - 3600, '/');
+      header('Content-Type: text/plain');
+      echo "Signed out.\n";
+      EOT
+      setsid php84 -S 0.0.0.0:{{port}} -t /srv/app >/var/log/php.log 2>&1 </dev/null &
+      for i in $(seq 30); do ss -tln | grep -q ":{{port}} " && break; sleep 1; done
+  client: { ip: 10.0.0.11/24 }
+  attacker: { ip: 10.0.0.12/24 }
+intro: |
+  **HTTP is stateless**: every request a browser sends is handled on its own, as if the server had
+  never seen that browser before. A **cookie** is a small piece of text the server asks the browser
+  to store and send back on every later request to the same site. Web sites use a cookie to carry a
+  **session ID**: a value that stands for "this browser already signed in as someone". The server's
+  `Set-Cookie:` response header gives the browser a cookie; the browser's `Cookie:` request header
+  sends it back.
+
+  **web** runs a small PHP sign-in site on port `{{port}}`, with three pages:
+
+  - `/login.php` checks a name and password and, if they match, sends back a session cookie.
+  - `/members.php` reads the cookie and shows a private note, only if the cookie names a real session.
+  - `/logout.php` is meant to end the session.
+
+  In this lab's first version, the session cookie is **not random**: it is just the user's name,
+  written in base64 (a way of writing any bytes as plain text). You will see what that lets anyone
+  do, then fix the code so a session ID cannot be guessed, forged or kept alive after sign-out.
+
+  **Warning:** try these tricks only on your own lab machines, as here. Doing this to a real site
+  without the owner's permission is illegal, even as "only a test".
+
+  **Before you start:** you are signed in as `student` on every machine, with passwordless `sudo`.
+  As in earlier Security labs, `curl` fetches a web address from the command line, and the **File
+  editor** button opens a file in a text box (tick **Use sudo** to edit `/srv/app`, which belongs
+  to root). The **Web browser** button opens a small browser for the machine whose tab is selected;
+  it runs as `student` on that machine, so it is "that machine's browser". Visiting a page there
+  also works with forms: type a name and password and click **Sign in**.
+
+  Your own account on the site is `{{user}}` with password `{{pw}}`.
+tasks:
+  - title: Sign in and read the cookie
+    text: |
+      Sign in as yourself two ways, and look at the cookie the server sends.
+
+      1. On **client**, open the **Web browser** button, go to
+         `http://10.0.0.10:{{port}}/login.php`, and sign in with name `{{user}}` and password
+         `{{pw}}`. You should land on `members.php` and see your note.
+      2. On **client**, do the same with `curl`, keeping the cookie in a **cookie jar** (a file
+         `curl` uses to remember cookies between requests):
+
+         ```
+         curl -s -c ~/jar.txt -d 'name={{user}}' -d 'pw={{pw}}' http://10.0.0.10:{{port}}/login.php
+         ```
+
+         - `-c ~/jar.txt` saves any cookie the server sends into that file.
+         - `-d name=... -d pw=...` sends the form fields, the same as typing them and clicking
+           **Sign in**.
+
+      Open `~/jar.txt` (`cat ~/jar.txt`). Each line is one cookie: name, value and other details,
+      tab-separated. Find the line for the cookie named `sess` and look at its value: it is your
+      session ID.
+
+      **Save your answer:** that session ID value (only the value, no tabs or spaces) in the file
+      `~/myid.txt` on **client**.
+    hint: "The last field on the `sess` line in `jar.txt` is the value. `awk` or `grep` with `cut -f7` can pull it out, or just copy it by eye."
+    check:
+      on: client
+      run: |
+        f=/home/student/myid.txt
+        [ -s "$f" ] || { echo "myid.txt is missing or empty in the home folder on client."; exit 1; }
+        want=$(printf '%s' '{{user}}' | base64)
+        got=$(tr -d ' \t\r\n' < "$f")
+        decoded=$(printf '%b' "${got//%/\\x}")
+        [ "$got" = "$want" ] || [ "$decoded" = "$want" ] || { echo "That is not your current session ID. Sign in again and check the sess line in jar.txt."; exit 1; }
+  - title: A session ID that is not a secret
+    text: |
+      The session ID you just saved is `base64_encode` of your own name. Base64 is not encryption:
+      anyone can turn text into base64, and base64 back into text, with no password at all. Try it:
+
+      ```
+      printf '%s' {{user}} | base64
+      ```
+
+      This should print the same value as `~/myid.txt`. Now use the same trick to become
+      **`{{other}}`**, another user of this site, without ever knowing their password.
+
+      1. Work out what `{{other}}`'s cookie value would be, the same way.
+      2. On **client**, send that value as the `sess` cookie to `members.php`, with `curl -b`
+         (`-b` sends a cookie instead of reading one from a file; here you give the value directly):
+
+         ```
+         curl -s -b "sess=VALUE" http://10.0.0.10:{{port}}/members.php
+         ```
+
+      The page should now show `{{other}}`'s own private note.
+
+      **Save your answer:** the private note of `{{other}}`, exactly as shown after "Your private
+      note: ", in the file `~/stolen-note.txt` on **client**.
+    hint: "`printf '%s' {{other}} | base64` gives you VALUE. The note starts with `flag-`."
+    points: 2
+    check:
+      on: client
+      run: |
+        f=/home/student/stolen-note.txt
+        [ -s "$f" ] || { echo "stolen-note.txt is missing or empty in the home folder on client."; exit 1; }
+        got=$(tr -d ' \t\r\n' < "$f")
+        [ "$got" = "flag-{{secret}}" ] || { echo "That is not {{other}}'s private note yet."; exit 1; }
+  - title: A stolen cookie works anywhere, and sign-out does not stop it
+    text: |
+      A session ID is a **bearer token**: whoever presents it is treated as the user it names,
+      from any machine, since the server only ever looks at the cookie value. Sign-out should
+      take that power away. Check whether it really does.
+
+      1. On **client**, sign in as yourself again if needed, and find your current session ID
+         (as in task 1, or recompute it with `base64`).
+      2. On **attacker**, a different machine, send that same value to `members.php` and see that
+         it still works there too:
+
+         ```
+         curl -s -b "sess=VALUE" http://10.0.0.10:{{port}}/members.php
+         ```
+
+      3. On **client**, sign out:
+
+         ```
+         curl -s http://10.0.0.10:{{port}}/logout.php
+         ```
+
+      4. On **attacker**, send the *exact same old* cookie value again, the same way as step 2.
+
+      **Save your answer:** the full output of that last request (step 4, after sign-out) in the
+      file `~/replay.txt` on **attacker**.
+    hint: "Reuse the VALUE from step 1 in both curl commands on attacker; only sign out on client in between."
+    points: 2
+    check:
+      on: attacker
+      run: |
+        f=/home/student/replay.txt
+        [ -s "$f" ] || { echo "replay.txt is missing or empty in the home folder on attacker."; exit 1; }
+        grep -q "^Welcome, {{user}}\.$" "$f" || { echo "replay.txt should show that your old session still works after signing out."; exit 1; }
+  - title: Fix the session ID
+    text: |
+      Be the developer now. A session ID must be **random**, long enough that no one can guess or
+      recompute it, and checked against something only the server knows, not decoded back into a
+      name.
+
+      The site already has an empty `sessions` table in `/srv/app/app.db`, with columns `sid` and
+      `user`. Edit `/srv/app/login.php` and `/srv/app/members.php` on **web** (File editor, with
+      "Use sudo") so that:
+
+      - On a successful sign-in, `login.php` makes a random ID with `bin2hex(random_bytes(16))`
+        (16 random bytes, written as 32 hex digits), **inserts a row** `(sid, user)` into
+        `sessions` for it, and sends that random value as the `sess` cookie, instead of
+        `base64_encode($name)`.
+      - `members.php` reads the `sess` cookie and **looks it up in the `sessions` table**, instead
+        of using `base64_decode`. If no row matches, it is not signed in.
+
+      The pattern for a query with a value from the visitor, so it cannot be tricked into SQL
+      (you met this in an earlier lab):
+
+      ```php
+      $stmt = $db->prepare('select user from sessions where sid = ?');
+      $stmt->execute([$sid]);
+      ```
+
+      Afterwards, signing in with `{{user}}` and password `{{pw}}` must still work and show your
+      note, but sending `base64_encode({{other}})` as the cookie must no longer work.
+    hint: |
+      In `login.php`, after the password check, replace the two lines that build `$sid` with
+      `$sid = bin2hex(random_bytes(16));` followed by an `execute` of
+      `insert into sessions values (?, ?, ?)` with `[$sid, $name, time()]`. In `members.php`,
+      replace the `base64_decode` line and the `users` lookup with a lookup of `$sid` in
+      `sessions` to get `$name`, then look up `$name` in `users` as before.
+    points: 2
+    check:
+      on: web
+      run: |
+        get() { curl -s -m 10 -b "sess=$1" "http://127.0.0.1:{{port}}/members.php"; }
+        old=$(printf '%s' '{{other}}' | base64)
+        out=$(get "$old")
+        grep -q "^Welcome, {{other}}\.$" <<<"$out" && { echo "A guessed base64 name still works as a session; the fix is not in place yet."; exit 1; }
+        login=$(curl -s -m 10 -c /tmp/wschk.$$ -d 'name={{user}}' -d 'pw={{pw}}' "http://127.0.0.1:{{port}}/login.php" -o /dev/null -w '%{http_code}')
+        sid=$(awk '$6=="sess"{print $7}' /tmp/wschk.$$ 2>/dev/null | tail -1)
+        rm -f /tmp/wschk.$$
+        [ -n "$sid" ] || { echo "Signing in as {{user}} did not set a sess cookie."; exit 1; }
+        [ "$sid" != "$(printf '%s' '{{user}}' | base64)" ] || { echo "The session ID is still your base64 name, not a random value."; exit 1; }
+        out=$(get "$sid")
+        grep -q "^Welcome, {{user}}\.$" <<<"$out" || { echo "Signing in normally as {{user}} no longer works."; exit 1; }
+        exit 0
+  - title: Fix sign-out
+    text: |
+      Now that sessions are rows in a table, sign-out can truly end one: delete the row for the
+      cookie that is signing out. Edit `/srv/app/logout.php` on **web** so that it deletes the
+      matching row from `sessions` (using the `sess` cookie it was sent), before clearing the
+      cookie as it already does.
+
+      Pattern:
+
+      ```php
+      $stmt = $db->prepare('delete from sessions where sid = ?');
+      $stmt->execute([$sid]);
+      ```
+
+      Afterwards: sign in, sign out, then send the *same old cookie value* again to `members.php`.
+      It must now say you are not signed in.
+    hint: "Add the prepare/execute/delete near the top of logout.php, using `$_COOKIE['sess'] ?? ''` as `$sid`, before the existing `setcookie` line."
+    points: 2
+    check:
+      on: web
+      run: |
+        login=$(curl -s -m 10 -c /tmp/wschk2.$$ -d 'name={{user}}' -d 'pw={{pw}}' "http://127.0.0.1:{{port}}/login.php" -o /dev/null -w '%{http_code}')
+        sid=$(awk '$6=="sess"{print $7}' /tmp/wschk2.$$ 2>/dev/null | tail -1)
+        rm -f /tmp/wschk2.$$
+        [ -n "$sid" ] || { echo "Signing in as {{user}} did not set a sess cookie."; exit 1; }
+        out=$(curl -s -m 10 -b "sess=$sid" "http://127.0.0.1:{{port}}/members.php")
+        grep -q "^Welcome, {{user}}\.$" <<<"$out" || { echo "That session does not work even before signing out; check task 4 still passes."; exit 1; }
+        curl -s -m 10 -b "sess=$sid" "http://127.0.0.1:{{port}}/logout.php" >/dev/null
+        out=$(curl -s -m 10 -b "sess=$sid" "http://127.0.0.1:{{port}}/members.php")
+        grep -q "^Welcome, {{user}}\.$" <<<"$out" && { echo "The old cookie still works after signing out."; exit 1; }
+        exit 0
+  - title: Add cookie flags
+    text: |
+      A session cookie should carry a few extra flags in the `Set-Cookie` header:
+
+      - `HttpOnly` tells the browser to keep the cookie away from page scripts (`document.cookie`),
+        so a script that an attacker manages to run on the page cannot read and send it away.
+      - `SameSite=Lax` tells the browser not to send this cookie along with requests started by
+        other sites, which blunts some tricks that make your browser act on your behalf elsewhere.
+      - A lifetime (`Max-Age`, in seconds) stops a session from lasting forever if the cookie is
+        never cleared.
+
+      PHP's `setcookie` takes these as named options. Change the `setcookie('sess', $sid, 0, '/')`
+      line in `login.php` to:
+
+      ```php
+      setcookie('sess', $sid, [
+          'expires' => time() + 3600,
+          'path' => '/',
+          'httponly' => true,
+          'samesite' => 'Lax',
+      ]);
+      ```
+
+      (`3600` seconds is one hour; any value from a few minutes to a day is reasonable for a lab.)
+      Signing in must still work.
+    hint: "Replace only the `setcookie(...)` call in login.php with the array form shown. Leave the rest of the file as it is."
+    points: 2
+    check:
+      on: web
+      run: |
+        hdr=$(curl -s -m 10 -D - -o /dev/null -d 'name={{user}}' -d 'pw={{pw}}' "http://127.0.0.1:{{port}}/login.php")
+        line=$(grep -i '^Set-Cookie:.*sess=' <<<"$hdr" | tr -d '\r')
+        [ -n "$line" ] || { echo "Signing in no longer sets a sess cookie."; exit 1; }
+        grep -qi 'httponly' <<<"$line" || { echo "The sess cookie is missing HttpOnly."; exit 1; }
+        grep -qi 'samesite=' <<<"$line" || { echo "The sess cookie is missing SameSite."; exit 1; }
+        grep -qiE 'max-age=|expires=' <<<"$line" || { echo "The sess cookie has no lifetime (Max-Age or Expires)."; exit 1; }
+        out=$(curl -s -m 10 -b "sess=$(awk -F'sess=|;' '{print $2}' <<<"$line")" "http://127.0.0.1:{{port}}/members.php")
+        grep -q "^Welcome, {{user}}\.$" <<<"$out" || { echo "Signing in and then using the cookie no longer works."; exit 1; }
+        exit 0
+  - title: Think it through
+    text: |
+      Answer these questions about what you just did.
+    questions:
+      - ask: Besides `HttpOnly` and `SameSite`, cookies can carry a `Secure` flag, meaning "only send this cookie over HTTPS". Why is `Secure` nearly useless on a site that is only ever served over plain HTTP?
+        lines: 3
+      - ask: In task 2, you never learned {{other}}'s password. What made that possible?
+        choices:
+          - The password was stored in plain text in the database
+          - The session ID could be computed from the user name, with no secret involved
+          - The web server ran as root
+        answer: The session ID could be computed from the user name, with no secret involved

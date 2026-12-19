@@ -63,7 +63,7 @@ export function prepareLab(data, id, seed = "") {
         vlan: cards.length > 1 ? 101 + i : 0,
       };
     });
-    return { name, label: m.label ?? name, gateway: m.gateway, dns: m.dns, forward: !!m.forward, setup: m.setup ?? "", nics };
+    return { name, label: m.label ?? name, gateway: m.gateway, dns: m.dns, forward: !!m.forward, windows: !!m.windows, setup: m.setup ?? "", nics };
   });
   lab.networks = networks;
   const names = new Set(lab.machines.map((m) => m.name));

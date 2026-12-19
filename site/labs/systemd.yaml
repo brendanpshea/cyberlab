@@ -80,18 +80,21 @@ tasks:
       The service `{{svc}}` should be running, but it failed. Find the mistake in its unit file,
       fix it and start the service.
 
-      1. `systemctl status {{svc}}` shows whether the service is running, and its last log lines.
-         Press `q` to leave if the text stops at a `:`.
-      2. `journalctl -u {{svc}} --no-pager` shows the journal for this unit only (`-u` means unit).
+      1. `sudo systemctl status {{svc}}` shows whether the service is running, and its last log
+         lines. Without `sudo` the log lines are left out. Press `q` to leave if the text stops at
+         a `:`.
+      2. `sudo journalctl -u {{svc}} --no-pager` shows the journal for this unit only (`-u` means
+         unit). You need `sudo` to read the journal. `--no-pager` prints everything at once, so you
+         do not need `q`.
       3. `systemctl cat {{svc}}` prints the unit file. The line `ExecStart=` says which command the
          service runs. Edit the file shown in the first line of the output.
       4. After you change a unit file, run `sudo systemctl daemon-reload`: systemd reads unit files
          again only when you tell it to.
       5. `sudo systemctl start {{svc}}` starts it (also `stop` and `restart`).
 
-      Check with `systemctl status {{svc}}`: it should say `active (running)`.
+      Check with `sudo systemctl status {{svc}}`: it should say `active (running)`.
     hint: |
-      The status says the program could not be found. Compare the path after `ExecStart=` with the
+      The status says the program could not be found (`status=203/EXEC`). Compare the path after `ExecStart=` with the
       files in `/usr/local/bin` (`ls /usr/local/bin`).
     points: 2
     check:
@@ -139,8 +142,13 @@ tasks:
 
       - `ExecStart=` is the command to run. It needs the full path.
       - `Restart=on-failure` starts the program again when it fails or is killed.
-      - Then run `sudo systemctl daemon-reload`, and start and enable the service as in tasks 1 and 2.
-      - `journalctl -u {{mine}}` shows what it printed.
+
+      After you save the file:
+
+      1. Run `sudo systemctl daemon-reload`, so that systemd reads the new file.
+      2. Run `sudo systemctl enable --now {{mine}}` (enable at boot and start now, as in task 2).
+      3. Check with `systemctl status {{mine}}`, and read what it printed with
+         `sudo journalctl -u {{mine}} --no-pager`.
     hint: |
       Copy the example, change `ExecStart=` to the script `/usr/local/bin/{{mine}}.sh`, save as
       `/etc/systemd/system/{{mine}}.service`, run `sudo systemctl daemon-reload`, then
@@ -192,7 +200,9 @@ tasks:
 
       Then run `sudo systemctl daemon-reload`, `sudo systemctl enable --now {{job}}.timer` (a timer is
       enabled, not the service), and `sudo systemctl start {{job}}.service` to run the job once now.
-      `systemctl list-timers` shows when each timer runs next, and the job writes to `/var/log/{{job}}.log`.
+      `systemctl list-timers --no-pager` shows when each timer runs next (your timer is in the list,
+      with other timers of the system). The job writes a line to `/var/log/{{job}}.log`; show it with
+      `cat /var/log/{{job}}.log`.
     hint: |
       Both files are named `{{job}}`, one with `.service` and one with `.timer`. In the timer, write
       `OnCalendar=*-*-* {{hour}}:{{minute}}:00`.
@@ -211,12 +221,15 @@ tasks:
       Someone is trying to guess the password of the `admin` account of the web shop. The shop writes
       to the journal with the label `webshop`. Find the address that attacks it.
 
-      - `journalctl -t webshop --no-pager` shows the entries with one label (`-t` means tag).
+      - `sudo journalctl -t webshop --no-pager` shows the entries with one label (`-t` means tag).
+        You need `sudo` to read the whole journal, and `--no-pager` prints everything at once.
       - Every entry has a **priority** from `emerg` (worst) down to `err`, `warning`, `info` and
-        `debug`. `journalctl -p err` shows entries of priority `err` and worse.
+        `debug`. `sudo journalctl -p err` shows entries of priority `err` and worse.
       - `-b` shows only the entries since the machine booted. `-n 20` shows the last 20, and `-f`
         keeps following new entries (leave with `Ctrl+C`).
       - `--since "10 minutes ago"` shows only recent entries.
+      - To count entries, pipe the output into `grep -c TEXT`, which prints how many lines contain
+        TEXT.
     questions:
       - ask: Which address is guessing the password of `admin`?
         answer: "10.9.{{a}}.{{b}}"
@@ -226,4 +239,5 @@ tasks:
         choices: ["-p err", "-b", "-f"]
         answer: "-p err"
     hint: |
-      Run `journalctl -t webshop -p err --no-pager`.
+      Run `sudo journalctl -t webshop -p err --no-pager`. For the count, add
+      `| grep -c "authentication failure"` at the end.

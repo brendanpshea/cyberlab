@@ -1,0 +1,353 @@
+title: "Network commands on Windows: ipconfig, ping, tracert and friends"
+course: Networking
+level: Beginner
+minutes: 40
+summary: Learn the Windows network commands (ipconfig, ping, tracert, nslookup, arp, getmac, netsh) by reading a small network and repairing a laptop.
+vars:
+  a: { min: 20, max: 99 }
+  b: { min: 20, max: 99 }
+  p: { min: 20, max: 59 }
+  l: { min: 60, max: 99 }
+  s: { min: 20, max: 99 }
+  u: { min: 150, max: 199 }
+  q: { min: 150, max: 199 }
+  d: { min: 100, max: 140 }
+  bad: { min: 240, max: 250 }
+  ttl: { pick: [64, 128, 255] }
+  host: { pick: [files, intranet, portal, wiki, library] }
+  dev: { pick: [printer, scanner, copier, plotter] }
+  zone: { pick: [office.lan, campus.lan, school.lan, depot.lan, studio.lan] }
+  fault: { pick: [gateway, dns] }
+  p1: { token: 2 }
+  p2: { token: 2 }
+  p3: { token: 2 }
+  r1: { token: 2 }
+  r2: { token: 2 }
+  r3: { token: 2 }
+machines:
+  pc:
+    windows: true
+    network: lan
+    ip: "192.168.{{a}}.{{p}}/24"
+    gateway: "192.168.{{a}}.1"
+    dns: "192.168.{{a}}.1"
+    setup: |
+      ip link set eth0 address 02:00:5e:{{p1}}:{{p2}}:{{p3}}
+      echo "search {{zone}}" >> /etc/resolv.conf
+  laptop:
+    windows: true
+    network: lan
+    ip: "192.168.{{a}}.{{l}}/24"
+    gateway: "192.168.{{a}}.1"
+    dns: "192.168.{{a}}.1"
+    setup: |
+      echo "search {{zone}}" >> /etc/resolv.conf
+      if [ {{fault}} = gateway ]; then
+        ip route replace default via 192.168.{{a}}.{{bad}} dev eth0
+      else
+        { grep -v '^nameserver' /etc/resolv.conf; echo "nameserver 192.168.{{a}}.{{bad}}"; } > /etc/resolv.conf.new
+        mv /etc/resolv.conf.new /etc/resolv.conf
+      fi
+  router:
+    networks: { lan: "192.168.{{a}}.1/24", wan: "172.16.{{b}}.1/24" }
+    forward: true
+    setup: |
+      ip link set eth0 address 02:00:5e:{{r1}}:{{r2}}:{{r3}}
+      # nobody answers on this far address: pings to it get no reply at all
+      iptables -A FORWARD -d 172.16.{{b}}.{{q}} -j DROP
+      cat > /etc/dnsmasq.conf <<'EOT'
+      no-resolv
+      no-hosts
+      listen-address=192.168.{{a}}.1
+      bind-interfaces
+      host-record={{host}}.{{zone}},172.16.{{b}}.{{s}}
+      host-record={{dev}}.{{zone}},192.168.{{a}}.{{d}}
+      EOT
+      rc-update -q add dnsmasq default
+      rc-service dnsmasq restart >/dev/null 2>&1
+  server:
+    network: wan
+    ip: "172.16.{{b}}.{{s}}/24"
+    gateway: "172.16.{{b}}.1"
+    setup: |
+      sysctl -w net.ipv4.ip_default_ttl={{ttl}} >/dev/null
+hosts: false
+intro: |
+  Most office computers, and probably your own computer, run **Windows**. Windows has its own
+  network commands, and certification exams ask for them. They do the same jobs as the Linux
+  commands you already know, with different names and a different layout.
+
+  **Please read this first.** The machine called **pc** (and **laptop**) is still a Linux machine.
+  The prompt, the folders and every command that is not on the list below are Linux. But the
+  Windows network commands are installed and print the machine's real state in the Windows layout.
+  On a real Windows PC you would type the same commands in **Command Prompt** (a Windows program
+  where you type commands). Names work in any case: `ipconfig` and `IPCONFIG` are the same.
+
+  | Windows command | Linux command you know | What it shows or does |
+  | --- | --- | --- |
+  | `ipconfig` | `ip addr`, `ip route` | address, mask and default gateway |
+  | `ipconfig /all` | `ip link`, `cat /etc/resolv.conf` | the same, plus the MAC address and DNS server |
+  | `ping -n 4 ADDRESS` | `ping -c 4 ADDRESS` | is another machine alive? |
+  | `tracert -d ADDRESS` | `traceroute -n ADDRESS` | the routers on the way |
+  | `nslookup NAME` | `dig NAME` | the address of a name, or the name of an address |
+  | `arp -a` | `ip neigh` | the table of MAC addresses learned |
+  | `getmac` | `ip link` | the MAC address of each card |
+  | `netsh interface ip set address ...` | `ip addr add ...`, `ip route add default ...` | change address, mask, gateway |
+  | `netsh interface ip set dns ...` | edit `/etc/resolv.conf` | change the DNS server |
+
+  **Reminders.** An **IP address** names a machine on a network. The **mask** (for example
+  `255.255.255.0`, which is `/24`) says which part of the address names the network. The **default
+  gateway** is the router that a machine uses for every address outside its own network. A **MAC
+  address** (Windows calls it the **Physical Address**) is the hardware address of the network card.
+  **ARP** learns the MAC address that goes with an IP address on the same network. **DNS** turns
+  names into addresses.
+
+  **The network.** **pc** and **laptop** are on the office network `192.168.{{a}}.0/24`. The router
+  (`192.168.{{a}}.1`) joins it to the server network `172.16.{{b}}.0/24`, where **server** lives
+  at `172.16.{{b}}.{{s}}`. The router also runs the DNS server for the office.
+
+  **Your setup.** Open the **pc** tab. Windows commands print to the screen. Save the output with
+  `COMMAND > FILE`, for example `ipconfig > myfile.txt`, which works in Windows too. To save text
+  that you type, use `echo TEXT > FILE`, or the **File editor** button (type the file name, click
+  **Open**, write, click **Save**). Files go in the home folder `/home/student`, which is where a
+  new terminal starts. A word in CAPITALS in a command is a placeholder: replace it with your own
+  value. `Ctrl+C` stops a running command.
+tasks:
+  - title: Read your address with ipconfig
+    text: |
+      Find out how **pc** is set up, and write it down.
+
+      Type `ipconfig` on **pc**. It shows, for the card called "Ethernet": the **IPv4 Address**, the
+      **Subnet Mask** and the **Default Gateway**. Then type `ipconfig /all`, which shows more: the
+      **Physical Address** (the MAC address, written with dashes such as `AA-BB-CC-00-11-22`), whether
+      DHCP is on, and the **DNS Servers**.
+
+      Write four lines in the file `pc-info.txt` in the home folder of **pc**, in exactly this form
+      (the values below are only examples):
+
+      ```
+      address=10.1.2.3
+      mask=255.255.0.0
+      gateway=10.1.0.1
+      mac=AA-BB-CC-00-11-22
+      ```
+
+      The MAC may be written with dashes or colons, in capitals or small letters.
+
+      **Save your answer:** create `pc-info.txt` on **pc** with the four lines, using the **File
+      editor** or `echo` (use `>>` instead of `>` to add a line to a file).
+    hint: "`ipconfig /all` shows all four values. The address is **IPv4 Address**, the mask is **Subnet Mask**, the gateway is **Default Gateway** and the MAC is **Physical Address**. Do not copy the `(Preferred)` after the address."
+    check:
+      on: pc
+      run: |
+        f=/home/student/pc-info.txt
+        [ -s "$f" ] || { echo "pc-info.txt is missing or empty in pc's home folder."; exit 1; }
+        v() { grep -i "^[[:space:]]*$1[[:space:]]*=" "$f" | head -1 | sed 's/^[^=]*=//' | tr -d ' \t\r'; }
+        [ "$(v address)" = "192.168.{{a}}.{{p}}" ] || { echo "The address line is missing or wrong."; exit 1; }
+        [ "$(v mask)" = "255.255.255.0" ] || { echo "The mask line is missing or wrong."; exit 1; }
+        [ "$(v gateway)" = "192.168.{{a}}.1" ] || { echo "The gateway line is missing or wrong."; exit 1; }
+        mac=$(cat /sys/class/net/eth0/address)
+        got=$(v mac | tr 'A-F-' 'a-f:')
+        [ "$got" = "$mac" ] || { echo "The mac line is missing or wrong. Use the Physical Address from ipconfig /all."; exit 1; }
+  - title: Test the network with ping
+    text: |
+      Use `ping` to test two machines, and learn to read what it says.
+
+      On Windows, `ping` sends **four** requests by default. Use `-n COUNT` to choose the number, for
+      example `ping -n 2 10.9.9.9` (only an example). On Linux the same option is `-c`.
+
+      1. Ping the gateway `192.168.{{a}}.1` and the server `172.16.{{b}}.{{s}}`. A good reply looks like:
+
+         ```
+         Reply from 172.16.9.9: bytes=32 time=1ms TTL=63
+         ```
+      2. Look at **TTL** (time to live). The sender sets it to a start value (often 64, 128 or 255).
+         **Every router the packet passes subtracts 1**, so the TTL you see tells you how far the
+         packet came.
+      3. Two addresses give an error. Ping each: `192.168.{{a}}.{{u}}` and `172.16.{{b}}.{{q}}`.
+         - **Request timed out.** means no answer at all came back in time.
+         - **Destination host unreachable.** means something sent an error message back: a machine
+           (often your own PC or a router) said it cannot find that host.
+
+      **Save your answer:** write the TTL of the reply from the **server** in the file `ttl.txt` in
+      the home folder of **pc** (just the number). Then answer the questions below.
+    hint: "`ping -n 2 172.16.{{b}}.{{s}}` prints `TTL=` at the end of each reply line. Write only the number, for example with `echo 99 > ttl.txt` (99 is only an example)."
+    check:
+      on: pc
+      run: |
+        f=/home/student/ttl.txt
+        [ -s "$f" ] || { echo "ttl.txt is missing or empty in pc's home folder."; exit 1; }
+        real=$(ping -c1 -W3 172.16.{{b}}.{{s}} 2>/dev/null | sed -n 's/.*ttl=\([0-9]*\).*/\1/p' | head -1)
+        [ -n "$real" ] || { echo "pc cannot reach the server."; exit 1; }
+        [ "$(tr -d ' \t\r\n' < "$f")" = "$real" ] || { echo "That is not the TTL in the server's replies. Ping the server and read the TTL."; exit 1; }
+    questions:
+      - ask: How many routers did the packets to the server pass through?
+        answer: ["1", "one"]
+      - ask: "The reply from the server shows the TTL you saved. Which start value did the server use?"
+        choices: ["64", "128", "255"]
+        answer: "{{ttl}}"
+      - ask: Which address gives "Destination host unreachable"?
+        choices: ["192.168.{{a}}.{{u}}", "172.16.{{b}}.{{q}}"]
+        answer: "192.168.{{a}}.{{u}}"
+      - ask: What does "Request timed out" tell you?
+        choices: ["Nothing came back, not even an error message", "The command was typed wrong", "The reply was too big"]
+        answer: Nothing came back, not even an error message
+    points: 2
+  - title: Follow the route with tracert
+    text: |
+      `tracert` (trace route) shows every router between your PC and a target. It sends packets with
+      a TTL of 1, 2, 3, and so on. Each router that makes the TTL reach 0 sends back an error, and
+      that shows its address. The line number is the **hop** (one step from machine to machine).
+
+      Use `-d` to print addresses and skip name lookups, which is faster. For example (only an
+      example):
+
+      ```
+      tracert -d 10.9.9.9
+      ```
+
+      Run `tracert -d` to the **server** (`172.16.{{b}}.{{s}}`) on **pc**. Save the output in a file
+      with `>`.
+
+      **Save your answer:** run `tracert -d ADDRESS > trace.txt` on **pc**, with the server's address in
+      place of ADDRESS, so the file `trace.txt` is in the home folder.
+    hint: "The command is `tracert -d 172.16.{{b}}.{{s}} > trace.txt`. Hop 1 is the gateway and the last hop is the server. Wait for `Trace complete.`"
+    check:
+      on: pc
+      run: |
+        f=/home/student/trace.txt
+        [ -s "$f" ] || { echo "trace.txt is missing or empty in pc's home folder."; exit 1; }
+        awk '$1 == 1 && $NF == "192.168.{{a}}.1" { ok = 1 } END { exit !ok }' "$f" || { echo "trace.txt has no hop 1 through the gateway. Save the output of tracert to the server."; exit 1; }
+        awk '$1 == 2 && $NF == "172.16.{{b}}.{{s}}" { ok = 1 } END { exit !ok }' "$f" || { echo "trace.txt does not end at the server."; exit 1; }
+    questions:
+      - ask: In your trace, which hop number is the router (the gateway)?
+        answer: ["1", "one"]
+  - title: Look up names with nslookup
+    text: |
+      `nslookup` asks the DNS server a question. With a **name** it prints the **address**. With an
+      **address** it does the reverse and prints the **name**. At the top it also prints which DNS
+      server answered. For example (only examples):
+
+      ```
+      nslookup mail.example.org
+      nslookup 10.9.9.9
+      ```
+
+      The office DNS server knows two names that end in `{{zone}}`:
+
+      - `{{host}}.{{zone}}` is a machine somewhere. Find its address.
+      - The address `192.168.{{a}}.{{d}}` belongs to a device. Find its name.
+
+      **Save your answer:** write two lines in the file `lookup.txt` in the home folder of **pc**,
+      for example:
+
+      ```
+      address=10.1.2.3
+      name=mail.example.org
+      ```
+
+      (`address=` is the address of `{{host}}.{{zone}}`. `name=` is the full name of
+      `192.168.{{a}}.{{d}}`. The values here are only examples.)
+    hint: "Run `nslookup {{host}}.{{zone}}` and read the line `Address:` under `Name:`. Then run `nslookup 192.168.{{a}}.{{d}}` and read the line `Name:`. Ignore the first `Address:` line, which is the DNS server itself."
+    check:
+      on: pc
+      run: |
+        f=/home/student/lookup.txt
+        [ -s "$f" ] || { echo "lookup.txt is missing or empty in pc's home folder."; exit 1; }
+        v() { grep -i "^[[:space:]]*$1[[:space:]]*=" "$f" | head -1 | sed 's/^[^=]*=//' | tr -d ' \t\r' | tr 'A-Z' 'a-z' | sed 's/\.$//'; }
+        [ "$(v address)" = "172.16.{{b}}.{{s}}" ] || { echo "The address line is missing or wrong."; exit 1; }
+        n=$(v name)
+        [ "$n" = "{{dev}}.{{zone}}" ] || { echo "The name line is missing or wrong. Write the full name that nslookup prints."; exit 1; }
+  - title: ARP table and MAC addresses
+    text: |
+      A PC finds the MAC address of its gateway with ARP, and keeps what it learned in the ARP table.
+      `arp -a` prints the table: the **Internet Address**, the **Physical Address** and the **Type**
+      (`dynamic` means learned, `static` means typed in by hand).
+
+      `getmac` prints the MAC address of each card on **this** PC only.
+
+      1. On **pc**, ping the gateway `192.168.{{a}}.1`. This makes the PC ask for its MAC address.
+      2. Run `arp -a` and find the line for `192.168.{{a}}.1`.
+
+      **Save your answer:** write the gateway's MAC address in the file `gateway-mac.txt` in the home
+      folder of **pc** (only the address, dashes or colons).
+
+      Then answer the questions below.
+    hint: "`ping -n 1 192.168.{{a}}.1` and then `arp -a`. The MAC is in the middle column of the line for `192.168.{{a}}.1`. Save it with `echo MAC > gateway-mac.txt`."
+    check:
+      on: pc
+      run: |
+        f=/home/student/gateway-mac.txt
+        [ -s "$f" ] || { echo "gateway-mac.txt is missing or empty in pc's home folder."; exit 1; }
+        got=$(tr 'A-F-' 'a-f:' < "$f" | tr -d ' \t\r\n')
+        [ "$got" = "02:00:5e:{{r1}}:{{r2}}:{{r3}}" ] || { echo "That is not the gateway's MAC address. Find the line for the gateway in arp -a."; exit 1; }
+    questions:
+      - ask: Does getmac show the MAC address of the gateway?
+        choices: ["Yes", "No, only the MAC addresses of this PC"]
+        answer: No, only the MAC addresses of this PC
+      - ask: "Why is the server's address not in the `arp -a` list of pc?"
+        choices: ["The server is on another network, so pc only talks to the gateway", "The server is switched off", "ARP only works for names"]
+        answer: The server is on another network, so pc only talks to the gateway
+  - title: Repair the laptop
+    text: |
+      The **laptop** (`192.168.{{a}}.{{l}}`) was set up wrongly. Find the fault with the Windows
+      commands, and repair it with `netsh`. **Something is wrong with one setting, not both.**
+
+      To find the fault, on **laptop** run `ipconfig /all`, then:
+
+      - `ping -n 2 172.16.{{b}}.{{s}}` tests the way to the server **by address**.
+      - `nslookup {{host}}.{{zone}}` tests DNS (a name lookup).
+
+      The right settings are the same as on **pc**: the default gateway and the DNS server are both
+      the router, `192.168.{{a}}.1`, and the mask is `255.255.255.0`.
+
+      To repair, use `netsh` (the Windows tool for network settings). `"Ethernet"` is the name of the
+      card. These patterns are examples; use your own values:
+
+      ```
+      netsh interface ip set address "Ethernet" static ADDRESS MASK GATEWAY
+      netsh interface ip set dns "Ethernet" static DNSSERVER
+      ```
+
+      The first line sets the address, the mask and the default gateway of the card. The second
+      sets the DNS server. For example (only an example):
+
+      ```
+      netsh interface ip set address "Ethernet" static 10.1.2.3 255.255.255.0 10.1.2.1
+      ```
+
+      Keep the laptop's own address. When the laptop reaches the server by address and by name, the
+      task is done. Test again with `ping` and `nslookup`.
+    hint: |
+      Ping the server. If the answer is "Destination host unreachable" from the laptop's own address, the default gateway is wrong: compare `Default Gateway` in `ipconfig` with the router's address. If the ping works but `nslookup` says the request timed out, the DNS server is wrong: compare `DNS Servers` in `ipconfig /all`.
+
+      Fix for the gateway: `netsh interface ip set address "Ethernet" static 192.168.{{a}}.{{l}} 255.255.255.0 192.168.{{a}}.1`
+      Fix for DNS: `netsh interface ip set dns "Ethernet" static 192.168.{{a}}.1`
+    points: 2
+    check:
+      on: laptop
+      run: |
+        ip -4 -o addr show dev eth0 | awk '{print $4}' | grep -qx "192.168.{{a}}.{{l}}/24" || { echo "The laptop must keep its address 192.168.{{a}}.{{l}} with the mask 255.255.255.0."; exit 1; }
+        ping -c2 -W3 172.16.{{b}}.{{s}} >/dev/null 2>&1 || { echo "The laptop still cannot reach the server by address."; exit 1; }
+        r=$(dig +short +time=3 +tries=1 {{host}}.{{zone}} A 2>/dev/null | head -1)
+        [ "$r" = 172.16.{{b}}.{{s}} ] || { echo "The laptop reaches the server by address, but a name lookup still fails."; exit 1; }
+        ping -c1 -W3 172.16.{{b}}.{{s}} >/dev/null 2>&1 && ip route show default | grep -q "via 192.168.{{a}}.1 " || { echo "The default gateway of the laptop is still not the router."; exit 1; }
+  - title: Which command?
+    text: |
+      A few questions about what you used. Look back at the tasks, or try the commands again, if you
+      are not sure.
+    questions:
+      - ask: Which Windows command shows the DNS server that a PC uses?
+        choices: ["ipconfig /all", "ipconfig", "arp -a", "tracert -d"]
+        answer: ipconfig /all
+      - ask: Which Windows command is the same as `ping -c 3 ADDRESS` on Linux?
+        choices: ["ping -n 3 ADDRESS", "ping -t 3 ADDRESS", "ping /c 3 ADDRESS"]
+        answer: ping -n 3 ADDRESS
+      - ask: Which Windows command shows the routers between you and a server?
+        choices: ["tracert", "nslookup", "getmac"]
+        answer: tracert
+      - ask: A user says "I can ping 8.8.8.8 but web pages do not open by name". Which setting do you check first?
+        choices: ["The DNS server", "The MAC address", "The TTL"]
+        answer: The DNS server
+      - ask: In your own words, why is the first thing to check, on a PC that cannot reach other networks, the default gateway?
+        lines: 3

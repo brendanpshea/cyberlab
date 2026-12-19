@@ -92,6 +92,7 @@ tasks:
       on: r1
       timeout: 60
       run: |
+        pgrep -x ospfd >/dev/null || { echo "OSPF is not running on r1 yet (start frr first)."; exit 1; }
         end=$(( $(date +%s) + 25 )); while [ $(date +%s) -lt $end ]; do timeout 8 vtysh -c 'show ip ospf' 2>&1 | grep -qF "Router ID: {{n}}.0.0.1" && break; sleep 1; done
         out=$(timeout 8 vtysh -c 'show ip ospf' 2>&1)
         echo "$out" | grep -qF "Router ID: {{n}}.0.0.1" || { echo "OSPF is not running on r1 with the router ID {{n}}.0.0.1 yet."; exit 1; }
@@ -117,16 +118,19 @@ tasks:
       - on: r2
         timeout: 60
         run: |
+          pgrep -x ospfd >/dev/null || { echo "OSPF is not running on r2 yet (start frr first)."; exit 1; }
           end=$(( $(date +%s) + 25 )); while [ $(date +%s) -lt $end ]; do timeout 8 vtysh -c 'show ip ospf' 2>&1 | grep -qF "Router ID: {{n}}.0.0.2" && break; sleep 1; done
           timeout 8 vtysh -c 'show ip ospf' 2>&1 | grep -qF "Router ID: {{n}}.0.0.2" || { echo "OSPF is not running on r2 with the router ID {{n}}.0.0.2 yet."; exit 1; }
       - on: r3
         timeout: 60
         run: |
+          pgrep -x ospfd >/dev/null || { echo "OSPF is not running on r3 yet (start frr first)."; exit 1; }
           end=$(( $(date +%s) + 25 )); while [ $(date +%s) -lt $end ]; do timeout 8 vtysh -c 'show ip ospf' 2>&1 | grep -qF "Router ID: {{n}}.0.0.3" && break; sleep 1; done
           timeout 8 vtysh -c 'show ip ospf' 2>&1 | grep -qF "Router ID: {{n}}.0.0.3" || { echo "OSPF is not running on r3 with the router ID {{n}}.0.0.3 yet."; exit 1; }
       - on: r2
         timeout: 130
         run: |
+          pgrep -x ospfd >/dev/null || { echo "OSPF is not running on r2 yet (start frr first)."; exit 1; }
           end=$(( $(date +%s) + 100 ))
             while [ $(date +%s) -lt $end ]; do
             [ "$(timeout 8 vtysh -c 'show ip ospf neighbor' 2>/dev/null | grep -c Full)" -ge 2 ] && exit 0
@@ -151,11 +155,13 @@ tasks:
       - on: r1
         timeout: 60
         run: |
+          pgrep -x ospfd >/dev/null || { echo "OSPF is not running on r1 yet (start frr first)."; exit 1; }
           for i in $(seq 40); do [ -n "$(ip route show 10.{{n}}.3.0/24)" ] && break; sleep 1; done
           [ -n "$(ip route show 10.{{n}}.3.0/24)" ] || { echo "r1 has not learned the route to 10.{{n}}.3.0/24 yet."; exit 1; }
       - on: r3
         timeout: 60
         run: |
+          pgrep -x ospfd >/dev/null || { echo "OSPF is not running on r3 yet (start frr first)."; exit 1; }
           for i in $(seq 40); do [ -n "$(ip route show 10.{{n}}.1.0/24)" ] && break; sleep 1; done
           [ -n "$(ip route show 10.{{n}}.1.0/24)" ] || { echo "r3 has not learned the route to the pc's network yet."; exit 1; }
       - on: pc

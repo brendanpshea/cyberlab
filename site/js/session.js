@@ -1,4 +1,5 @@
 // A running lab: its machines, the network between them, and the checks.
+import { installWindowsTools } from "./windows-tools.js";
 import { Agent } from "./agent.js";
 import { Switch } from "./switch.js";
 import { configureScript, judgeAnswers } from "./lab.js";
@@ -53,6 +54,10 @@ export class Session extends EventTarget {
     if (resumed) return;
     // Setup scripts run after every machine has its network, in the order listed.
     for (const m of this.machines.values()) {
+      if (m.windows) {
+        const result = await m.agent.run(`set -e\n${installWindowsTools}`, 60);
+        if (result.code !== 0) this.#problem(m, "Windows commands", result);
+      }
       if (m.setup) {
         const result = await m.agent.run(`set -e\n${m.setup}`, 120);
         if (result.code !== 0) this.#problem(m, "lab setup", result);

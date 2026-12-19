@@ -19,10 +19,14 @@ intro: |
   lab you will build all three, make the result permanent, and then try two ways of combining
   disks: **LVM** (flexible volumes that you can grow) and **RAID** (copies on several disks).
 
-  The machine `server` has two disks. `/dev/sda` is the system disk and holds everything that
-  makes the machine work. `/dev/sdb` is an empty 128 MB practice disk. Use `lsblk` to see them.
+  The machine `server` has two disks. One is the system disk and holds everything that makes the
+  machine work. The other is an empty 128 MB practice disk, called `/dev/sdb`. Use `lsblk` (list
+  block devices) to see them: the practice disk is the one with size `128M`. On this machine
+  `lsblk` may show the practice disk as `wdc` and its partitions as `wdc1`, `wdc2` and so on. They
+  are the same disk and partitions as `/dev/sdb`, `/dev/sdb1` and so on. In every command, type
+  the `/dev/sdb` names.
 
-  **Warning:** Every command here changes `/dev/sdb` only. Never partition or format `/dev/sda`.
+  **Warning:** Every command here changes `/dev/sdb` only. Never partition or format the system disk.
   On a real server, a wrong device name destroys data, so read the name twice before pressing Enter.
 
   Commands that change disks need `sudo`, which runs one command as the administrator. Put it at
@@ -35,21 +39,30 @@ tasks:
       - Partition 1 is exactly **{{size}} MiB** big.
       - Partitions 2, 3 and 4 are **30 MiB** each. Later tasks use them.
 
-      `parted` is the tool for this. These commands work on a disk without asking questions:
+      `parted` is the tool for this. These commands work on a disk without asking questions (`-s`
+      means "script": no questions). DISK is `/dev/sdb`:
 
       ```
       sudo parted -s DISK mklabel gpt
       sudo parted -s DISK mkpart NAME START END
       ```
 
-      `mklabel gpt` writes a new, empty table and erases the old one. `mkpart` adds a partition. The
-      START and END are positions measured from the start of the disk, such as `1MiB` and `11MiB`.
-      So `mkpart logs 1MiB 11MiB` would make a 10 MiB partition. Start the first partition at
-      `1MiB`, and start each next partition where the one before it ends. (`MiB` is a mebibyte, a
-      little more than a megabyte.)
+      - `mklabel gpt` writes a new, empty table and erases the old one.
+      - `mkpart` adds a partition. NAME is any short name you choose, such as `logs`.
+      - START and END are positions measured from the start of the disk, such as `1MiB` and `11MiB`.
+        (`MiB` is a mebibyte, a little more than a megabyte.)
 
-      Run `sudo partprobe /dev/sdb` so the system notices the new table, then `lsblk /dev/sdb` to
-      list the partitions. They appear as `sdb1`, `sdb2`, and so on.
+      So `mkpart logs 1MiB 11MiB` makes a 10 MiB partition. Start the first partition at `1MiB`, and
+      start each next partition where the one before it ends. For example, a second partition of
+      20 MiB after that one would be `mkpart tmp 11MiB 31MiB`.
+
+      Then run `sudo partprobe /dev/sdb` so the system notices the new table. Wait a few seconds,
+      and run `lsblk /dev/sdb` to list the partitions. The system can call them `sdb1`, `sdb2` and
+      so on, or `wdc1`, `wdc2` and so on.
+
+      **Warning:** on this machine `parted` may print a long message that starts with "You found a
+      bug in GNU Parted". The partitions are usually made anyway. Run `partprobe`, wait, and look
+      with `lsblk`. Do not run `mklabel` again, because that erases the table.
     hint: "For {{size}} MiB first, the first partition runs from 1MiB to {{size+1}}MiB. The next one starts there and ends 30 MiB later."
     check:
       run: |
@@ -73,7 +86,8 @@ tasks:
       4. Check with `df -h /srv/{{name}}`, which shows the size of the file system mounted there,
          or with `lsblk`.
 
-      A mount lasts until the next reboot, or until `sudo umount FOLDER`.
+      A mount lasts until the next reboot, or until `sudo umount FOLDER`. Use the name `/dev/sdb1`
+      for the partition, even if `lsblk` shows it as `wdc1`.
     hint: "`blkid /dev/sdb1` shows the type and the label of what is on a partition."
     check:
       run: |
@@ -103,8 +117,10 @@ tasks:
 
       Edit the file with the **File editor** button (tick "Use sudo") and add your line at the end.
       Then run `sudo mount -a`. It mounts everything listed in `fstab` that is not mounted yet, and
-      it prints an error if a line is wrong. Always test like this: a bad `fstab` line can stop a
-      real server from starting.
+      it prints an error if a line is wrong. If the file system is still mounted from the last
+      task, run `sudo umount /srv/{{name}}` first, so that `mount -a` really tests your line.
+
+      **Warning:** always test like this. A bad `fstab` line can stop a real server from starting.
     hint: "Your line, with a UUID from `blkid`, looks like `UUID=THE-UUID /srv/{{name}} ext4 defaults 0 2`."
     questions:
       - ask: Why is `UUID=...` safer in `/etc/fstab` than `/dev/sdb1`?
@@ -137,7 +153,8 @@ tasks:
       1. A volume group called `{{vg}}`.
       2. A logical volume called `{{lv}}` of **16M** (16 megabytes) in it. The LV appears as
          `/dev/VGNAME/LVNAME`. If a command asks whether to wipe a signature, answer `y`.
-      3. An `ext4` file system on the LV, mounted on `/srv/{{lv}}`.
+      3. An `ext4` file system on the LV, mounted on `/srv/{{lv}}`. Use the same commands as in the
+         last tasks (`mkfs.ext4`, `mkdir -p`, `mount`), with `/dev/VGNAME/LVNAME` as the device.
       4. Now the volume is too small. Grow it to **24M** with
          `sudo lvextend -r -L +8M /dev/VGNAME/LVNAME`. The `+8M` means "8 megabytes more", and `-r`
          also grows the file system inside, while it stays mounted. This is the big advantage of LVM.
@@ -173,9 +190,10 @@ tasks:
       - `--level=1` chooses RAID 1 and `--raid-devices=2` says how many disks it has.
       - `--run` stops `mdadm` from asking a question.
 
-      Then put an `ext4` file system on `/dev/md0` and mount it on `/srv/mirror`, as before. Look at
-      `cat /proc/mdstat`: it shows the array. `[UU]` means both disks are up, and a line with
-      `resync` means the disks are still being synchronised.
+      Then put an `ext4` file system on `/dev/md0` and mount it on `/srv/mirror`, as before
+      (`mkfs.ext4`, `mkdir -p`, `mount`). Look at `cat /proc/mdstat`: it shows the array. `[UU]` means
+      both disks are up, and a line with `resync` means the disks are still being synchronised. The
+      partitions may be listed there as `wdc3` and `wdc4`.
     hint: "`sudo mkfs.ext4 /dev/md0`, then `sudo mkdir -p /srv/mirror` and `sudo mount /dev/md0 /srv/mirror`."
     check:
       run: |
@@ -197,7 +215,8 @@ tasks:
          `echo TEXT | sudo tee FILE`).
       2. Pretend that one disk has died: `sudo mdadm /dev/md0 --fail /dev/sdb4`. This marks it as faulty.
       3. Look at `cat /proc/mdstat` and `sudo mdadm --detail /dev/md0`. The array is now
-         **degraded**: it still works, but with no spare copy. Read your file again.
+         **degraded**: it still works, but with no spare copy. In `mdstat`, `[U_]` shows that one disk
+         is missing, and `(F)` marks the failed one. Read your file again with `cat`.
 
       Then answer the questions below. On a real server, you would replace the disk with
       `mdadm --remove` and `mdadm --add`, and the array would copy the data back.

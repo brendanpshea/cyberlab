@@ -73,12 +73,21 @@ tasks:
       cat /etc/apt/sources.list
       ```
 
-      A line looks like `deb OPTIONS URL SUITE`. `deb` means packages for installing, the URL says where
-      they are (`file:` means a folder on this machine) and `[trusted=yes]` is an option that tells
-      apt to accept the packages without checking a signature.
+      A line looks like `deb OPTIONS URL SUITE`:
 
-      `apt update` downloads the list of packages from each repository. `apt upgrade` installs newer
-      versions of the packages you already have. `apt install NAME` installs a package.
+      - `deb` means packages for installing.
+      - The URL says where they are. `file:` means a folder on this machine, so `file:/srv/apt`
+        would be the folder `/srv/apt`.
+      - `[trusted=yes]` is an option that tells apt to accept the packages without checking a
+        signature.
+
+      Three apt commands to know (all need `sudo`):
+
+      - `sudo apt update` downloads the list of packages from each repository.
+      - `sudo apt upgrade` installs newer versions of the packages you already have.
+      - `sudo apt install NAME` installs a package.
+
+      Write the folder in the first answer as a full path that starts with `/`.
     questions:
       - ask: Which folder holds the repository this machine uses?
         answer: /srv/apt
@@ -96,7 +105,9 @@ tasks:
       - `sudo apt install NAME` installs it, together with the dependencies it needs. apt shows the
         plan and asks `Do you want to continue? [Y/n]`: press Enter to accept, or add `-y` after
         `install` to answer yes in advance.
-      - `which NAME` prints where a program was installed.
+      - `which NAME` prints where a program was installed. For example, `which ls` prints `/usr/bin/ls`.
+
+      If the program opens a full-screen window when you run it, press `q` to leave it.
     hint: |
       Run `sudo apt install {{pkg}}`, wait for the prompt, then `which {{pkg}}`.
     check:
@@ -159,15 +170,26 @@ tasks:
         dpkg-query -W -f='${Status}' {{tool}} 2>/dev/null | grep -q " ok installed" || { echo "{{tool}} is not installed."; exit 1; }
   - title: Choose a version, and keep it
     text: |
-      Run `{{tool}}` again. The version that apt chose by default is the newest one, and it is broken:
-      it prints an error. The older version works. Install the **old** version of `{{tool}}`, and tell apt
-      not to replace it, so that a later `apt upgrade` does not bring the broken one back.
+      Install the **old** version of `{{tool}}`, and tell apt not to replace it, so that a later
+      `apt upgrade` does not bring the newest version back.
 
-      - `apt list -a NAME` shows every version that exists, for example `1.2-3`.
-      - `sudo apt install NAME=VERSION` installs one chosen version. Going back to an older version
-        is a **downgrade**, which apt only does when you add `--allow-downgrades`.
-      - `sudo apt-mark hold NAME` puts a package on **hold**: apt keeps its version when you upgrade.
-      - `apt-mark showhold` lists the packages on hold, and `sudo apt-mark unhold NAME` ends it.
+      Run `{{tool}}` first. The version that apt chose by default is the newest one, and it is
+      broken: it prints an error. The older version works.
+
+      1. See which versions exist: `apt list -a NAME`. Each line looks like `NAME/unknown 1.2-3 all`.
+         The version is the second word, here `1.2-3`.
+      2. Install the old version. Use `NAME=VERSION` for one chosen version. Going back to an older
+         version is a **downgrade**, and apt only does it when you add `--allow-downgrades` after
+         `install`. For example, for another program and other versions:
+
+         ```
+         sudo apt install --allow-downgrades othertool=1.2-3
+         ```
+
+      3. Put the package on **hold**, so apt keeps this version when you upgrade:
+         `sudo apt-mark hold NAME`.
+      4. Run `{{tool}}` again to test it. `apt-mark showhold` lists the packages on hold, and
+         `sudo apt-mark unhold NAME` ends a hold.
     questions:
       - ask: What is the risk of holding a package for a long time?
         lines: 3
@@ -188,14 +210,14 @@ tasks:
       so that the command `{{app}}` works.
 
       A `.deb` file is one package. `dpkg` is the low-level tool that unpacks a `.deb` file, but
-      it does not fetch dependencies. Try it and see what happens:
+      it does not fetch dependencies. First try it and see what happens (`-i` means install):
 
       ```
       sudo dpkg -i ~/downloads/{{app}}_1.0_all.deb
       ```
 
-      It will complain that a dependency is missing, and the package is left **half installed**. Now
-      read the message, and repair the system:
+      It will complain that a dependency is missing, and the package is left **half installed**. Read
+      the message, then repair the system with one of these:
 
       - `sudo apt install --fix-broken` (or `sudo apt -f install`) installs what is missing and
         finishes the half-installed packages.
@@ -203,6 +225,8 @@ tasks:
         dependencies from the repositories. Use `./` or a full path, or apt looks for a package of that name.
       - `dpkg -l NAME` shows the state of a package. `ii` at the start of the line means installed.
         `iF` or `iU` means it is half installed.
+
+      Check with `dpkg -l {{app}}`, then run the command `{{app}}`.
     hint: |
       The message names the package that is missing. Either run `sudo apt install --fix-broken`
       after the failed `dpkg -i`, or run `sudo apt install ~/downloads/{{app}}_1.0_all.deb`.
@@ -230,7 +254,9 @@ tasks:
       its settings still on disk. After you remove packages, `sudo apt autoremove` removes the
       dependencies that nothing needs any more.
 
-      Careful: type the right name, because `apt` will remove any package you give it.
+      **Warning:** type the right name, because `apt` will remove any package you give it.
+
+      Check the result with `ls /etc/{{old}}.conf`: it must say that the file does not exist.
     questions:
       - ask: What does `rc` in the output of `dpkg -l` mean?
         choices: ["Removed, but its settings files are still there", "Installed and running", "Half installed"]

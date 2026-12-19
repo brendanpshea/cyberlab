@@ -532,6 +532,28 @@ computing: large scans, RSA key generation, password cracking at scale, and long
    Left: try it in a real browser, and decide which other labs should use it (a cross-site
    scripting lab and a cookies-and-sessions lab would now be possible).
 
+   On December 19 two labs were written for it and pass the automated test: `web-sessions`
+   (cookies and sessions) and `xss` (cross-site scripting, with cookie theft from the victim's
+   browser to the attacker's listener, tried in headless Chromium).
+10. **Windows-style network commands.** Built on December 19: a machine with `windows: true`
+    gives the student `ipconfig`, `ping`, `tracert`, `nslookup`, `arp`, `netstat`, `route`,
+    `getmac` and `netsh`, which print the machine's real state in the Windows layout
+    ([details](writing-labs.md)). A lab that uses them, `windows-commands`, is being written.
+11. **Review of the twelve labs added on December 18.** Done on December 19 for directions only
+    (teach every command, lists and code blocks); checks and setup were not changed, except that
+    the `ospf` checks now answer at once when OSPF is not started (the whole not-done run took
+    210 s, now 120 s; the cable task still waits up to 110 s by design). Faults the review found
+    and did not fix, because there is no answer key here to test a change:
+    - `disks`: on unkernel, `lsblk` and `/proc/mdstat` call the practice disk `wdc`, not `sdb`,
+      and the `/dev/sdbN` names appear a few seconds after `parted` makes a partition, so a
+      student who checks at once is told the partition is missing. `parted` also prints a
+      "You found a bug" notice. The text now warns about all three; the real fix is in the image
+      (`labdisk` in `tools/unkernel/build-image.mjs`) or a short wait in the check.
+    - `arp-spoofing`: the forged replies last 15 seconds, so tasks 2 to 4 depend on timing; and
+      the network is a hub, so the attacker would see the victim's traffic even without spoofing.
+    - `monitoring`: starting `snmpd` on web starts the BusyBox log service again next to rsyslog.
+    - `harden-server`: `sudo passwd` only warns about a short password; the text now says so.
+
 ### Still to do by hand
 
 All three images were published from the Windows computer on December 18. These need a person:
