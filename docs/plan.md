@@ -22,7 +22,8 @@ Introduction to Cybersecurity.
   [how the work is done now](#closer-to-modern-work).
 - **A faster engine is now the default.** On [unkernel](#unkernel-trial) typical lab commands run
   3 to 20 times faster and a lab is ready in about 5 seconds instead of 15. Since December 18
-  every Alpine lab uses it. v86 stays for the Debian labs and as the fallback for older browsers;
+  every Alpine lab uses it. A [Debian image for it](#order-of-work) was built on December 19 and
+  waits to be published; until then v86 runs the Debian labs. v86 stays as the fallback for older browsers;
   `&engine=v86` in a lab's address forces it.
 - **Where things stand:** steps 1, 2 and 4 of the [order of work](#order-of-work) are done, and
   all three images (Alpine, Debian, unkernel) were published on December 18. What is left of them
@@ -458,8 +459,8 @@ What was open before the switch, and where it stands:
    Podman works without `sudo`, about four times faster than on v86; with `sudo` it works but
    without limits such as `--pids-limit`, which need a kernel with BPF (details in
    [tools/unkernel/README.md](../tools/unkernel/README.md#known-differences-from-the-v86-machines)).
-   **Not built or tried yet:** a Debian image with systemd
-   (the Debian base of unkernel has none), a long session for stability, memory use with four
+   A Debian image with systemd was built on December 19 (step 13 of the
+   [order of work](#order-of-work)). **Not tried yet:** a long session for stability, memory use with four
    machines on a small laptop, and what an old browser shows (the page says the browser is too old).
 5. **Browser age:** it needs Chrome or Edge 137, Firefox 153 or Safari 27. An older browser gets
    v86 automatically. Work saved on one engine cannot be continued on the other: the page says the
@@ -565,10 +566,36 @@ computing: large scans, RSA key generation, password cracking at scale, and long
     out what they print. Not done: a pass by a person with a real screen reader (NVDA or
     VoiceOver), above all for the terminal.
 
+13. **Debian on the fast engine.** Built and tested on December 19; **not published yet**, so the
+    site still runs Debian labs on v86. Debian 13 for ARM with systemd 257 runs on the same kernel
+    as the Alpine image, in 128 MB (about 30 MB used after start). Measured here, same labs:
+
+    | | v86 (Debian 12) | unkernel (Debian 13) |
+    |---|---|---|
+    | Lab ready after the download | 19 to 22 s | 2 to 5 s |
+    | `sudo apt install figlet` | 11 s | 1.9 s |
+    | `sudo apt install nginx-light` | 73 s | 12 s |
+    | `sudo ufw enable` | 13 s | 2 s |
+    | `sudo systemctl daemon-reload` | 5 s | 1.4 s |
+    | Download for one machine | 32 MB | 43 MB |
+
+    Checked: `systemd`, `software-apt` and `harden-server` set up and report every task as not
+    done (their answer keys are not here, so the solved path was not run); in a headless Chrome
+    the terminal works, saved work continues after a reload, `sudo reboot` comes back in about
+    20 s with files and enabled services kept, and **Restart machine** takes 3 s. With the new
+    image absent, the page uses the v86 Debian as before. The three labs no longer say "this
+    machine is slow". To do: [publish the image](../tools/unkernel/README.md#debian), run the
+    three labs with their keys (`node tools/test-lab.mjs systemd`), and try one in a real
+    browser. The labs now get Debian 13 instead of 12; the texts name no version.
+    **Size of the site:** the four images together are about 890 MB, close to the 1 GB limit of
+    GitHub Pages. If a later image pushes it over, drop the v86 Debian image (328 MB); old
+    browsers would then lose only the three Debian labs.
+
 ### Still to do by hand
 
 All three images were published from the Windows computer on December 18. These need a person:
 
+0. **Publish the Debian image for unkernel** (step 13 above), then open the `systemd` lab.
 0. **Try a lab on unkernel in a browser:** add `&engine=unkernel` to a lab's address.
 1. **Time Debian in Chrome on a classroom computer:** start a two-machine lab with `image: debian`
    and time `systemctl status` and `sudo apt install -y figlet` against the targets in

@@ -61,7 +61,7 @@ intro: |
   - A word in CAPITALS in an example, such as `NAME`, is a placeholder: replace it with your own value.
   - Save text in a file with `echo TEXT > FILE` or the **File editor** button (tick **Use sudo**
     for system files).
-  - This machine is slow. An `apt install` takes 10 to 40 seconds. Wait for the prompt to come back.
+  - An `apt install` can take from a few seconds to most of a minute. Wait for the prompt to come back.
 tasks:
   - title: Where does the software come from?
     text: |

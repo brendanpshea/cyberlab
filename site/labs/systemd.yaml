@@ -73,7 +73,7 @@ intro: |
   - Edit files with the **File editor** button (tick **Use sudo** for system files), or with `nano`
     (`Ctrl+O` then Enter saves, `Ctrl+X` leaves).
   - A word in CAPITALS in an example, such as `NAME`, is a placeholder: replace it with your own value.
-  - This machine is slow. `sudo systemctl daemon-reload` takes about 5 seconds.
+  - `sudo systemctl daemon-reload` can take a few seconds. Wait for the prompt to come back.
 tasks:
   - title: Repair a failed service
     text: |

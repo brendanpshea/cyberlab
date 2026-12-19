@@ -47,7 +47,9 @@ export function createVm(sdk, parts, emit) {
   async function open(port) {
     const mine = vm;
     const [cols, rows] = sizes.get(port) ?? [80, 24];
-    const pty = await mine.spawn("/bin/login", ["-f", "student"], { user: "root", cols, rows });
+    // Debian's login program hangs up its terminal as it starts, which cuts the terminal off
+    // from the page, so there the session is started with "su -l" instead.
+    const pty = await mine.spawn("/bin/sh", ["-c", "if login --version 2>&1 | grep -q util-linux; then exec su -l student; else exec login -f student; fi"], { user: "root", cols, rows });
     terminals.set(port, pty);
     (async () => {
       const reader = pty.output.getReader();

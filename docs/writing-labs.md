@@ -176,10 +176,11 @@ Alpine Linux for 64-bit ARM on the unkernel engine, with a custom kernel, 128 MB
 The student signs in as `student` (password `student`) with passwordless `sudo`. The installed
 programs are in `image/packages.txt`. `apk add` can install the ones in `image/repo-packages.txt`.
 
-A lab with `image: debian` gets Debian 12 instead: systemd (`systemctl`, `journalctl`), `apt`, `ufw`
+A lab with `image: debian` gets Debian instead (12 on the v86 engine, 13 on unkernel): systemd (`systemctl`, `journalctl`), `apt`, `ufw`
 and the same `student` account. Its programs are in `image/debian/packages.txt`, and `apt install`
-can install the ones in `image/debian/repo-packages.txt` from a repository on the disk. Debian is
-slower than Alpine: allow about 30 seconds for a small `apt install` and 10 for turning on `ufw`.
+can install the ones in `image/debian/repo-packages.txt` from a repository on the disk. On v86, Debian
+is slow: allow about 30 seconds for a small `apt install` and 10 for turning on `ufw`, and write
+"can take up to" in the text, because on unkernel the same commands take 2 seconds.
 All machines in one lab run the same system. Use Debian only when the lab is about `apt`, systemd
 or other things Alpine does not have.
 

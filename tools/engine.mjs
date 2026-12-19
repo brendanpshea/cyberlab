@@ -11,15 +11,16 @@ export async function chooseEngine(args) {
   if (engine === "unkernel") {
     const [major, minor] = process.versions.node.split(".").map(Number);
     const reason = major < 24 || (major === 24 && minor < 20) ? `Node ${process.versions.node} is too old for it (24.20 or newer is needed)`
-      : !process.env.UNKERNEL && !fs.existsSync(path.join(ROOT, "site/vm/unkernel.json")) ? "its image is not here (npm run image)" : "";
+      : !process.env.UNKERNEL && !["unkernel.json", "unkernel-debian.json"].some((f) => fs.existsSync(path.join(ROOT, "site/vm", f))) ? "its image is not here (npm run image)" : "";
     if (reason) {
       if (at >= 0) throw new Error(`Cannot use the unkernel engine: ${reason}.`);
       console.log(`Note: using the old v86 engine, because for unkernel ${reason}.`);
       engine = "v86";
     }
   }
-  const unkernelVm = engine === "unkernel" ? (await import("./unkernel/node-vm.mjs")).unkernelVm : null;
-  return (lab) => (unkernelVm && (lab.image ?? "alpine") === "alpine"
-    ? (machine, emit) => unkernelVm({}, emit)
+  const unkernel = engine === "unkernel" ? await import("./unkernel/node-vm.mjs") : null;
+  // A system without an unkernel image here (Debian, until its image is published) runs on v86.
+  return (lab) => (unkernel?.unkernelHas(lab.image ?? "alpine")
+    ? (machine, emit) => unkernel.unkernelVm({ image: lab.image ?? "alpine" }, emit)
     : (machine, emit) => nodeVm({ image: lab.image }, emit));
 }

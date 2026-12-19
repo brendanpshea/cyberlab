@@ -16,45 +16,79 @@ import { chunkedBase } from "../../site/js/unkernel-disk.js";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 export const SECOND_DISK = 128 * 1024 * 1024; // the same size as on v86
-const infoFile = path.join(ROOT, "site/vm/unkernel.json");
-const version = fs.existsSync(infoFile) ? JSON.parse(fs.readFileSync(infoFile, "utf8")).version : null;
-const packed = version && fs.existsSync(path.join(ROOT, "site/vm", version)) ? path.join(ROOT, "site/vm", version) : null;
+// The packed image of each system: Alpine is named in site/vm/unkernel.json, another system NAME
+// in site/vm/unkernel-NAME.json.
+const infoFile = (image) => path.join(ROOT, "site/vm", image === "alpine" ? "unkernel.json" : `unkernel-${image}.json`);
+function packedDir(image) {
+  if (!fs.existsSync(infoFile(image))) return null;
+  const { version } = JSON.parse(fs.readFileSync(infoFile(image), "utf8"));
+  const dir = path.join(ROOT, "site/vm", version);
+  return fs.existsSync(dir) ? { dir, version } : null;
+}
+// To try an image before packing it: UNKERNEL_IMAGE and UNKERNEL_BASE, for the system UNKERNEL_SYSTEM.
+const trial = process.env.UNKERNEL_IMAGE ? (process.env.UNKERNEL_SYSTEM ?? "alpine") : null;
 // A checkout has the source (js/node.ts); a folder with only the built engine has dist/node.mjs.
-// Without UNKERNEL, the engine is the web module inside the packed image: it runs in Node too.
+// Without UNKERNEL, the engine is the web module inside a packed image: it runs in Node too.
+const anyPacked = packedDir("alpine") ?? packedDir("debian");
 const entry = process.env.UNKERNEL
   ? ["js/node.ts", "dist/node.mjs", "node.mjs"].map((f) => path.join(process.env.UNKERNEL, f)).find((f) => fs.existsSync(f))
-  : packed && path.join(packed, "engine/web.mjs");
+  : anyPacked && path.join(anyPacked.dir, "engine/web.mjs");
 if (!entry) throw new Error(process.env.UNKERNEL ? `No unkernel engine found in ${process.env.UNKERNEL}` : "The unkernel image is not here yet. Run: npm run image");
 export const sdk = await import(pathToFileURL(entry).href);
 
 // The packed image in `dir`, opened the same way as in the web page.
 export async function packedParts(dir, version) {
   const info = { ...JSON.parse(fs.readFileSync(path.join(dir, "disk.json"), "utf8")), identity: version };
-  const distro = fs.readFileSync(path.join(dir, "alpine.erofs"));
+  const baseName = info.base ?? "alpine.erofs";
+  const piece = (folder) => async (i) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(path.join(dir, folder, `${i}.bin`))));
+  // A big base system is stored in pieces, like the disk; a small one as one file.
+  let distro;
+  if (info.basePieces) distro = () => new sdk.BaseDisk({ ...chunkedBase({ ...info.basePieces, identity: baseName }, piece("base")), identity: baseName });
+  else { const bytes = fs.readFileSync(path.join(dir, baseName)); distro = () => new sdk.BaseDisk({ size: bytes.length, identity: baseName, read: (off, len) => bytes.subarray(off, off + len) }); }
   const stateFile = path.join(dir, "state.bin");
   return {
     kernel: await WebAssembly.compile(fs.readFileSync(path.join(dir, "engine/unkernel.wasm"))),
-    distro: () => new sdk.BaseDisk({ size: distro.length, identity: "alpine.erofs", read: (off, len) => distro.subarray(off, off + len) }),
-    disk: () => new sdk.CowDisk(chunkedBase(info, async (i) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(path.join(dir, "disk", `${i}.bin`)))))),
+    distro,
+    disk: () => new sdk.CowDisk(chunkedBase(info, piece("disk"))),
     disk2: info.disk2,
     state: fs.existsSync(stateFile) ? new Uint8Array(zlib.gunzipSync(fs.readFileSync(stateFile))) : undefined,
   };
 }
 
-let parts;
-if (process.env.UNKERNEL_IMAGE) {
-  const image = path.resolve(process.env.UNKERNEL_IMAGE);
-  parts = {
-    kernel: await sdk.loadKernelModule(sdk.bundledKernelUrl),
-    distro: () => process.env.UNKERNEL_BASE ?? "alpine",
-    // Each machine writes to its own copy in memory; the image file is never changed.
-    disk: () => new sdk.CowDisk(new sdk.FileBase(image)),
-    disk2: SECOND_DISK,
-  };
-} else if (packed) parts = await packedParts(packed, version);
+// Is there an unkernel image of this system here?
+export const unkernelHas = (image = "alpine") => trial === image || !!packedDir(image);
 
-// fresh: do a full start-up instead of starting from the packed state. saved: bytes from save()
-export function unkernelVm({ fresh = false, saved } = {}, emit) {
-  if (!parts) throw new Error("There is no packed image yet: run tools/unkernel/pack.mjs, or set UNKERNEL_IMAGE.");
-  return createVm(sdk, { ...parts, distro: parts.distro(), state: fresh ? undefined : parts.state, saved }, emit);
+const loaded = new Map(); // system -> parts
+async function partsFor(image) {
+  if (!loaded.has(image)) {
+    if (trial === image) {
+      const file = path.resolve(process.env.UNKERNEL_IMAGE);
+      loaded.set(image, {
+        kernel: await sdk.loadKernelModule(sdk.bundledKernelUrl),
+        distro: () => process.env.UNKERNEL_BASE ?? "alpine",
+        // Each machine writes to its own copy in memory; the image file is never changed.
+        disk: () => new sdk.CowDisk(new sdk.FileBase(file)),
+        disk2: SECOND_DISK,
+      });
+    } else {
+      const packed = packedDir(image);
+      if (!packed) throw new Error(`There is no unkernel image of ${image} here: run "npm run image", or set UNKERNEL_IMAGE.`);
+      loaded.set(image, await packedParts(packed.dir, packed.version));
+    }
+  }
+  return loaded.get(image);
+}
+
+// image: the system. fresh: do a full start-up instead of starting from the packed state.
+// saved: bytes from save(). The machine is ready when it emits {type: "ready"}.
+export function unkernelVm({ image = "alpine", fresh = false, saved } = {}, emit) {
+  let vm, queue = [];
+  const ready = partsFor(image).then((parts) => {
+    vm = createVm(sdk, { ...parts, distro: parts.distro(), state: fresh ? undefined : parts.state, saved }, emit);
+    for (const [name, args] of queue) vm[name](...args);
+    queue = null;
+  }, (error) => emit({ type: "error", message: String(error?.message ?? error) }));
+  // The image loads in the background; calls made before that wait for it.
+  const later = (name) => (...args) => (vm ? vm[name](...args) : ready.then(() => vm?.[name](...args)));
+  return Object.fromEntries(["run", "stop", "serial", "frame", "login", "resize", "restart", "save", "destroy"].map((n) => [n, later(n)]));
 }

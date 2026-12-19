@@ -25,9 +25,13 @@ async function download(url, onProgress) {
 // and so does a page with ?engine=v86 in its address (for comparing the two).
 const canRunUnkernel = typeof WebAssembly.Suspending === "function" && typeof DecompressionStream === "function";
 export function loadImage(name = "alpine", onProgress) {
-  if (name === "alpine" && canRunUnkernel && new URLSearchParams(location.search).get("engine") !== "v86") name = "unkernel";
+  const fast = canRunUnkernel && new URLSearchParams(location.search).get("engine") !== "v86";
   if (!files.has(name)) files.set(name, (async () => {
-    const response = await fetch(new URL(`../vm/${name === "alpine" ? "image" : name}.json`, import.meta.url), { cache: "no-cache" });
+    const info = (file) => fetch(new URL(`../vm/${file}.json`, import.meta.url), { cache: "no-cache" });
+    // The unkernel image of a system is named in unkernel.json (Alpine) or unkernel-NAME.json.
+    // A system that has none yet runs on v86.
+    let response = fast ? await info(name === "alpine" ? "unkernel" : `unkernel-${name}`) : null;
+    if (!response?.ok) response = await info(name === "alpine" ? "image" : name);
     if (!response.ok) throw new Error(`The ${name} machine image is missing (site/vm).`);
     const { version, size, chunk, disk2, engine } = await response.json();
     const base = new URL(`../vm/${version}/`, import.meta.url).href;
@@ -41,9 +45,15 @@ export function loadImage(name = "alpine", onProgress) {
         kept(version, `${base}engine/unkernel.wasm`, withProgress).then((r) => r.arrayBuffer()).then((b) => WebAssembly.compile(b)),
         fetch(`${base}disk.json`).then((r) => r.json()),
         kept(version, `${base}state.bin`).then(unzip),
-        kept(version, `${base}alpine.erofs`).then((r) => r.blob()),
+        // A small base system is one file, shared by all machines; a big one is read in pieces.
+        fetch(`${base}disk.json`).then((r) => r.json()).then((d) => (d.basePieces ? null : kept(version, `${base}${d.base ?? "alpine.erofs"}`).then((r) => r.blob()))),
       ]);
-      forgetOthers([version]);
+      // One current version per system is kept; files of older versions are forgotten.
+      let current = {};
+      try { current = JSON.parse(localStorage.getItem("cyberlab/images")) ?? {}; } catch {}
+      current[name] = version;
+      try { localStorage.setItem("cyberlab/images", JSON.stringify(current)); } catch {}
+      forgetOthers(Object.values(current));
       return { version, base, engine, kernel, disk: { ...disk, identity: version }, state, distro };
     }
     return { version, base, disk: { size, chunk, disk2 }, state: await download(`${base}state.zst`, onProgress) };

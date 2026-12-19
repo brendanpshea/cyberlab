@@ -73,7 +73,7 @@ intro: |
   - Edit files with the **File editor** button (tick **Use sudo** for system files), or with `nano`
     (`Ctrl+O` then Enter saves, `Ctrl+X` leaves).
   - A word in CAPITALS in an example, such as `NAME`, is a placeholder: replace it with your own value.
-  - This machine is slow. Services restart in a few seconds and `ufw enable` takes about 15.
+  - Services restart in a few seconds and `ufw enable` can take up to 15. Wait for the prompt to come back.
 tasks:
   - title: Set a password rule
     text: |
@@ -247,7 +247,7 @@ tasks:
 
       - `sudo ufw default deny incoming` blocks everything that comes in unless a rule allows it.
       - `sudo ufw allow 22/tcp` allows TCP traffic to port 22.
-      - `sudo ufw enable` turns the firewall on (answer `y`); it takes about 15 seconds.
+      - `sudo ufw enable` turns the firewall on (answer `y`); it can take up to 15 seconds.
       - `sudo ufw status verbose` shows the state and the rules.
       - `nc -zv -w3 10.0.0.10 PORT` on **admin** tests whether a port answers. `-z` only tests the
         connection, `-v` prints the result and `-w3` waits at most 3 seconds.
