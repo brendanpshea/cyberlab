@@ -4,9 +4,8 @@ Linux, networking and security labs on real virtual machines that run inside the
 There is no server: the site is a folder of static files.
 
 - Each machine is Alpine Linux on [unkernel](https://github.com/pithings/unkernel), Linux compiled
-  to WebAssembly, in its own web worker. Browsers too old for unkernel use
-  [v86](https://github.com/copy/v86), an x86 emulator, which is several times slower. So do the
-  Debian labs until their unkernel image is published (`tools/unkernel/README.md`).
+  to WebAssembly, in its own web worker. Debian labs run on it too. Browsers too old for
+  unkernel use [v86](https://github.com/copy/v86), an x86 emulator, which is several times slower.
 - A virtual Ethernet switch joins the machines. Students can watch its traffic and download it
   as a `.pcap` file. Nothing reaches the internet.
 - "Check" runs a script inside the machines, so labs grade the result and not the commands.

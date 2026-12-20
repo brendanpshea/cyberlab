@@ -2,9 +2,8 @@
 
 [unkernel](https://github.com/pithings/unkernel) is Linux compiled to WebAssembly. Programs inside
 it are 64-bit ARM programs. It runs the labs several times faster than v86. Since December 18 it
-is the default for every Alpine lab, on the site and in `tools/test-lab.mjs`. A Debian image for it
-was built on December 19 and is [waiting to be published](#debian); until then Debian labs run on
-v86. v86 also remains for browsers too old for unkernel, and for comparing: add `&engine=v86` to a lab's
+is the default for every Alpine lab, on the site and in `tools/test-lab.mjs`. A [Debian image](#debian) for it
+was published on December 20, so Debian labs use it too. v86 remains for browsers too old for unkernel, and for comparing: add `&engine=v86` to a lab's
 address, or `--engine v86` to the tester. The history of this work is in
 [docs/plan.md](../../docs/plan.md#unkernel-trial).
 
@@ -68,7 +67,8 @@ the v86 Debian image.
 4. Publish: `node tools/image.mjs publish unkernel-debian`, then commit
    `site/vm/unkernel-debian.json`.
 
-The image built on December 19 (`uk-cfe6d8edd9d6`, 178 MB) was published on December 20.
+The image built on December 19 (`uk-cfe6d8edd9d6`, 178 MB) was published on December 20 from a
+temporary branch, the same way as [the Alpine one](#publishing-the-image-that-was-built-in-the-cloud).
 
 How it differs from the Alpine image:
 
