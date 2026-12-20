@@ -596,6 +596,20 @@ computing: large scans, RSA key generation, password cracking at scale, and long
     GitHub Pages. If a later image pushes it over, drop the v86 Debian image (328 MB); old
     browsers would then lose only the three Debian labs.
 
+14. **Export and import of a student's work.** Done on December 20
+    ([how it works](../README.md#moving-work-to-another-computer)): one file per lab with
+    progress and machines, and a small backup of the progress of all labs. Tested in a headless
+    Chrome with three separate browser profiles: a lab exported in one continued in the second
+    in 2 s with its files and finished task, a wrong name, a changed file and another lab's file
+    were refused, the report and the grading page show the import, and a backup restored in the
+    third gave "Keep my progress, start new machines". Not tried: a real browser, a four-machine
+    lab (the file will be several times bigger), and the old engine.
+    **For a backend later** (Firebase or similar): the file's header is one record (lab, student,
+    image, progress) and the machines are files of a few MB each, so the record fits a database
+    and the machines need file storage. `transfer.js` is the only place that would change.
+    Sign-in would replace the typed name. Checks still run in the student's browser, so a
+    backend records results and does not prove them.
+
 ### Still to do by hand
 
 All three images were published from the Windows computer on December 18. These need a person:

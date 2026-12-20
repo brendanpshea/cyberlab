@@ -1,6 +1,6 @@
 import * as yaml from "../vendor/js-yaml.mjs";
 import { h } from "./dom.js";
-import { getStudent, loadProgress } from "./store.js";
+import { getStudent, loadProgress, setStudent } from "./store.js";
 
 const app = document.getElementById("app");
 export const readYaml = async (name) => {
@@ -50,6 +50,36 @@ function terminalPicture() {
     h("div.screenpass", {}, "✓ Task 2: Reach the server"));
 }
 
+// A small file with the progress of every lab: a backup, and a way to another computer.
+function backup() {
+  const message = h("span.muted", { role: "status" });
+  const file = h("input", { type: "file", accept: ".json,application/json", hidden: true,
+    onchange: async () => {
+      const chosen = file.files[0];
+      file.value = "";
+      if (!chosen) return;
+      try {
+        const { importProgress } = await import("./transfer.js");
+        const got = await importProgress(chosen, getStudent());
+        setStudent(got.student);
+        message.textContent = got.labs ? `Restored ${got.labs} lab${got.labs === 1 ? "" : "s"} for ${got.student}. Reload the page to see them.` : "Nothing to restore: this browser already has as much progress as the file.";
+      } catch (error) {
+        console.error(error);
+        message.textContent = error.message;
+      }
+    } });
+  const save = async () => {
+    const { exportProgress, download } = await import("./transfer.js");
+    const made = getStudent() && await exportProgress(getStudent());
+    if (!made) { message.textContent = "There is no progress in this browser yet."; return; }
+    download(made.blob, made.name);
+    message.textContent = "Backup downloaded.";
+  };
+  return h("section.backup", { "aria-label": "Your progress" }, h("h2.label", {}, "Your progress"),
+    h("p", {}, "Your progress is kept in this browser only. A backup file holds which tasks you finished in every lab. To move the machines of one lab as well, use Export inside that lab."),
+    h("p", {}, h("button", { onclick: save }, "Back up my progress"), " ", h("button", { onclick: () => file.click() }, "Restore from a backup"), file, " ", message));
+}
+
 async function showHome() {
   const courses = await readYaml("index");
   const student = getStudent();
@@ -85,6 +115,7 @@ async function showHome() {
           step("1", "Start the machines", "Type your name and the lab starts one to four Linux machines, joined by their own small network."),
           step("2", "Do the tasks", "Work in the terminals as you would on a real server. A viewer shows the traffic between the machines."),
           step("3", "Check and hand in", "Press Check to test your work inside the machines, then download your report."))),
+      backup(),
       footer())));
 }
 

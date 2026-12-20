@@ -8,6 +8,7 @@ import { createEditor } from "./editor.js";
 import { createBrowser } from "./browser.js";
 import { historyScript, makeReport, parseHistory } from "./report.js";
 import * as store from "./store.js";
+import * as transfer from "./transfer.js";
 
 const clock = (time) => new Date(time).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 
@@ -32,19 +33,46 @@ export async function showLab(app, id, data) {
     onchange: () => localStorage.setItem("cyberlab/screen-reader", reader.checked ? "1" : "0") });
   const message = h("p.message", { role: "status" });
 
+  // stale: the saved machines are from an older image, so only the progress can be kept.
+  let stale = false;
   const refresh = async () => {
-    const saved = name.value.trim() && await store.findMachines(id, name.value).catch(() => null);
-    const startOver = h("button", { type: "submit", value: "new", className: saved ? "" : "primary" }, saved ? "Start over" : "Start lab");
+    const saved = !stale && name.value.trim() && await store.findMachines(id, name.value).catch(() => null);
+    const done = name.value.trim() ? store.loadProgress(id, name.value)?.tasks.filter((t) => t.passed).length ?? 0 : 0;
+    const startOver = h("button", { type: "submit", value: "new", className: saved || done ? "" : "primary" }, saved || done ? "Start over" : "Start lab");
     choices.replaceChildren(...(saved
       ? [h("button.primary", { type: "submit", value: "resume" }, "Continue saved lab"), startOver, h("span.muted", {}, `Saved ${clock(saved.time)}`)]
-      : [startOver]));
+      : done
+        ? [h("button.primary", { type: "submit", value: "keep" }, "Keep my progress, start new machines"), startOver,
+          h("span.muted", {}, `${done} task${done === 1 ? "" : "s"} done. The machines start fresh, so work inside them is gone.`)]
+        : [startOver]));
   };
-  name.oninput = refresh;
+  name.oninput = () => { stale = false; refresh(); };
+
+  // Work exported on another computer (transfer.js).
+  const file = h("input", { type: "file", accept: ".cyberlab", hidden: true,
+    onchange: async () => {
+      const chosen = file.files[0];
+      file.value = "";
+      if (!chosen) return;
+      message.textContent = "Reading the file…";
+      try {
+        const got = await transfer.importLab(chosen, id, name.value);
+        name.value = got.student;
+        stale = false;
+        await refresh();
+        message.textContent = got.machines
+          ? `Imported the lab saved ${clock(got.saved)}. Choose “Continue saved lab”.`
+          : "Imported your progress. This file has no saved machines.";
+      } catch (error) {
+        console.error(error);
+        message.textContent = error.message;
+      }
+    } });
 
   const form = h("form", {
     onsubmit: async (event) => {
       event.preventDefault();
-      const resume = event.submitter?.value === "resume";
+      const resume = event.submitter?.value === "resume", keep = event.submitter?.value === "keep";
       store.setStudent(name.value);
       for (const b of choices.querySelectorAll("button")) b.disabled = true;
       try {
@@ -54,8 +82,14 @@ export async function showLab(app, id, data) {
         if (resume) {
           message.textContent = "Opening your saved machines…";
           saved = await store.findMachines(id, name.value);
-          if (saved.version !== image.version) throw new Error("This lab's machines were updated after you saved, so the saved copy cannot be opened. Choose “Start over”.");
+          if (saved.version !== image.version) {
+            stale = true;
+            await refresh();
+            throw new Error("The saved machines cannot be opened here: this lab's machines were updated since, or the lab was saved in a different kind of browser. You can keep your finished tasks and start new machines.");
+          }
           saved = await store.unpackMachines(saved);
+        } else if (keep) {
+          await store.clearMachines(id, name.value);
         } else {
           await store.clearMachines(id, name.value);
           store.clearProgress(id, name.value);
@@ -65,13 +99,16 @@ export async function showLab(app, id, data) {
         console.error(error);
         message.textContent = error.message;
         for (const b of choices.querySelectorAll("button")) b.disabled = false;
+        if (stale) message.textContent = error.message; // refresh made new buttons
       }
     },
   },
     h("label", { htmlFor: "student" }, "Your name"), name,
     h("p.muted", {}, "It goes on your lab report, and some values in the lab depend on it. Use the same name each time."),
     h("label.option", {}, reader, " I use a screen reader: make the terminals read out what they print"),
-    choices, message);
+    choices, message,
+    h("p.muted.move", {}, "Started this lab on another computer? ",
+      h("button.link", { type: "button", onclick: () => file.click() }, "Import the file you exported there"), ".", file));
 
   app.replaceChildren(h("main.home.start", {},
     backLink(),
@@ -339,6 +376,14 @@ function runLab(app, lab, student, image, saved) {
     say("Report downloaded. Turn that file in to your teacher.");
   }
 
+  // One file with the progress and the machines, to continue on another computer (transfer.js).
+  async function exportLab() {
+    await save();
+    const made = await transfer.exportLab(lab.id, student);
+    transfer.download(made.blob, made.name);
+    say("Exported. Open this lab on the other computer and import the file on its first page.", true);
+  }
+
   const leaving = (event) => event.preventDefault();
   window.addEventListener("beforeunload", leaving);
   async function startOver() {
@@ -367,7 +412,7 @@ function runLab(app, lab, student, image, saved) {
   };
   const page = h("main.lab", {},
     h("header.bar", {}, h("a", { href: "./" }, "CyberLab"), h("h1", {}, lab.title), score, status, h("span.space"),
-      h("button", { onclick: save }, "Save"), h("button", { onclick: startOver }, "Start over"), h("button.primary", { onclick: report }, "Download report")),
+      h("button", { onclick: save }, "Save"), h("button", { onclick: exportLab, title: "Save to a file, to continue on another computer" }, "Export"), h("button", { onclick: startOver }, "Start over"), h("button.primary", { onclick: report }, "Download report")),
     h("section.guide", { "aria-label": "Instructions" }, problems, markdown(lab.intro),
       h("details.map", {}, h("summary", {}, "Machines and addresses at the start"),
         h("table", {}, lab.machines.flatMap((m) => m.nics.map((n) =>

@@ -17,6 +17,7 @@ function notes(r) {
   const twins = reports.filter((o) => o !== r && o.session === r.session);
   if (twins.some((o) => o.student.toLowerCase() !== r.student.toLowerCase())) list.push(`Same lab session as ${twins.map((o) => o.student).join(", ")}.`);
   else if (twins.length) list.push("Another report from the same session was added.");
+  if (r.imported) list.push(`Continued from a file on ${new Date(r.imported).toLocaleDateString()} (work moved from another computer).`);
   if (r.earned && !r.commands.length) list.push("No commands were recorded.");
   const toRead = r.tasks.flatMap((t) => t.questions ?? []).filter((q) => q.read && q.answer).length;
   if (toRead) list.push(`${toRead} written answer${toRead === 1 ? "" : "s"} to read.`);

@@ -4,7 +4,7 @@ import { isAutomatic } from "./lab.js";
 
 const KEY = "cyberlab-report-v1";
 
-async function sign(body) {
+export async function sign(body) {
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const bytes = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(JSON.stringify(body))));
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
@@ -14,6 +14,8 @@ export async function makeReport({ student, lab, progress, commands }) {
   const body = {
     student, lab: lab.id, title: lab.title, session: progress.session, values: lab.vars,
     started: progress.started, finished: Date.now(),
+    // Set when the progress came from a file made on another computer (transfer.js).
+    ...(progress.imported && { imported: progress.imported }),
     tasks: lab.tasks.map((task, i) => ({
       title: task.title, points: task.points, attempts: 0, hint: false, passed: null, ...progress.tasks[i],
       // Written questions with what the student wrote; "read" ones are for the teacher to mark.
