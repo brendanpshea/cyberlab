@@ -1,6 +1,6 @@
 # Plan: CyberLab for intro Linux, networking and cybersecurity
 
-Written December 17, 2026. Last updated December 18. The goal is enough labs for about one a week in each of three courses:
+Written December 17, 2026. Last updated December 20. The goal is enough labs for about one a week in each of three courses:
 COMP 1010 Linux Operating System, COMP 1080 Networking Protocols and Analysis, and COMP 2048
 Introduction to Cybersecurity.
 
@@ -22,8 +22,7 @@ Introduction to Cybersecurity.
   [how the work is done now](#closer-to-modern-work).
 - **A faster engine is now the default.** On [unkernel](#unkernel-trial) typical lab commands run
   3 to 20 times faster and a lab is ready in about 5 seconds instead of 15. Since December 18
-  every Alpine lab uses it. A [Debian image for it](#order-of-work) was built on December 19 and
-  waits to be published; until then v86 runs the Debian labs. v86 stays as the fallback for older browsers;
+  every Alpine lab uses it. Since December 20 the [Debian labs use it too](#order-of-work). v86 stays as the fallback for older browsers;
   `&engine=v86` in a lab's address forces it.
 - **Where things stand:** steps 1, 2 and 4 of the [order of work](#order-of-work) are done, and
   all three images (Alpine, Debian, unkernel) were published on December 18. What is left of them
@@ -566,8 +565,8 @@ computing: large scans, RSA key generation, password cracking at scale, and long
     out what they print. Not done: a pass by a person with a real screen reader (NVDA or
     VoiceOver), above all for the terminal.
 
-13. **Debian on the fast engine.** Built and tested on December 19; **not published yet**, so the
-    site still runs Debian labs on v86. Debian 13 for ARM with systemd 257 runs on the same kernel
+13. **Debian on the fast engine.** Built and tested on December 19, **published on December 20**
+    (version `uk-cfe6d8edd9d6`): the site now runs the three Debian labs on unkernel. Debian 13 for ARM with systemd 257 runs on the same kernel
     as the Alpine image, in 128 MB (about 30 MB used after start). Measured here, same labs:
 
     | | v86 (Debian 12) | unkernel (Debian 13) |
@@ -584,9 +583,15 @@ computing: large scans, RSA key generation, password cracking at scale, and long
     the terminal works, saved work continues after a reload, `sudo reboot` comes back in about
     20 s with files and enabled services kept, and **Restart machine** takes 3 s. With the new
     image absent, the page uses the v86 Debian as before. The three labs no longer say "this
-    machine is slow". To do: [publish the image](../tools/unkernel/README.md#debian), run the
-    three labs with their keys (`node tools/test-lab.mjs systemd`), and try one in a real
-    browser. The labs now get Debian 13 instead of 12; the texts name no version.
+    machine is slow".
+
+    On December 20, before publishing, the three labs were run with their answer keys on this
+    image: every task fails at first and passes once solved (`systemd` 31 s, `software-apt` 29 s,
+    `harden-server` 48 s, against 132, 89 and 208 s on v86). One fault was found and fixed:
+    `sudo ufw enable` printed `ERROR: problem running ufw-init`, because this kernel lacks the
+    ip6tables `rt` and `hl` extensions. `harden-server` now sets `IPV6=no` in `/etc/default/ufw`,
+    and so will the next build. The test needs Node 24.20 or newer; with an older Node it quietly
+    uses v86. To do: try one Debian lab in a real browser. The labs now get Debian 13 instead of 12; the texts name no version.
     **Size of the site:** the four images together are about 890 MB, close to the 1 GB limit of
     GitHub Pages. If a later image pushes it over, drop the v86 Debian image (328 MB); old
     browsers would then lose only the three Debian labs.
@@ -595,7 +600,7 @@ computing: large scans, RSA key generation, password cracking at scale, and long
 
 All three images were published from the Windows computer on December 18. These need a person:
 
-0. **Publish the Debian image for unkernel** (step 13 above), then open the `systemd` lab.
+0. **Open a Debian lab in a browser** (for example `systemd`) now that it runs on unkernel.
 0. **Try a lab on unkernel in a browser:** add `&engine=unkernel` to a lab's address.
 1. **Time Debian in Chrome on a classroom computer:** start a two-machine lab with `image: debian`
    and time `systemctl status` and `sudo apt install -y figlet` against the targets in

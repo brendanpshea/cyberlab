@@ -138,6 +138,8 @@ await run(`systemctl enable kw-serve labnet ssh-hostkey 2>&1 | tail -1
 systemctl mask serial-getty@hvc0.service serial-getty@ttyS0.service getty@tty1.service console-getty.service proc-sys-fs-binfmt_misc.automount 2>&1 | tail -1
 systemctl set-default multi-user.target 2>&1 | tail -1
 systemctl disable ssh ufw nftables 2>/dev/null || true
+# The kernel lacks the ip6tables rt and hl extensions, so ufw's IPv6 rules fail: IPv4 only.
+sed -i 's/^IPV6=yes/IPV6=no/' /etc/default/ufw
 systemctl mask apt-daily.timer apt-daily-upgrade.timer man-db.timer e2scrub_all.timer fstrim.timer \\
     systemd-pstore.service systemd-random-seed.service systemd-update-utmp.service e2scrub_reap.service 2>&1 | tail -1
 mkdir -p /etc/systemd/journald.conf.d /etc/systemd/system.conf.d

@@ -68,23 +68,7 @@ the v86 Debian image.
 4. Publish: `node tools/image.mjs publish unkernel-debian`, then commit
    `site/vm/unkernel-debian.json`.
 
-The image built on December 19 (`uk-cfe6d8edd9d6`, 178 MB) is on the temporary branch
-`unkernel-debian-image`, together with its `site/vm/unkernel-debian.json`. To publish it, on a
-signed-in computer (`gh auth login` once), in the repository folder:
-
-```
-git pull
-git fetch origin unkernel-debian-image
-git archive -o build/debian-image.tar origin/unkernel-debian-image site/vm/uk-cfe6d8edd9d6 site/vm/unkernel-debian.json
-tar -xf build/debian-image.tar
-node tools/image.mjs publish unkernel-debian
-git add site/vm/unkernel-debian.json
-git commit -m "Publish the Debian image for unkernel"
-git push
-git push origin --delete unkernel-debian-image
-```
-
-(Make the `build` folder first if it is not there.) From then on Debian labs use the fast engine.
+The image built on December 19 (`uk-cfe6d8edd9d6`, 178 MB) was published on December 20.
 
 How it differs from the Alpine image:
 

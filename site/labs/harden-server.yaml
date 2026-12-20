@@ -19,6 +19,8 @@ machines:
   server:
     ip: 10.0.0.10/24
     setup: |
+      # ufw: IPv4 only (the fast engine's kernel lacks two IPv6 firewall modules, and ufw enable then prints an error)
+      sed -i 's/^IPV6=yes/IPV6=no/' /etc/default/ufw
       # accounts
       for u in {{contractor}} {{intern}} {{ops}}; do
         useradd -m -s /bin/bash $u
