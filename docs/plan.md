@@ -1,6 +1,6 @@
 # Plan: CyberLab for intro Linux, networking and cybersecurity
 
-Written December 17, 2026. Last updated December 20. The goal is enough labs for about one a week in each of three courses:
+Written December 17, 2026. Last updated December 21. The goal is enough labs for about one a week in each of three courses:
 COMP 1010 Linux Operating System, COMP 1080 Networking Protocols and Analysis, and COMP 2048
 Introduction to Cybersecurity.
 
@@ -117,6 +117,37 @@ overlay is possible but is beyond an intro course.
 
 The 14% of the exam on governance and risk is mostly reading, writing and discussion. S12 is the only
 lab for it. AI-related risks are also better handled outside the virtual machines.
+
+### Computing Concepts (Tech+ FC0-U71)
+
+Added December 21. [Computing Concepts](https://github.com/brendanpshea/tech_plus) is the intro
+course for students with no technical background. Its lectures do not depend on CyberLab: each
+has its own widgets and games on the slides. These three labs are optional homework that goes
+further, linked from the reading page of the lecture they follow. They would be a fourth course
+in `site/labs/index.yaml`.
+
+| # | Lab | After lecture | Tech+ objective | Needs |
+|---|---|---|---|---|
+| C1 | `cc-files-and-processes`: move around folders, read a file's extension and permissions, find and stop a runaway process | 8 Files, Processes, and the Command Line | 3.1 | Nothing |
+| C2 | `cc-find-your-address`: on a Windows-style machine, read `ipconfig /all`, ping a neighbor, open its web page, and find the port and protocol in the traffic | 10 How Networks Communicate | 2.8 | Nothing |
+| C3 | `cc-padlock`: visit one site over HTTP, one with a good certificate and one with a faulty one, and read the certificate and the warning | 12 The Web and Your Browser | 3.4, 6.2 | Nothing |
+
+These differ from the other courses' labs:
+
+- **Shorter:** 10 to 15 minutes and three or four tasks. These students have never used a command
+  line, so every command is taught in the task that needs it.
+- **Proof of completion:** Computing Concepts games end with a short completion code that the
+  student hands in. A downloaded report is heavy for optional homework. To decide: add a
+  completion code to CyberLab, or accept the report.
+- **Phones and Chromebooks:** some of these students have no laptop. The labs need a keyboard
+  and a 24 MB download, which is another reason the lectures do not depend on them.
+
+The lectures can also use text captured from these machines (for example the `ipconfig /all`
+output in lecture 10), since that course shows no operating-system screenshots.
+
+Lectures 7, 9, 11, 13 and 14 have no lab: licensing, cabling, internet service types and Wi-Fi
+radio are outside what CyberLab does (see [What this platform will not do](#what-this-platform-will-not-do)).
+The lecture plans are in that repository under `lectures/plans/`.
 
 ## Closer to modern work
 
