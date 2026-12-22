@@ -2,7 +2,7 @@ title: "Ransomware drill: restore from backup and encrypt data at rest"
 course: Security
 level: Intermediate
 minutes: 45
-summary: A file server has been hit by ransomware. Find the last clean backup, restore from it, make a new backup, and protect the backup with an encrypted volume.
+summary: A file server has been hit by ransomware. Find the last clean backup, restore from it, make a new backup, and keep it private in an encrypted volume.
 vars:
   k: { min: 4, max: 6 }
   client: { pick: [harbor, maple, summit, cedar] }
@@ -45,8 +45,8 @@ intro: |
   the company's documents are in `/srv/share`. This morning they all ended in `.locked`.
 
   You will assess the damage, find the last backup that is still clean, restore from it, and
-  make the new backup safe, using **encryption at rest**: data stored on a disk in a form that is
-  unreadable without a secret.
+  make a new backup. Then you keep that backup private with **encryption at rest**: data stored on
+  a disk in a form that is unreadable without a secret.
 
   Some commands need `sudo`, which runs one command as the administrator. Put it at the start of
   the line. Type commands in the terminal of **fileserver**. In an example, a word in CAPITALS is a
@@ -139,7 +139,7 @@ tasks:
 
       A good backup plan is called **3-2-1**: three copies of the data, on two kinds of storage, with
       one copy kept offline or somewhere else. Ransomware encrypts what it can reach, so an offline
-      copy is the one that survives. The next task makes one.
+      copy is the one that survives. This lab has no second place to put one, but a real company needs it.
     check:
       on: fileserver
       run: |
@@ -156,8 +156,14 @@ tasks:
     text: |
       `/dev/sdb` is a spare disk. Turn it into an **encrypted volume** with **LUKS**, the standard
       disk encryption on Linux, and store your backup in it. When the volume is closed, its contents
-      are random-looking data that nobody can read without the passphrase, and malware that runs
-      on the server cannot encrypt a file system that is not open.
+      are random-looking data that nobody can read without the passphrase. So a thief who steals the
+      disk, or malware that copies it, learns nothing about the company.
+
+      Encryption does **not** protect the backup from being destroyed. Malware with administrator
+      rights can still overwrite or format the whole disk, even while the volume is closed, and then
+      the backup is lost. Only a copy that the server cannot reach, such as a disk that is unplugged
+      and put away, survives that. A real company needs both: encryption so that nobody can read the
+      backup, and an offline copy so that nobody can destroy it.
 
       For this drill use exactly the passphrase `{{pass}}`. (A real passphrase must be long and secret.)
 
@@ -190,7 +196,7 @@ tasks:
           - Because a low number makes the disk run slower.
           - Because 1000 iterations is not allowed by the file system.
         answer: Because a low number makes every password guess cheap, so an attacker can try millions quickly.
-      - ask: Would an encrypted volume stop ransomware that runs while the volume is open and mounted? Explain.
+      - ask: What could ransomware with administrator rights do to this backup while the volume is open and mounted, and what could it still do while the volume is closed? What would protect the backup in both cases?
         lines: 4
     check:
       on: fileserver

@@ -133,14 +133,19 @@ tasks:
       sign in to this account any more. Do **not** delete the account or its home folder, because
       the company must keep the files.
 
-      A **login shell** is the program that starts when someone logs in. Three things block the
-      account, and one of them is enough for this task:
+      A **login shell** is the program that starts when someone logs in. Each of these steps closes
+      one way in, so do **all three**:
 
-      - `sudo passwd -l NAME` locks the password (`passwd -S NAME` shows an `L` when it is locked);
-      - `sudo usermod -s /sbin/nologin NAME` sets the shell to one that refuses logins;
-      - emptying the file `/home/NAME/.ssh/authorized_keys` removes the keys.
+      1. `sudo passwd -l NAME` locks the password (`sudo passwd -S NAME` shows an `L` when it is
+         locked). This server then refuses the SSH key too, but many other
+         systems still accept it.
+      2. `sudo usermod -s /sbin/nologin NAME` sets the shell to one that refuses to start a session.
+         The password and the key are still accepted, and on many servers that is enough to use SSH
+         for other things, such as passing traffic through the server to other machines.
+      3. Emptying the file `/home/NAME/.ssh/authorized_keys` removes the keys. The password still
+         works after this step alone.
 
-      For the last one, use the full path with the account's name. A path that starts with `~`
+      For step 3, use the full path with the account's name. A path that starts with `~`
       would be your own home folder. For example, this empties the file of an account `bob`:
 
       ```
@@ -156,12 +161,12 @@ tasks:
         [ -d /home/{{leaver}} ] || { echo "The home folder of {{leaver}} is gone. Keep the files, only block the sign-in."; exit 1; }
         pw=$(awk -F: '$1=="{{leaver}}" {print $2}' /etc/shadow)
         [ -n "$pw" ] || { echo "The account {{leaver}} is missing or has an empty password."; exit 1; }
-        # a locked password also makes sshd refuse key logins
-        case "$pw" in '!'*|'*'*) exit 0;; esac
+        case "$pw" in '!'*|'*'*) ;; *) echo "The password of {{leaver}} is not locked yet."; exit 1;; esac
         sh=$(awk -F: '$1=="{{leaver}}" {print $7}' /etc/passwd)
         keys=$(grep -c '^\(ssh-\|ecdsa-\|sk-\)' /home/{{leaver}}/.ssh/authorized_keys 2>/dev/null)
-        case "$sh" in *nologin|*false) [ "${keys:-0}" = 0 ] && exit 0;; esac
-        echo "{{leaver}} can still sign in: the password works, or the shell and the SSH key can still be used."; exit 1
+        case "$sh" in */nologin|*/false) ;; *) echo "{{leaver}} still has a login shell that starts a session."; exit 1;; esac
+        [ "${keys:-0}" = 0 ] || { echo "There is still an SSH key in the authorized_keys file of {{leaver}}."; exit 1; }
+        exit 0
   - title: Shrink a sudo rule
     text: |
       The help desk account **{{hd}}** can run any command as root without a password. That is
