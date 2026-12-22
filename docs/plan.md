@@ -1,13 +1,56 @@
 # Plan: CyberLab for intro Linux, networking and cybersecurity
 
-Written December 17, 2026. Last updated December 21. The goal is enough labs for about one a week in each of three courses:
+Written December 17, 2026. Last updated December 22. The goal is enough labs for about one a week in each of three courses:
 COMP 1010 Linux Operating System, COMP 1080 Networking Protocols and Analysis, and COMP 2048
 Introduction to Cybersecurity.
 
+## Next: on the local computer
+
+Written December 22 at the end of a cloud session that reviewed the project, fixed what it found and
+pushed everything to `main`. [Step 15](#order-of-work) says what changed. Do these in order, from
+the root of the repository. The commands work in PowerShell and in bash. Tick a box when it is done,
+and delete this section when all of them are.
+
+- [ ] **1. Save the old answer keys, outside the repository.** `cp -r solutions ../solutions-backup`
+- [ ] **2. Get the new code.** `git status` must show no unfinished work first. Then
+      `git switch main` and `git pull`.
+- [ ] **3. Get the new answer keys.** They replace the keys of the 22 labs that changed, and leave
+      the other keys alone. `solutions/` stays ignored by Git.
+
+      ```
+      git fetch origin answer-keys
+      git restore --source=FETCH_HEAD --worktree -- solutions
+      ```
+
+- [ ] **4. Compare with the backup.** The new keys were written from scratch, without the old ones.
+      Copy over any notes and model answers for written questions that are worth keeping. Tasks and
+      questions have changed, so do not copy whole files back.
+- [ ] **5. Delete the branch with the keys,** after checking that `solutions/` holds them. The
+      repository is public, so students can read it: `git push origin --delete answer-keys`.
+      Never add `solutions/` to a commit on any other branch.
+- [ ] **6. Test the 12 labs that the cloud session had no key for:**
+
+      ```
+      node tools/image.mjs get
+      node tools/test-lab.mjs arp dhcp-and-dns file-permissions first-network getting-around scan-and-firewall
+      node tools/test-lab.mjs services-and-logs shell-scripts subnets-and-routing tcp-and-udp text-tools web-request-layers
+      ```
+
+      This needs Node 24.20 or newer. If a lab has no key, write one
+      ([how](writing-labs.md#testing)). If a key fails, find out whether the key or the lab is wrong
+      before changing either. The other 22 passed with their new keys, so `--all` is optional.
+- [ ] **7. Back up `solutions/`** somewhere private. It is not in the repository.
+- [ ] **8. Work through the changed labs in a browser,** first the ones with new tasks:
+      `sniffing-and-ssh` (task 3), `cryptography` (tasks 3, 4 and 6), `passwords` (task 3) and `xss`
+      (tasks 2 and 3). Check the times: `sniffing-and-ssh` is now set to 55 minutes and
+      `cryptography` to 65, so `cryptography` may need two sessions.
+
+After that, go on with [Still to do by hand](#still-to-do-by-hand).
+
 ## Summary
 
-- **The platform can carry most of all three courses.** Nineteen labs are live. This plan lists 22
-  more. 9 of them need nothing but writing.
+- **The platform can carry most of all three courses.** All 34 labs on the site are live. This plan lists
+  13 more, and 12 of them need nothing but writing.
 - **The largest gap is mainstream Linux.** Our machines run Alpine, which has no `apt` and no
   systemd. Linux+ and most employers expect both, so COMP 1010 needs a second, Debian-based
   machine. A Debian 12 machine was tried on December 18 and met all four targets on a development
@@ -103,9 +146,9 @@ overlay is possible but is beyond an intro course.
 | # | Lab | SY0-801 domain | Needs |
 |---|---|---|---|
 | S1 | Scan your server, then lock it down | Operations | Live |
-| S2 | Sniffing passwords, then switching to SSH | Threats | Live |
+| S2 | Sniffing passwords, then switching to SSH and seeing what a sniffer still gets | Threats | Live |
 | S3 | Passwords: hashes, salts, guessing attacks and lockout | Threats | Live |
-| S4 | Cryptography: hashes, signatures, and your own certificate authority | General concepts | Live |
+| S4 | Cryptography: hashes, encryption, key exchange, signatures, and your own certificate authority | General concepts | Live |
 | S5 | Least privilege: audit accounts, sudo rules and file rights, switch to SSH keys, find secrets left in files and in Git history | Operations | Live |
 | S6 | Web flaws: SQL and command injection, then the fix | Threats | Live |
 | S7 | Incident response: rebuild a timeline from logs, contain, recover | Operations | Live |
@@ -577,7 +620,8 @@ computing: large scans, RSA key generation, password cracking at scale, and long
     (teach every command, lists and code blocks); checks and setup were not changed, except that
     the `ospf` checks now answer at once when OSPF is not started (the whole not-done run took
     210 s, now 120 s; the cable task still waits up to 110 s by design). Faults the review found
-    and did not fix, because there is no answer key here to test a change:
+    and did not fix, because there is no answer key here to test a change (on December 22 the
+    `disks` checks were changed to accept both names, and the network of `arp-spoofing` became a switch):
     - `disks`: on unkernel, `lsblk` and `/proc/mdstat` call the practice disk `wdc`, not `sdb`,
       and the `/dev/sdbN` names appear a few seconds after `parted` makes a partition, so a
       student who checks at once is told the partition is missing. `parted` also prints a
@@ -641,12 +685,26 @@ computing: large scans, RSA key generation, password cracking at scale, and long
     Sign-in would replace the typed name. Checks still run in the student's browser, so a
     backend records results and does not prove them.
 
+15. **Review and repair of the whole project.** Done on December 22.
+    - **Site:** bugs fixed, the v86 fallback removed, and a note for browsers that are too old.
+    - **Checks:** those that accepted wrong work, or refused right work, were fixed in `arp-spoofing`,
+      `disks`, `git-config`, `harden-server`, `https-certificates`, `incident-response`,
+      `least-privilege`, `monitoring`, `ospf`, `passwords`, `systemd`, `web-sessions` and `xss`.
+    - **New tasks:** capture an SSH session (`sniffing-and-ssh`); encoding or encryption, encrypt with a
+      passphrase, and key exchange (`cryptography`); crack a salted hash (`passwords`, in place of
+      "Add a salt").
+    - **Questions and commands:** 21 multiple-choice questions now ask students to apply an idea, not to
+      repeat the text. Commands that could be pasted without thinking now have to be adapted (`xss`,
+      `arp-spoofing`, `intrusion-detection`). Keep to this in new labs.
+    - **Course order:** `git-config` now follows `shell-scripts` in the Linux course.
+    - **Tests:** the 22 labs that changed have new answer keys, and pass with at least three student names. The other
+      12 had no key in that session: see [Next](#next-on-the-local-computer).
+
 ### Still to do by hand
 
 All three images were published from the Windows computer on December 18. These need a person:
 
 0. **Open a Debian lab in a browser** (for example `systemd`) now that it runs on unkernel.
-0. **Try a lab on unkernel in a browser:** add `&engine=unkernel` to a lab's address.
 1. **Time Debian in Chrome on a classroom computer:** start a two-machine lab with `image: debian`
    and time `systemctl status` and `sudo apt install -y figlet` against the targets in
    [Debian trial](#debian-trial).
