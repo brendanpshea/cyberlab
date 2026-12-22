@@ -78,6 +78,7 @@ In short, after a build:
 
 ```
 node tools/image.mjs publish unkernel          # or unkernel-debian; needs: gh auth login
+node tools/first-pieces.mjs                    # which pieces the page fetches early
 ```
 
 Then commit `site/vm/unkernel.json` or `site/vm/unkernel-debian.json`, which tell the site which

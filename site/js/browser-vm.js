@@ -33,7 +33,7 @@ export function loadImage(name = "alpine", onProgress) {
     if (TOO_OLD) throw new Error(TOO_OLD);
     const response = await fetch(new URL(`../vm/${name === "alpine" ? "unkernel" : `unkernel-${name}`}.json`, import.meta.url), { cache: "no-cache" });
     if (!response.ok) throw new Error(`The ${name} machine image is missing (site/vm).`);
-    const { version } = await response.json();
+    const { version, first = {} } = await response.json();
     const base = new URL(`../vm/${version}/`, import.meta.url).href;
     const disk = await fetch(`${base}disk.json`).then((r) => { if (!r.ok) throw new Error(`Could not download the machine image (${r.status})`); return r.json(); });
     // Each file is downloaded once and kept by the browser (keep.js), also for the next visit.
@@ -45,6 +45,11 @@ export function loadImage(name = "alpine", onProgress) {
       onProgress?.(all.reduce((sum, p) => sum + p[0], 0), all.every((p) => p[1]) ? all.reduce((sum, p) => sum + p[1], 0) : 0);
     }));
     const get = (file) => kept(version, base + file, withProgress);
+    // The pieces that every lab reads as it starts (tools/first-pieces.mjs). A machine asks for one at
+    // a time, so fetch them together before it does. A machine that needs one sooner shares the download.
+    const queue = Object.entries(first).flatMap(([folder, pieces]) => pieces.map((i) => `${base}${folder}/${i}.bin`));
+    const early = async () => { for (let url; (url = queue.shift());) await kept(version, url); };
+    for (let n = 0; n < 8; n++) early().catch(() => {}); // the machine fetches what is missing, and reports a failure
     const [kernel, state, distro] = await Promise.all([
       // The kernel is compiled once and shared by every machine; the disk is fetched piece by piece.
       get("engine/unkernel.wasm").then((r) => r.arrayBuffer()).then((b) => WebAssembly.compile(b)),

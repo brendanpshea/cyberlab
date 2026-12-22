@@ -164,6 +164,9 @@ export function configureScript(lab, machine) {
     machine.dns ? `echo nameserver ${machine.dns} > /etc/resolv.conf` : "echo options timeout:1 attempts:1 > /etc/resolv.conf",
     machine.forward ? "echo net.ipv4.ip_forward=1 > /etc/sysctl.d/90-lab.conf; sysctl -qw net.ipv4.ip_forward=1" : "",
     "labnet",
+    // The network programs wait until a new IPv6 address has proved to be unique, about a second
+    // for each card. Addresses in a lab are unique by design, so skip that test.
+    "for f in /proc/sys/net/ipv6/conf/*/dad_transmits; do [ ! -e $f ] || echo 0 > $f; done",
     "ifup -a",
   ].join("\n");
 }

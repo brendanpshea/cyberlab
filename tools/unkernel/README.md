@@ -48,7 +48,8 @@ commit `580e63d`.
 5. Pack: `UNKERNEL=<checkout> node tools/unkernel/pack.mjs build/unkernel/lab.img <alpine.erofs>`.
 6. Test: `UNKERNEL=<checkout> node tools/test-lab.mjs --engine unkernel --all`, then `npm start`
    and open a lab with `&engine=unkernel`.
-7. Publish, when it is to go live: `node tools/image.mjs publish unkernel`, then commit
+7. Publish, when it is to go live: `node tools/image.mjs publish unkernel`, then
+   `node tools/first-pieces.mjs` (finds the pieces that the page should fetch early), then commit
    `site/vm/unkernel.json`. Do not commit that file before the image is published: the site's
    deploy downloads every image that a `site/vm/*.json` names.
 
@@ -64,7 +65,7 @@ The same kernel and engine run Debian 13 with systemd. The site and the tester u
    The base system is 78 MB, so it is stored in pieces (`base/N.bin`) and a machine fetches only
    the pieces it reads.
 3. Test: `node tools/test-lab.mjs systemd`, then a Debian lab in the browser.
-4. Publish: `node tools/image.mjs publish unkernel-debian`, then commit
+4. Publish: `node tools/image.mjs publish unkernel-debian`, then `node tools/first-pieces.mjs`, then commit
    `site/vm/unkernel-debian.json`.
 
 The image built on December 19 (`uk-cfe6d8edd9d6`, 178 MB) was published on December 20 from a

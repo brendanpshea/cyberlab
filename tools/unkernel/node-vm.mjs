@@ -36,11 +36,14 @@ const entry = process.env.UNKERNEL
 if (!entry) throw new Error(process.env.UNKERNEL ? `No unkernel engine found in ${process.env.UNKERNEL}` : "The unkernel image is not here yet. Run: npm run image");
 export const sdk = await import(pathToFileURL(entry).href);
 
+// The pieces that machines have read so far, for tools/first-pieces.mjs.
+export const piecesRead = { disk: new Set(), base: new Set() };
+
 // The packed image in `dir`, opened the same way as in the web page.
 export async function packedParts(dir, version) {
   const info = { ...JSON.parse(fs.readFileSync(path.join(dir, "disk.json"), "utf8")), identity: version };
   const baseName = info.base ?? "alpine.erofs";
-  const piece = (folder) => async (i) => new Uint8Array(zlib.gunzipSync(fs.readFileSync(path.join(dir, folder, `${i}.bin`))));
+  const piece = (folder) => async (i) => { piecesRead[folder].add(i); return new Uint8Array(zlib.gunzipSync(fs.readFileSync(path.join(dir, folder, `${i}.bin`)))); };
   // A big base system is stored in pieces, like the disk; a small one as one file.
   let distro;
   if (info.basePieces) distro = () => new sdk.BaseDisk({ ...chunkedBase({ ...info.basePieces, identity: baseName }, piece("base")), identity: baseName });
