@@ -1,0 +1,23 @@
+- - { on: admin, run: "printf '22\n23\n80\n{{port}}\n' > open-ports.txt" }
+- - { on: server, run: "echo {{svc}} > forgotten.txt" }
+- - { on: server, run: "sudo rc-service {{svc}} stop; sudo rc-update del {{svc}} default" }
+- - on: server
+    run: |
+      cat > /tmp/fw.nft <<'EOT'
+      flush ruleset
+      table inet filter {
+        chain input {
+          type filter hook input priority 0; policy drop;
+          iif lo accept
+          ct state established,related accept
+          ip saddr 10.0.0.5 tcp dport 22 accept
+          tcp dport 80 accept
+        }
+      }
+      EOT
+      sudo nft -f /tmp/fw.nft
+- - on: server
+    run: |
+      sudo cp /tmp/fw.nft /etc/nftables.nft
+      sudo rc-update add nftables boot
+- - { on: admin, run: "printf '22\n80\n' > after-ports.txt" }

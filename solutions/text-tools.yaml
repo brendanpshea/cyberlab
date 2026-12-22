@@ -1,0 +1,6 @@
+- - { on: server, run: "awk '$(NF-1)==500' /var/log/shop/access.log > ~/errors.log" }
+- - { on: server, run: "grep -c 'Failed password for {{user}} from' /var/log/shop/auth.log > ~/count.txt" }
+- - { on: server, run: "awk '{print $1}' /var/log/shop/access.log | sort | uniq -c | sort -rn | head -3 > ~/top3.txt" }
+- - { on: server, run: "awk '$(NF-1)==200 {t+=$NF} END {print t}' /var/log/shop/access.log > ~/bytes.txt" }
+- - { on: server, run: "sed -e '/^#/d' -e '/^$/d' -e 's/db-old\\.example\\.net/{{newhost}}/g' /etc/shop/shop.conf > ~/shop.conf" }
+- - { on: server, run: "grep 'Failed password' /var/log/shop/auth.log | awk '{print $9}' | sort | uniq -c | sort -rn | awk '{print $2\",\"$1}' > ~/report.csv" }

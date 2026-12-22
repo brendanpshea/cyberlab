@@ -1,0 +1,47 @@
+# Answer key for forensics.
+- - on: analyst
+    run: |
+      mkdir -p ~/case
+      sha256sum /evidence/usb.img | cut -d' ' -f1 > ~/case/hash.txt
+- - on: analyst
+    run: |
+      cp /evidence/usb.img ~/case/work.img
+      chmod a-w ~/case/work.img
+      sha256sum ~/case/work.img
+  - answers:
+      - A mistake as root could still change it, and then no untouched original is left to compare with.
+- - { on: analyst, run: "fls -r ~/case/work.img" }
+  - answers: ["{{visible}}", "3"]
+- - on: analyst
+    run: |
+      mkdir -p ~/case/recovered
+      i=0
+      for ino in $(fls -r -d ~/case/work.img | awk '$2 == "*" && !/\$/ { sub(":", "", $3); print $3 }'); do
+        i=$((i+1))
+        icat ~/case/work.img "$ino" > ~/case/recovered/file$i.txt
+      done
+      cat ~/case/recovered/*
+  - answers:
+      - "{{acct}}"
+      - "{{person}}"
+      - Pieces of the film or nothing useful, because the film was written over the old data.
+- - on: analyst
+    run: |
+      cat /evidence/seizure-form.txt
+      h=$(cat ~/case/hash.txt)
+      {
+        echo "Case number: {{case}}"
+        echo "SHA-256 of original image: $h"
+        echo "$(date) | student | hashed the original image"
+        echo "$(date) | student | copied it to work.img and removed write permission"
+        echo "$(date) | student | listed the files with fls"
+        echo "$(date) | student | recovered the deleted files with icat"
+      } > ~/case/custody.txt
+      echo "$h  /evidence/usb.img" | sha256sum -c
+  - answers:
+      - Times and flags on the file system could change, so the hash would no longer match.
+      - >-
+        The SHA-256 hash taken before any work is written in the custody log, and the original image
+        still has that hash, so it has not changed. I worked only on a read-only copy with the same
+        hash, and the log shows who did what and when. Anyone can repeat the recovery from the
+        original and get the same files.

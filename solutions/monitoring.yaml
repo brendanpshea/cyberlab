@@ -1,0 +1,43 @@
+# Answer key for monitoring.
+- - on: collector
+    run: |
+      sudo rc-service syslog stop
+      printf 'module(load="imudp")\ninput(type="imudp" port="514")\n' | sudo tee /etc/rsyslog.d/listen.conf
+      sudo rc-service rsyslog start
+      sleep 2
+- - on: web
+    run: |
+      sudo rc-service syslog stop
+      echo '*.* @10.{{n}}.0.10:514' | sudo tee /etc/rsyslog.d/forward.conf
+      sudo rc-service rsyslog start
+      sleep 2
+      logger -t shop "order {{tag}} placed"
+- - on: web
+    run: |
+      printf 'rocommunity {{comm}} 10.{{n}}.0.0/24\nsyslocation {{loc}}\n' | sudo tee /etc/snmp/snmpd.conf
+      sudo rc-service snmpd start
+      sleep 2
+  - on: collector
+    run: snmpget -v2c -c {{comm}} 10.{{n}}.0.20 sysLocation.0
+- - on: collector
+    run: |
+      snmpwalk -v2c -c {{comm}} 10.{{n}}.0.20 ifDescr
+      snmpget -v2c -c {{comm}} 10.{{n}}.0.20 sysName.0
+  - answers: ["2", web, Somebody uploads large files to web.]
+- - on: collector
+    run: iperf3 -s -D </dev/null >/dev/null 2>&1
+  - on: web
+    run: |
+      sleep 1
+      iperf3 -c 10.{{n}}.0.10 -t 5 -f m | tee iperf.out
+      awk '/sender/ { for (i = 2; i <= NF; i++) if ($i == "Mbits/sec") print $(i-1) }' iperf.out > baseline.txt
+      cat baseline.txt
+- - answers:
+      - >-
+        Today's number shows what is normal for this link, so a third of it is clearly a fault and not
+        just a slow network. I would first check what changed: interface counters (SNMP) for unusual
+        traffic, the logs on the collector for errors, and the cable, card speed and settings on the
+        path, then run the test again.
+      - >-
+        The copy on the collector survives if the web server crashes, its disk fails or an attacker
+        deletes its logs, and the logs of all servers can be read and compared in one place.

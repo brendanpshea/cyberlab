@@ -1,0 +1,50 @@
+# Answer key for ransomware-drill.
+- - on: fileserver
+    run: |
+      find /srv/share -name '*.locked' | wc -l
+      cat /srv/share/README_RESTORE.txt
+  - answers:
+      - "{{k}}"
+      - Disconnect the server from the network and the backup disk from the server.
+- - on: fileserver
+    run: |
+      cd /srv/backup
+      for d in wed tue mon; do
+        if ! tar -tzf backup-$d.tar.gz | grep -q locked; then echo backup-$d.tar.gz > ~/clean-backup.txt; break; fi
+      done
+      cat ~/clean-backup.txt
+- - on: fileserver
+    run: |
+      sudo find /srv/share -name '*.locked' -delete
+      sudo rm /srv/share/README_RESTORE.txt
+      sudo tar -xzf /srv/backup/$(cat ~/clean-backup.txt) -C /srv/share
+      find /srv/share -type f
+  - answers:
+      - >-
+        Back up more often (for example every few hours, not once a day), and keep copies that the
+        attacker cannot reach, offline or somewhere else, and test that they can be restored.
+- - on: fileserver
+    run: |
+      tar -czf ~/share-backup.tar.gz -C /srv/share .
+      cd ~ && sha256sum share-backup.tar.gz > share-backup.sha256
+      sha256sum -c share-backup.sha256
+- - on: fileserver
+    timeout: 180
+    run: |
+      set -e
+      # -q and --key-file - replace typing YES and the passphrase at the prompts
+      printf %s '{{pass}}' | sudo cryptsetup luksFormat -q --pbkdf pbkdf2 --pbkdf-force-iterations 1000 --key-file - /dev/sdb
+      printf %s '{{pass}}' | sudo cryptsetup open --key-file - /dev/sdb {{vol}}
+      sudo mkfs.ext4 -q /dev/mapper/{{vol}}
+      sudo mkdir -p /mnt/{{vol}}
+      sudo mount /dev/mapper/{{vol}} /mnt/{{vol}}
+      sudo cp ~/share-backup.tar.gz /mnt/{{vol}}
+      sudo umount /mnt/{{vol}}
+      sudo cryptsetup close {{vol}}
+  - answers:
+      - About 28 hours
+      - >-
+        While the volume is open, ransomware can encrypt or delete the files in it. While it is closed
+        it cannot read or change single files, but it can still overwrite or format the whole disk.
+        Only a copy that the server cannot reach, such as an unplugged disk kept offline or somewhere
+        else, protects the backup in both cases.

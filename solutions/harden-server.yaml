@@ -1,0 +1,59 @@
+# Answer key for harden-server.
+- - on: server
+    run: |
+      echo 'minlen = {{minlen}}' | sudo tee -a /etc/security/pwquality.conf
+- - on: server
+    run: |
+      sudo chage -M {{days}} -W 7 {{contractor}}
+      sudo chage -l {{contractor}}
+  - answers:
+      - The same password was found in a list that leaked from another web site.
+- - on: server
+    timeout: 90
+    run: |
+      sudo deluser {{intern}} sudo
+      echo '{{ops}} ALL=(root) NOPASSWD: /usr/bin/systemctl restart ssh' | sudo tee /etc/sudoers.d/90-{{ops}}
+      sudo visudo -c
+      sudo -l -U {{ops}}
+- - on: admin
+    timeout: 150
+    run: |
+      ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519
+      printf '#!/bin/sh\necho student\n' > ~/askpass.sh
+      chmod 700 ~/askpass.sh
+      SSH_ASKPASS=$HOME/askpass.sh SSH_ASKPASS_REQUIRE=force ssh-copy-id -o StrictHostKeyChecking=accept-new student@10.0.0.10 </dev/null
+      rm ~/askpass.sh
+      ssh -o BatchMode=yes student@10.0.0.10 whoami
+  - answers:
+      - The file id_ed25519.pub
+- - on: server
+    timeout: 120
+    run: |
+      printf '%s\n' 'HostKey /etc/ssh/ssh_host_ed25519_key' 'PermitRootLogin no' \
+        'PasswordAuthentication no' 'MaxAuthTries {{tries}}' | sudo tee /etc/ssh/sshd_config.d/lab.conf
+      sudo sshd -t
+      sudo systemctl restart ssh
+      sudo passwd -l root
+      sleep 3
+      sudo sshd -T | grep -i -e permitroot -e passwordauth -e maxauth
+  - on: admin
+    timeout: 60
+    run: ssh -o BatchMode=yes student@10.0.0.10 whoami
+  - answers:
+      - Every Linux system has a root account, so an attacker already knows the name and only has to guess or steal one secret to get full control. Signing in as an ordinary user and then using sudo needs more, limits the rights in use, and records in the logs which person did what.
+- - on: server
+    timeout: 150
+    run: |
+      sudo ufw default deny incoming
+      sudo ufw allow 22/tcp
+      sudo ufw allow {{web}}/tcp
+      echo y | sudo ufw enable
+      sudo ufw status verbose
+  - on: admin
+    timeout: 60
+    run: |
+      nc -zv -w3 10.0.0.10 22
+      nc -zv -w3 10.0.0.10 {{web}}
+      ! nc -zv -w3 10.0.0.10 {{old}}
+  - answers:
+      - With deny by default, a service that you forgot about or one that is installed later is closed until you decide to open it. With allow by default you must know about every risky port in advance, and anything you miss stays open.

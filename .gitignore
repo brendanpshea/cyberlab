@@ -4,5 +4,3 @@ build/
 # Machine images are stored in GitHub releases; see tools/image.mjs.
 site/vm/*/
 
-# Answer keys. Ignored so they are never published by accident; see docs/writing-labs.md.
-solutions/

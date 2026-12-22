@@ -1,0 +1,7 @@
+- - { on: server, run: "mkdir -p ~/projects/{{project}}/notes && touch ~/projects/{{project}}/notes/todo.txt" }
+- - { on: server, run: "cp /usr/share/lab/templates/handbook-v3.txt ~/projects/{{project}}/handbook.txt" }
+- - { on: server, run: "find /srv/archive -name '{{target}}.conf' > ~/found.txt" }
+- - { on: server, run: "cat /opt/{{dept}}/.access-code > ~/hidden.txt" }
+- - { on: server, run: "find /var/lab/reports -size +1M > ~/biggest.txt" }
+- - { on: server, run: "ls -t /var/lab/reports | tail -n1 > ~/oldest.txt" }
+- - { on: server, run: "ln -s /var/log ~/logs" }

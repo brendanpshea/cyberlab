@@ -1,0 +1,4 @@
+# One entry per task, in order. Steps run as the student.
+- - { on: client, run: "sudo ip addr add 10.0.0.{{octet}}/24 dev eth0 && sudo ip link set eth0 up" }
+- []
+- - { on: server, run: "mkdir -p site && echo hello > site/index.html && cd site && httpd -p 8080" }

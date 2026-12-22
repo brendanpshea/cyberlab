@@ -1,0 +1,6 @@
+- - { on: box, run: "sudo adduser -D {{user}}" }
+- - { on: box, run: "sudo addgroup {{group}} && sudo adduser {{user}} {{group}}" }
+- - { on: box, run: "sudo mkdir /srv/{{project}} && sudo chgrp {{group}} /srv/{{project}} && sudo chmod 770 /srv/{{project}}" }
+- - { on: box, run: "sudo chmod g+s /srv/{{project}} && sudo -u {{user}} touch /srv/{{project}}/welcome.txt" }
+- - { on: box, run: "chmod 744 ~/backup.sh" }
+- - { on: box, run: "sudo chmod 640 /srv/archive/q3/payroll-{{tag}}.csv" }

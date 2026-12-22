@@ -1,0 +1,41 @@
+# Answer key for systemd.
+- - on: server
+    timeout: 120
+    run: |
+      sudo sed -i 's|{{svc}}\.shh|{{svc}}.sh|' /etc/systemd/system/{{svc}}.service
+      sudo systemctl daemon-reload
+      sudo systemctl start {{svc}}
+      sleep 6
+      sudo systemctl status {{svc}} --no-pager
+- - on: server
+    timeout: 90
+    run: sudo systemctl enable {{svc}} && systemctl is-enabled {{svc}}
+- - on: server
+    timeout: 120
+    run: |
+      printf '%s\n' '[Unit]' 'Description=The {{mine}} service' '' '[Service]' \
+        'ExecStart=/usr/local/bin/{{mine}}.sh' 'Restart=on-failure' '' '[Install]' 'WantedBy=multi-user.target' |
+        sudo tee /etc/systemd/system/{{mine}}.service
+      sudo systemctl daemon-reload
+      sudo systemctl enable --now {{mine}}
+      sleep 2
+      systemctl status {{mine}} --no-pager
+- - on: server
+    timeout: 150
+    run: |
+      printf '%s\n' '[Unit]' 'Description=Run {{job}}' '' '[Service]' 'Type=oneshot' \
+        'ExecStart=/opt/jobs/{{job}}.sh' | sudo tee /etc/systemd/system/{{job}}.service
+      printf '%s\n' '[Unit]' 'Description=Run {{job}} every day' '' '[Timer]' \
+        'OnCalendar=*-*-* {{hour}}:{{minute}}:00' '' '[Install]' 'WantedBy=timers.target' |
+        sudo tee /etc/systemd/system/{{job}}.timer
+      sudo systemctl daemon-reload
+      sudo systemctl enable --now {{job}}.timer
+      sudo systemctl start {{job}}.service
+      cat /var/log/{{job}}.log
+- - on: server
+    timeout: 60
+    run: sudo journalctl -t webshop -p err --no-pager
+  - answers:
+      - "10.9.{{a}}.{{b}}"
+      - "5"
+      - sudo journalctl -b -p warning

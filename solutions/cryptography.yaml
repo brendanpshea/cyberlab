@@ -1,0 +1,56 @@
+# Answer key for cryptography.
+- - on: workstation
+    run: |
+      cd /srv/downloads
+      sha256sum -c SHA256SUMS 2>/dev/null | grep FAILED | cut -d: -f1 > /home/student/tampered.txt
+- - on: workstation
+    run: |
+      cd /srv/vendor
+      : > /home/student/genuine.txt
+      for n in 1 2 3; do
+        openssl dgst -sha256 -verify vendor.pub -signature notice-$n.sig notice-$n.txt 2>/dev/null | grep -q 'Verified OK' && echo "notice-$n.txt" > /home/student/genuine.txt
+      done
+- - on: workstation
+    run: |
+      cd /srv/mail
+      for f in memo-1.txt memo-2.txt; do
+        d=$(base64 -d "$f" 2>/dev/null)
+        echo "$d" | grep -qi 'back door' && echo "$d" | sed -n 's/.*code of the back door is \(.*\)\./\1/p' > /home/student/door.txt
+      done
+- - on: workstation
+    run: |
+      cd /home/student
+      openssl enc -aes-256-cbc -pbkdf2 -pass pass:{{word}}-{{tag}} -in report.txt -out report.enc
+      openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:{{word}}-{{tag}} -in /srv/mail/reply.enc -out reply.txt
+      openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:wrongpass -in /srv/mail/reply.enc -out wrong.txt 2>/dev/null
+  - answers: ["Somebody who knows the passphrase made the file, but not who."]
+- - on: workstation
+    run: |
+      mkdir -p /home/student/keys
+      openssl ecparam -name prime256v1 -genkey -noout -out /home/student/keys/me.key
+      chmod 600 /home/student/keys/me.key
+      openssl pkey -in /home/student/keys/me.key -pubout -out /home/student/keys/me.pub
+- - on: workstation
+    run: |
+      cd /home/student
+      openssl pkeyutl -derive -inkey keys/me.key -peerkey /srv/robin/robin.pub | sha256sum | cut -d' ' -f1 > keys/shared.txt
+      openssl enc -aes-256-cbc -pbkdf2 -pass file:keys/shared.txt -in report.txt -out for-robin.enc
+  - answers: ["Either me.key or robin.key"]
+- - on: workstation
+    run: |
+      cd /home/student
+      openssl dgst -sha256 -sign keys/me.key -out report.sig report.txt
+  - answers: ["The report was signed with the key that belongs to that public key, but not whose key it is."]
+- - on: workstation
+    run: |
+      mkdir -p /home/student/ca
+      cd /home/student/ca
+      openssl ecparam -name prime256v1 -genkey -noout -out ca.key
+      openssl req -x509 -new -key ca.key -subj "/CN={{org}} Root CA" -days 400 -addext basicConstraints=critical,CA:TRUE -out ca.crt
+- - on: workstation
+    run: |
+      cd /home/student/ca
+      openssl ecparam -name prime256v1 -genkey -noout -out server.key
+      openssl req -new -key server.key -subj "/CN={{host}}.lab" -out server.csr
+      openssl x509 -req -in server.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 90 -out server.crt
+  - answers: [[server.key, server.crt]]

@@ -1,0 +1,6 @@
+- - { on: server, as: root, run: "echo 'dhcp-range=192.168.{{n}}.{{lo}},192.168.{{n}}.{{hi}},12h' >> /etc/dnsmasq.conf; rc-service dnsmasq start" }
+- - { on: pc1, run: "sudo ip link set eth0 up; sudo udhcpc -i eth0 -n -q" }
+- - { on: server, as: root, run: "printf 'address=/printer.{{zone}}/192.168.{{n}}.{{printer}}\nhost-record=server.{{zone}},192.168.{{n}}.1\n' >> /etc/dnsmasq.conf; rc-service dnsmasq restart" }
+- - { on: pc1, run: "echo nameserver 192.168.{{n}}.1 | sudo tee /etc/resolv.conf" }
+- - { on: server, as: root, run: "echo 'dhcp-host=02:00:00:00:00:03,192.168.{{n}}.{{fixed}}' >> /etc/dnsmasq.conf; rc-service dnsmasq restart" }
+  - { on: pc2, run: "sudo ip link set eth0 up; sudo udhcpc -i eth0 -n -q" }

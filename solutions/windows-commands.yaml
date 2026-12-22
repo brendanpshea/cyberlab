@@ -1,0 +1,68 @@
+# Answer key for windows-commands.
+- - on: pc
+    run: |
+      ipconfig /all | tr -d '\r' | tee all.txt
+      v() { grep -m1 "$1" all.txt | sed 's/^[^:]*: *//; s/(.*//; s/ *$//'; }
+      {
+        echo "address=$(v 'IPv4 Address')"
+        echo "mask=$(v 'Subnet Mask')"
+        echo "gateway=$(v 'Default Gateway')"
+        echo "mac=$(v 'Physical Address')"
+      } > pc-info.txt
+      cat pc-info.txt
+- - on: pc
+    timeout: 120
+    run: |
+      ping -n 2 192.168.{{a}}.1
+      ping -n 2 172.16.{{b}}.{{s}} | tee ping.txt
+      sed -n 's/.*TTL=\([0-9]*\).*/\1/p' ping.txt | head -1 > ttl.txt
+      ping -n 1 192.168.{{a}}.{{u}}
+      ping -n 1 172.16.{{b}}.{{q}}
+      cat ttl.txt
+  - answers:
+      - "1"
+      - "{{ttl}}"
+      - 192.168.{{a}}.{{u}}
+      - A firewall drops the ping without an answer.
+- - on: pc
+    timeout: 120
+    run: |
+      tracert -d 172.16.{{b}}.{{s}} > trace.txt
+      cat trace.txt
+  - answers: ["1"]
+- - on: pc
+    run: |
+      a=$(nslookup {{host}}.{{zone}} | tr -d '\r' | awk '/^Name:/ { f = 1 } f && /^Address:/ { print $2; exit }')
+      n=$(nslookup 192.168.{{a}}.{{d}} | tr -d '\r' | awk '/^Name:/ { print $2; exit }')
+      printf 'address=%s\nname=%s\n' "$a" "$n" > lookup.txt
+      cat lookup.txt
+- - on: pc
+    run: |
+      ping -n 1 192.168.{{a}}.1
+      arp -a | tr -d '\r' | awk '$1 == "192.168.{{a}}.1" { print $2 }' > gateway-mac.txt
+      cat gateway-mac.txt
+  - answers:
+      - getmac
+      - The server is on another network, so pc only needs the MAC address of the gateway.
+- - on: laptop
+    timeout: 120
+    run: |
+      ipconfig /all
+      ping -n 2 172.16.{{b}}.{{s}}
+      nslookup {{host}}.{{zone}}
+      # this student's fault is: {{fault}}
+      if [ {{fault}} = gateway ]; then
+        netsh interface ip set address "Ethernet" static 192.168.{{a}}.{{l}} 255.255.255.0 192.168.{{a}}.1
+      else
+        netsh interface ip set dns "Ethernet" static 192.168.{{a}}.1
+      fi
+      ping -n 2 172.16.{{b}}.{{s}}
+      nslookup {{host}}.{{zone}}
+- - answers:
+      - ipconfig /all
+      - ping -n 3 ADDRESS
+      - tracert
+      - The DNS server
+      - >-
+        Machines on the same network are reached directly, but every address outside it is sent to the
+        default gateway. If that setting is missing or wrong, packets for other networks have nowhere to go.

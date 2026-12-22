@@ -1,0 +1,44 @@
+# Answer key for ospf.
+- - on: r1
+    timeout: 150
+    run: |
+      sudo sed -i 's/^ospfd=no/ospfd=yes/' /etc/frr/daemons
+      printf 'router ospf\n ospf router-id {{n}}.0.0.1\n network 10.{{n}}.1.0/24 area 0\n network 10.{{n}}.12.0/24 area 0\n network 10.{{n}}.13.0/24 area 0\n' | sudo tee -a /etc/frr/frr.conf
+      sudo rc-service frr start </dev/null >/tmp/frr-start.log 2>&1
+      sleep 5
+      sudo vtysh -c 'show ip ospf'
+- - on: r2
+    timeout: 150
+    run: |
+      sudo sed -i 's/^ospfd=no/ospfd=yes/' /etc/frr/daemons
+      printf 'router ospf\n ospf router-id {{n}}.0.0.2\n network 10.{{n}}.12.0/24 area 0\n network 10.{{n}}.23.0/24 area 0\n' | sudo tee -a /etc/frr/frr.conf
+      sudo rc-service frr start </dev/null >/tmp/frr-start.log 2>&1
+  - on: r3
+    timeout: 150
+    run: |
+      sudo sed -i 's/^ospfd=no/ospfd=yes/' /etc/frr/daemons
+      printf 'router ospf\n ospf router-id {{n}}.0.0.3\n network 10.{{n}}.13.0/24 area 0\n network 10.{{n}}.23.0/24 area 0\n network 10.{{n}}.3.0/24 area 0\n' | sudo tee -a /etc/frr/frr.conf
+      sudo rc-service frr start </dev/null >/tmp/frr-start.log 2>&1
+      sleep 45
+      sudo vtysh -c 'show ip ospf neighbor'
+- - on: pc
+    run: |
+      sleep 5
+      ping -c 3 10.{{n}}.3.1
+- - { on: pc, run: "traceroute -n 10.{{n}}.3.1" }
+  - answers: ["2", "10.{{n}}.1.1"]
+  # r1's cards are eth0 (lan1), eth1 (link to r2), eth2 (link to r3, address .13.1)
+- - { on: r1, run: "ip -br addr" }
+  - { unplug: "r1 eth2" }
+  - on: pc
+    timeout: 90
+    run: |
+      sleep 50
+      traceroute -n 10.{{n}}.3.1
+- - answers:
+      - "40"
+      - "3"
+      - >-
+        r1 stopped hearing hello messages from r3, declared that neighbour dead after the dead interval,
+        and the routers worked out new paths through r2 by themselves. A static route would still point
+        at the broken link until someone typed a new one by hand.

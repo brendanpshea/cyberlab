@@ -68,7 +68,7 @@ Push to a GitHub repository, then choose **Settings > Pages > Source: GitHub Act
 | `site/vendor/` | Libraries copied by `npm run vendor` |
 | `image/` | Recipe for the machine image |
 | `tools/` | Local server, lab tester, image tools |
-| `solutions/` | Answer keys for the lab tester. Not in git. |
+| `solutions/` | Answer keys for the lab tester. Public, like the checks. |
 
 ## Change the machines
 

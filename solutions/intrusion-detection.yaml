@@ -1,0 +1,33 @@
+# Answer key for intrusion-detection.
+- - on: sensor
+    run: |
+      echo "alert http any any -> 10.0.0.10 80 (msg:\"LAB-{{tag}} probe\"; http.uri; content:\"/{{area}}\"; sid:1000001; rev:1;)" \
+        | sudo tee -a /var/lib/suricata/rules/suricata.rules >/dev/null
+      sudo ids-restart
+    timeout: 90
+- - on: attacker
+    run: |
+      curl -s -m 5 "http://10.0.0.10/{{area}}/" >/dev/null 2>&1 || true
+      curl -s -m 5 "http://10.0.0.10/other" >/dev/null 2>&1 || true
+  - on: sensor
+    run: sleep 5; sudo cat /var/log/suricata/fast.log
+- - answers:
+      - "10.0.0.{{o}}"
+      - "The office machine is running its own harmless health check, asking the intranet every few seconds whether the /{{area}}/status page is up. It is not an attack: it is a false positive, an alert raised for perfectly normal, harmless behaviour."
+      - A false negative
+- - on: sensor
+    run: |
+      sudo sed -i "s/alert http any any -> 10.0.0.10 80/alert http !10.0.0.{{o}} any -> 10.0.0.10 80/" /var/lib/suricata/rules/suricata.rules
+      sudo ids-restart
+      sleep 1
+    timeout: 90
+  - on: attacker
+    run: curl -s -m 5 "http://10.0.0.10/{{area}}/" >/dev/null 2>&1 || true
+- - on: sensor
+    run: |
+      echo "alert tcp any any -> 10.0.0.10 {{p2}} (msg:\"LAB-{{tag2}} port probe\"; flags:S; sid:1000002; rev:1;)" \
+        | sudo tee -a /var/lib/suricata/rules/suricata.rules >/dev/null
+      sudo ids-restart
+    timeout: 90
+  - on: attacker
+    run: nc -w 3 -v 10.0.0.10 {{p2}} 2>&1 || true

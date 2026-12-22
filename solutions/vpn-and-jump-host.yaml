@@ -1,0 +1,66 @@
+# Answer key for vpn-and-jump-host.
+# ssh asks its questions on a terminal; the script ~/askpass.sh types the answers ("yes" to a new
+# host key, and the password "student") because these steps have no terminal.
+- - on: gwb
+    run: |
+      sudo sed -i 's/^AllowTcpForwarding no/AllowTcpForwarding yes/' /etc/ssh/sshd_config
+      sudo rc-service sshd restart </dev/null >/dev/null 2>&1
+  - on: gwa
+    timeout: 90
+    run: |
+      printf '#!/bin/sh\ncase "$1" in *yes/no*) echo yes ;; *) echo student ;; esac\n' > ~/askpass.sh
+      chmod 700 ~/askpass.sh
+      export SSH_ASKPASS=$HOME/askpass.sh SSH_ASKPASS_REQUIRE=force
+      ssh -J student@172.16.{{n}}.2 student@10.{{n}}.2.20 cat code.txt </dev/null > code.txt
+      cat code.txt
+- - on: gwa
+    timeout: 120
+    run: |
+      export SSH_ASKPASS=$HOME/askpass.sh SSH_ASKPASS_REQUIRE=force
+      ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519
+      ssh-copy-id student@172.16.{{n}}.2 </dev/null
+      ssh-copy-id -o ProxyJump=student@172.16.{{n}}.2 student@10.{{n}}.2.20 </dev/null
+      ssh -J student@172.16.{{n}}.2 -o BatchMode=yes student@10.{{n}}.2.20 whoami </dev/null
+- - on: gwa
+    run: umask 077; wg genkey | tee private.key | wg pubkey > public.key
+  - on: gwb
+    run: umask 077; wg genkey | tee private.key | wg pubkey > public.key
+  - on: gwa
+    run: |
+      peer=$(ssh -o BatchMode=yes student@172.16.{{n}}.2 cat public.key </dev/null)
+      sudo ip link add wg0 type wireguard
+      sudo ip addr add 10.200.{{n}}.1/24 dev wg0
+      sudo wg set wg0 listen-port {{wgport}} private-key ~/private.key peer "$peer" allowed-ips 10.200.{{n}}.2/32 endpoint 172.16.{{n}}.2:{{wgport}}
+      sudo ip link set wg0 up
+  - on: gwb
+    timeout: 90
+    run: |
+      printf '#!/bin/sh\ncase "$1" in *yes/no*) echo yes ;; *) echo student ;; esac\n' > ~/askpass.sh
+      chmod 700 ~/askpass.sh
+      peer=$(SSH_ASKPASS=$HOME/askpass.sh SSH_ASKPASS_REQUIRE=force ssh student@172.16.{{n}}.1 cat public.key </dev/null)
+      sudo ip link add wg0 type wireguard
+      sudo ip addr add 10.200.{{n}}.2/24 dev wg0
+      sudo wg set wg0 listen-port {{wgport}} private-key ~/private.key peer "$peer" allowed-ips 10.200.{{n}}.1/32 endpoint 172.16.{{n}}.1:{{wgport}}
+      sudo ip link set wg0 up
+  - on: gwa
+    run: ping -c 3 10.200.{{n}}.2
+- - on: gwa
+    run: |
+      peer=$(sudo wg show wg0 peers)
+      sudo wg set wg0 peer "$peer" allowed-ips 10.200.{{n}}.2/32,10.{{n}}.2.0/24
+      sudo ip route add 10.{{n}}.2.0/24 dev wg0
+  - on: gwb
+    run: |
+      peer=$(sudo wg show wg0 peers)
+      sudo wg set wg0 peer "$peer" allowed-ips 10.200.{{n}}.1/32,10.{{n}}.1.0/24
+      sudo ip route add 10.{{n}}.1.0/24 dev wg0
+  - on: pca
+    run: ping -c 3 10.{{n}}.2.20
+- - answers:
+      - "{{wgport}}"
+      - 172.16.{{n}}.1 and 172.16.{{n}}.2
+      - >-
+        The tunnel encrypts every packet and only accepts the peer that holds the matching private key,
+        so the internet sees only UDP packets between the two gateways. A jump host is still useful to
+        give one person access to a few servers over SSH without joining whole networks, and as one
+        controlled and logged door for administrators.

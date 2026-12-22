@@ -1,0 +1,50 @@
+# Answer key for software-apt.
+- - on: server
+    run: cat /etc/apt/sources.list
+  - answers:
+      - /srv/apt
+      - This machine still uses its old list, because nobody ran sudo apt update.
+      - "trusted=yes turns off the signature check, so apt would install packages without proof of who made them or that they were not changed. Anyone who controls the server or the connection could put malicious software on the machine, and it is installed as root."
+- - on: server
+    timeout: 180
+    run: |
+      sudo apt install -y {{pkg}}
+      which {{pkg}}
+- - on: server
+    timeout: 90
+    run: |
+      dpkg -S {{ownfile}}
+      dpkg -S {{ownfile}} | head -1 | cut -d: -f1 > ~/answer.txt
+      cat ~/answer.txt
+- - on: server
+    timeout: 180
+    run: |
+      echo 'deb [trusted=yes] file:/srv/extra ./' | sudo tee /etc/apt/sources.list.d/extra.list
+      sudo apt update
+      apt policy {{tool}}
+      sudo apt install -y {{tool}}
+      {{tool}}
+- - on: server
+    timeout: 180
+    run: |
+      apt list -a {{tool}}
+      sudo apt install -y --allow-downgrades {{tool}}=1.0-1
+      sudo apt-mark hold {{tool}}
+      {{tool}}
+      apt-mark showhold
+  - answers:
+      - A held package gets no updates, so it also misses security fixes and bug fixes, and later other packages may need a newer version of it. Review the hold regularly and remove it once a fixed version exists.
+- - on: server
+    timeout: 180
+    run: |
+      sudo dpkg -i ~/downloads/{{app}}_1.0_all.deb
+      sudo apt install -y --fix-broken
+      dpkg -l {{app}}
+      {{app}}
+- - on: server
+    timeout: 180
+    run: |
+      sudo apt purge -y {{old}}
+      ls /etc/{{old}}.conf || true
+  - answers:
+      - sudo apt purge oldmail

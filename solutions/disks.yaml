@@ -1,0 +1,57 @@
+# Answer key for disks.
+- - on: server
+    timeout: 120
+    run: |
+      sudo parted -s /dev/sdb mklabel gpt
+      sudo parted -s /dev/sdb mkpart one 1MiB {{size+1}}MiB
+      sudo parted -s /dev/sdb mkpart two {{size+1}}MiB {{size+31}}MiB
+      sudo parted -s /dev/sdb mkpart three {{size+31}}MiB {{size+61}}MiB
+      sudo parted -s /dev/sdb mkpart four {{size+61}}MiB {{size+91}}MiB
+      sudo partprobe /dev/sdb
+      sleep 5
+      lsblk /dev/sdb
+- - on: server
+    timeout: 90
+    run: |
+      sudo mkfs.ext4 -L {{name}} /dev/sdb1
+      sudo mkdir -p /srv/{{name}}
+      sudo mount /dev/sdb1 /srv/{{name}}
+      df -h /srv/{{name}}
+- - on: server
+    timeout: 60
+    run: |
+      uuid=$(sudo blkid -s UUID -o value /dev/sdb1)
+      echo "UUID=$uuid /srv/{{name}} ext4 defaults 0 2" | sudo tee -a /etc/fstab
+      sudo umount /srv/{{name}}
+      sudo mount -a
+  - answers:
+      - It still works, because your file system kept its UUID.
+- - on: server
+    timeout: 120
+    run: |
+      sudo pvcreate -y /dev/sdb2
+      sudo vgcreate {{vg}} /dev/sdb2
+      sudo lvcreate -y -L 16M -n {{lv}} {{vg}}
+      sudo mkfs.ext4 /dev/{{vg}}/{{lv}}
+      sudo mkdir -p /srv/{{lv}}
+      sudo mount /dev/{{vg}}/{{lv}} /srv/{{lv}}
+      sudo lvextend -r -L +8M /dev/{{vg}}/{{lv}}
+      df -h /srv/{{lv}}
+- - on: server
+    timeout: 120
+    run: |
+      sudo mdadm --create /dev/md0 --run --level=1 --raid-devices=2 /dev/sdb3 /dev/sdb4
+      sudo mkfs.ext4 /dev/md0
+      sudo mkdir -p /srv/mirror
+      sudo mount /dev/md0 /srv/mirror
+      cat /proc/mdstat
+- - on: server
+    run: |
+      echo "{{tag}}" | sudo tee /srv/mirror/important.txt
+      sudo mdadm /dev/md0 --fail /dev/sdb4
+      sleep 3
+      cat /proc/mdstat
+      cat /srv/mirror/important.txt
+  - answers:
+      - Yes, the file could still be read. RAID 1 keeps a full copy on each disk, so the array keeps working (degraded) when one disk fails.
+      - No. The deletion is written to both disks at once, so RAID 1 does not bring the file back. RAID protects against a failed disk, not against mistakes, malware or damage to the whole machine, so it is not a backup. A backup is a separate copy from an earlier time, kept elsewhere.

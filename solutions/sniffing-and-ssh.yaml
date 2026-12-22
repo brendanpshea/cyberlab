@@ -1,0 +1,76 @@
+# Answer key for sniffing-and-ssh.
+# Telnet here sends each typed line in one packet (not one packet per keystroke), so the
+# first two packets with content above 1 byte from client to server are the account name and
+# the password. We read them from a live capture by hex dump, because the text (-A) view mixes
+# the payload with unreadable header bytes right before it.
+- - on: monitor
+    run: |
+      sudo timeout 20 tcpdump -n -i eth0 -x 'port 23 and src host 10.0.0.20 and (tcp[tcpflags] & tcp-push != 0)' -c 2 > /tmp/tn.txt 2>/dev/null
+      awk '
+        /length [0-9]+$/ {
+          if (hex != "" && plen > 1) { n = length(hex); print substr(hex, n - plen*2 + 1, plen*2) }
+          hex = ""; split($0, a, "length "); plen = a[2] + 0; next
+        }
+        /^\t0x/ { line = $0; sub(/^\t0x[0-9a-f]+:  /, "", line); gsub(/ /, "", line); hex = hex line; next }
+        END { if (hex != "" && plen > 1) { n = length(hex); print substr(hex, n - plen*2 + 1, plen*2) } }
+      ' /tmp/tn.txt > /tmp/hexwords.txt
+      : > /tmp/words.txt
+      while read -r h; do printf '%s' "$h" | xxd -r -p | tr -d '\n'; echo; done < /tmp/hexwords.txt > /tmp/words.txt
+      acct=$(sed -n '1p' /tmp/words.txt | tr -d ' \t\r\n')
+      pass=$(sed -n '2p' /tmp/words.txt | tr -d ' \t\r\n')
+      echo "$acct $pass" > /home/student/captured.txt
+      cat /home/student/captured.txt
+- - on: monitor
+    run: |
+      ask=$(mktemp); printf '#!/bin/sh\necho "{{pw}}"\n' > "$ask"; chmod 755 "$ask"
+      SSH_ASKPASS="$ask" SSH_ASKPASS_REQUIRE=force ssh -o StrictHostKeyChecking=accept-new \
+        -o PubkeyAuthentication=no -o PreferredAuthentications=password {{user}}@10.0.0.10 exit </dev/null
+      rm -f "$ask"
+- - on: monitor
+    run: |
+      rm -f /home/student/ssh.pcap
+      setsid sudo tcpdump -n -i eth0 -w /home/student/ssh.pcap port 22 >/tmp/sshcap.log 2>&1 </dev/null &
+      sleep 2
+  - on: client
+    run: |
+      ask=$(mktemp); printf '#!/bin/sh\necho "{{pw}}"\n' > "$ask"; chmod 755 "$ask"
+      # Two logins, so the capture holds plenty of packets (a single short exec is sometimes
+      # too few for the check below, since the exact count depends on key exchange timing).
+      SSH_ASKPASS="$ask" SSH_ASKPASS_REQUIRE=force ssh -o StrictHostKeyChecking=accept-new \
+        -o PubkeyAuthentication=no -o PreferredAuthentications=password {{user}}@10.0.0.10 'cat office.txt' </dev/null
+      SSH_ASKPASS="$ask" SSH_ASKPASS_REQUIRE=force ssh -o StrictHostKeyChecking=accept-new \
+        -o PubkeyAuthentication=no -o PreferredAuthentications=password {{user}}@10.0.0.10 'echo done' </dev/null
+      rm -f "$ask"
+  - on: monitor
+    run: |
+      sleep 2
+      sudo pkill -INT tcpdump
+      sleep 2
+      sudo chown student /home/student/ssh.pcap
+    timeout: 30
+  - answers:
+      - "SSH-2.0-OpenSSH_9.6"
+      - - The addresses of the two machines
+        - When the session took place, and about how much data was sent
+        - The SSH program and version at each end
+- - on: monitor
+    run: ssh-keygen -q -t ed25519 -N '' -f /home/student/.ssh/id_ed25519
+- - on: monitor
+    run: |
+      ask=$(mktemp); printf '#!/bin/sh\necho "{{pw}}"\n' > "$ask"; chmod 755 "$ask"
+      SSH_ASKPASS="$ask" SSH_ASKPASS_REQUIRE=force ssh-copy-id -o StrictHostKeyChecking=accept-new {{user}}@10.0.0.10 </dev/null
+      rm -f "$ask"
+      ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new {{user}}@10.0.0.10 whoami </dev/null
+- - on: server
+    run: |
+      sudo sed -i 's/^#\?PasswordAuthentication .*/PasswordAuthentication no/' /etc/ssh/sshd_config
+      grep -q '^PasswordAuthentication no' /etc/ssh/sshd_config || echo 'PasswordAuthentication no' | sudo tee -a /etc/ssh/sshd_config >/dev/null
+      sudo rc-service sshd restart </dev/null >/dev/null 2>&1
+      sleep 2
+  - on: monitor
+    run: |
+      ssh -o BatchMode=yes -o StrictHostKeyChecking=accept-new {{user}}@10.0.0.10 whoami </dev/null
+- - on: server
+    run: |
+      sudo rc-service telnetd stop
+      sudo rc-update del telnetd

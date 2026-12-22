@@ -1,0 +1,62 @@
+# Answer key for git-config.
+- - on: desk
+    timeout: 90
+    run: |
+      cd ~
+      git clone git@hub:/srv/git/site.git
+      git config --global user.name "Lab Student"
+      git config --global user.email "student@example.org"
+      cd site
+      git log --oneline
+      git log --format=%h -S'{{word}}!' -- index.html > ~/answer.txt
+      git show "$(cat ~/answer.txt)"
+- - on: desk
+    timeout: 90
+    run: |
+      cd ~/site
+      git revert --no-edit "$(git log --format=%h --grep='gzip')"
+      git push
+- - on: desk
+    timeout: 90
+    run: |
+      cd ~/site
+      sed -i 's/listen {{port}};/listen {{newport}};/' site.conf
+      git diff
+      git commit -am "Move the site to port {{newport}}"
+      git push
+- - on: web
+    timeout: 90
+    run: |
+      sudo git clone git@hub:/srv/git/site.git /opt/site
+      sudo /opt/site/apply.sh
+      sleep 2
+      curl -s http://localhost:{{newport}}/
+- - on: desk
+    timeout: 90
+    run: |
+      cd ~/site
+      git switch -c banner
+      echo '<p>Open {{hours}}</p>' >> index.html
+      echo "Configuration and home page of the company web server." > README.md
+      git add README.md
+      git commit -am "Add opening hours and a README"
+      git switch main
+      git merge --no-edit banner
+      git push
+- - on: web
+    timeout: 60
+    run: |
+      (sudo crontab -l; echo '* * * * * cd /opt/site && git pull -q && ./apply.sh') | sudo crontab -
+      sudo crontab -l
+  - on: desk
+    timeout: 90
+    run: |
+      cd ~/site
+      echo '<p>Updated automatically.</p>' >> index.html
+      git commit -am "Add a note to the home page"
+      git push
+  - on: web
+    timeout: 100
+    run: |
+      sleep 75
+      curl -s http://localhost:{{newport}}/ | grep 'Updated automatically'

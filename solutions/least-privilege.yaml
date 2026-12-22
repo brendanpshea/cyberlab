@@ -1,0 +1,49 @@
+# Answer key for least-privilege.
+- - on: server
+    run: |
+      n=$(awk -F: '$3==0 && $1!="root" {print $1}' /etc/passwd)
+      echo "$n" > ~/hidden-admin.txt
+      sudo deluser "$n"
+      awk -F: '$3==0' /etc/passwd
+- - on: server
+    run: |
+      sudo passwd -l {{leaver}}
+      sudo usermod -s /sbin/nologin {{leaver}}
+      sudo truncate -s 0 /home/{{leaver}}/.ssh/authorized_keys
+- - on: server
+    run: |
+      echo '{{hd}} ALL=(root) NOPASSWD: /sbin/rc-service {{svc}} restart' | sudo tee /etc/sudoers.d/{{hd}}
+      sudo visudo -c
+      sudo -l -U {{hd}}
+- - on: server
+    run: |
+      sudo chown root:root /usr/local/bin/{{job}}.sh
+      sudo chmod 755 /usr/local/bin/{{job}}.sh
+      ls -l /usr/local/bin/{{job}}.sh
+- - on: laptop
+    timeout: 150
+    run: |
+      ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/id_ed25519
+      printf '#!/bin/sh\necho student\n' > ~/askpass.sh
+      chmod 700 ~/askpass.sh
+      SSH_ASKPASS=$HOME/askpass.sh SSH_ASKPASS_REQUIRE=force ssh-copy-id -o StrictHostKeyChecking=accept-new student@10.0.0.10 </dev/null
+      rm ~/askpass.sh
+      ssh -o BatchMode=yes student@10.0.0.10 whoami
+- - on: server
+    timeout: 90
+    run: |
+      sudo sed -i 's/^#\?PasswordAuthentication .*/PasswordAuthentication no/' /etc/ssh/sshd_config
+      grep -q '^PasswordAuthentication no' /etc/ssh/sshd_config || echo 'PasswordAuthentication no' | sudo tee -a /etc/ssh/sshd_config
+      sudo rc-service sshd restart
+      sleep 2
+  - on: laptop
+    timeout: 60
+    run: ssh -o BatchMode=yes student@10.0.0.10 whoami
+- - on: server
+    timeout: 90
+    run: |
+      cd /srv/app
+      git log -p | sed -n 's/^-db_password=\(..*\)/\1/p' > ~/old-password.txt
+      sudo grep -ril password /usr/local
+      echo /usr/local/sbin/{{bkname}}.sh > ~/leaky-file.txt
+      sudo chmod 700 /usr/local/sbin/{{bkname}}.sh

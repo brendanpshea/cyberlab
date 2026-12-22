@@ -6,42 +6,11 @@ Introduction to Cybersecurity.
 
 ## Next: on the local computer
 
-Written December 22 at the end of a cloud session that reviewed the project, fixed what it found and
-pushed everything to `main`. [Step 15](#order-of-work) says what changed. Do these in order, from
-the root of the repository. The commands work in PowerShell and in bash. Tick a box when it is done,
-and delete this section when all of them are.
+Steps 1 to 7 of the list written on December 22 were done the same day. The answer keys are now
+public, in `solutions/` on `main`: students who want to cheat have easier ways, and public keys let
+anyone test the labs. All 34 labs pass with their keys. One step is left, for a person:
 
-- [ ] **1. Save the old answer keys, outside the repository.** `cp -r solutions ../solutions-backup`
-- [ ] **2. Get the new code.** `git status` must show no unfinished work first. Then
-      `git switch main` and `git pull`.
-- [ ] **3. Get the new answer keys.** They replace the keys of the 22 labs that changed, and leave
-      the other keys alone. `solutions/` stays ignored by Git.
-
-      ```
-      git fetch origin answer-keys
-      git restore --source=FETCH_HEAD --worktree -- solutions
-      ```
-
-- [ ] **4. Compare with the backup.** The new keys were written from scratch, without the old ones.
-      Copy over any notes and model answers for written questions that are worth keeping. Tasks and
-      questions have changed, so do not copy whole files back.
-- [ ] **5. Delete the branch with the keys,** after checking that `solutions/` holds them. The
-      repository is public, so students can read it: `git push origin --delete answer-keys`.
-      Never add `solutions/` to a commit on any other branch.
-- [ ] **6. Test your own keys for the 12 labs that did not get new ones.** The labs themselves pass:
-      the cloud session tested all 34. This only shows whether your keys are still right.
-
-      ```
-      node tools/image.mjs get
-      node tools/test-lab.mjs arp dhcp-and-dns file-permissions first-network getting-around scan-and-firewall
-      node tools/test-lab.mjs services-and-logs shell-scripts subnets-and-routing tcp-and-udp text-tools web-request-layers
-      ```
-
-      This needs Node 24.20 or newer. If a lab has no key, write one
-      ([how](writing-labs.md#testing)). If a key fails, find out whether the key or the lab is wrong
-      before changing either. The other 22 passed with their new keys, so `--all` is optional.
-- [ ] **7. Back up `solutions/`** somewhere private. It is not in the repository.
-- [ ] **8. Work through the changed labs in a browser,** first the ones with new tasks:
+- [ ] **Work through the changed labs in a browser,** first the ones with new tasks:
       `sniffing-and-ssh` (task 3), `cryptography` (tasks 3, 4 and 6), `passwords` (task 3) and `xss`
       (tasks 2 and 3). Check the times: `sniffing-and-ssh` is now set to 55 minutes and
       `cryptography` to 65, so `cryptography` may need two sessions.
@@ -565,7 +534,6 @@ computing: large scans, RSA key generation, password cracking at scale, and long
   8 GB machines with three-machine labs, and the first download, about 30 MB per student.
 - **Check the classroom computers**: browser version, web filtering, and whether saved work survives
   signing out.
-- **Back up `solutions/`.** The answer keys exist on one computer only.
 - **Decide how much a report counts.** Checks run on the student's computer, so a determined student
   could forge a report. For high stakes, have students finish in class.
 - **Test accessibility** with a screen reader and keyboard only, above all the terminal.

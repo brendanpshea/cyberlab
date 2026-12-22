@@ -1,0 +1,7 @@
+- - { on: alpha, run: "sudo ip addr add 10.{{n}}.1.$(({{a}}+5))/26 dev eth0 && sudo ip link set eth0 up" }
+- - { on: router, run: "sudo ip addr add 10.{{n}}.2.65/26 dev eth1 && sudo ip link set eth1 up" }
+- - { on: router, run: "sudo sysctl -w net.ipv4.ip_forward=1" }
+- - { on: alpha, run: "sudo ip route add default via 10.{{n}}.1.$(({{a}}+1))" }
+  - { on: beta, run: "sudo ip route add default via 10.{{n}}.2.65" }
+- []
+- - { on: alpha, run: "echo 10.{{n}}.1.$(({{a}}+1)) > router-hop.txt" }

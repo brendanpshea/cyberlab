@@ -1,0 +1,116 @@
+# Answer key for web-sessions.
+- - on: client
+    run: |
+      curl -s -c /home/student/jar.txt -d 'name={{user}}' -d 'pw={{pw}}' http://10.0.0.10:{{port}}/login.php >/dev/null
+      awk '$6=="sess"{print $7}' /home/student/jar.txt > /home/student/myid.txt
+      cat /home/student/myid.txt
+- - on: client
+    run: |
+      v=$(printf '%s' '{{other}}' | base64)
+      curl -s -b "sess=$v" "http://10.0.0.10:{{port}}/members.php" \
+        | sed -n 's/^Your private note: //p' > /home/student/stolen-note.txt
+      cat /home/student/stolen-note.txt
+- - on: client
+    run: |
+      curl -s -c /home/student/jar.txt -d 'name={{user}}' -d 'pw={{pw}}' http://10.0.0.10:{{port}}/login.php >/dev/null
+  - on: attacker
+    run: |
+      # Session ID recomputed the same way as task 1: base64 of the user's own name.
+      v=$(printf '%s' '{{user}}' | base64)
+      curl -s -b "sess=$v" "http://10.0.0.10:{{port}}/members.php" >/dev/null
+  - on: client
+    run: curl -s -b /home/student/jar.txt http://10.0.0.10:{{port}}/logout.php >/dev/null
+  - on: attacker
+    run: |
+      v=$(printf '%s' '{{user}}' | base64)
+      curl -s -b "sess=$v" "http://10.0.0.10:{{port}}/members.php" > /home/student/replay.txt
+      cat /home/student/replay.txt
+- - on: web
+    run: |
+      sudo tee /srv/app/login.php > /dev/null <<'EOT'
+      <?php
+      // Sign-in page. Checks the name and password against the users table.
+      header('Content-Type: text/html');
+      $db = new PDO('sqlite:/srv/app/app.db');
+      $error = '';
+      if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+          $name = $_POST['name'] ?? '';
+          $pw = $_POST['pw'] ?? '';
+          $stmt = $db->prepare('select pw from users where name = ?');
+          $stmt->execute([$name]);
+          $row = $stmt->fetch();
+          if ($row && $row['pw'] === $pw) {
+              $sid = bin2hex(random_bytes(16));
+              $ins = $db->prepare('insert into sessions (sid, user, created) values (?, ?, ?)');
+              $ins->execute([$sid, $name, time()]);
+              setcookie('sess', $sid, 0, '/');
+              header('Location: /members.php');
+              exit;
+          }
+          $error = 'Wrong name or password.';
+      }
+      ?>
+      <!doctype html>
+      <html><body>
+      <h3>Sign in</h3>
+      <form method="post">
+        Name: <input name="name"><br>
+        Password: <input name="pw" type="password"><br>
+        <input type="submit" value="Sign in">
+      </form>
+      <?php if ($error) echo "<p>" . htmlspecialchars($error) . "</p>"; ?>
+      </body></html>
+      EOT
+      sudo tee /srv/app/members.php > /dev/null <<'EOT'
+      <?php
+      // Members page. Only someone with a cookie naming a real session may see it.
+      header('Content-Type: text/plain');
+      $db = new PDO('sqlite:/srv/app/app.db');
+      $sid = $_COOKIE['sess'] ?? '';
+      $stmt = $db->prepare('select user from sessions where sid = ?');
+      $stmt->execute([$sid]);
+      $srow = $stmt->fetch();
+      if (!$srow) { http_response_code(403); echo "Not signed in.\n"; exit; }
+      $name = $srow['user'];
+      $stmt = $db->prepare('select name, note from users where name = ?');
+      $stmt->execute([$name]);
+      $row = $stmt->fetch();
+      if (!$row) { http_response_code(403); echo "Not signed in.\n"; exit; }
+      echo "Welcome, {$row['name']}.\n";
+      echo "Your private note: {$row['note']}\n";
+      EOT
+      grep -c random_bytes /srv/app/login.php
+- - on: web
+    run: |
+      sudo tee /srv/app/logout.php > /dev/null <<'EOT'
+      <?php
+      // Ends the session by deleting its row, then clears the cookie.
+      $db = new PDO('sqlite:/srv/app/app.db');
+      $sid = $_COOKIE['sess'] ?? '';
+      $stmt = $db->prepare('delete from sessions where sid = ?');
+      $stmt->execute([$sid]);
+      setcookie('sess', '', time() - 3600, '/');
+      header('Content-Type: text/plain');
+      echo "Signed out.\n";
+      EOT
+      grep delete /srv/app/logout.php
+- - on: web
+    run: |
+      sudo python3 - <<'PYEOF'
+      f = '/srv/app/login.php'
+      s = open(f).read()
+      old = "setcookie('sess', $sid, 0, '/');"
+      new = """setcookie('sess', $sid, [
+          'expires' => time() + 3600,
+          'path' => '/',
+          'httponly' => true,
+          'samesite' => 'Lax',
+      ]);"""
+      assert old in s, "pattern not found"
+      s = s.replace(old, new)
+      open(f, 'w').write(s)
+      PYEOF
+      grep -A5 "setcookie('sess'" /srv/app/login.php
+- - answers:
+      - "Secure only stops the cookie being sent over plain HTTP; it says nothing about scripts or forged requests. On a site that is only ever served over HTTP anyway, the cookie was always sent over HTTP, so marking it Secure would make the browser never send it at all (since there is no HTTPS connection to send it over), rather than add any real protection against anyone who was already watching the plain HTTP traffic."
+      - A session ID made of random bytes

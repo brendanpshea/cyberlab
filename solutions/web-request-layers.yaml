@@ -1,0 +1,7 @@
+- - { on: client, run: "curl -s http://{{site}}.lab:{{port}}/ >/dev/null" }
+- - { on: client, run: "dig +short @10.0.0.{{s}} {{site}}.lab > ~/answers/dns.txt" }
+- - { on: client, run: "ping -c1 -W3 10.0.0.{{s}} >/dev/null; ip neigh show to 10.0.0.{{s}} | awk '{print $5}' | tr a-f A-F > ~/answers/mac.txt" }
+- - { on: client, run: "echo {{ttl}} > ~/answers/ttl.txt" }
+- - { on: client, run: "sudo timeout 20 tcpdump -nn -l -i eth0 -c1 'tcp src port {{port}} and tcp[tcpflags] = 18' > /tmp/h.txt 2>&1 & sleep 3; curl -s http://{{site}}.lab:{{port}}/ >/dev/null; wait; sed -n 's/.* win \\([0-9]*\\),.*/\\1/p' /tmp/h.txt > ~/answers/transport.txt; rm -f /tmp/h.txt", timeout: 40 }
+- - { on: client, run: "curl -si http://{{site}}.lab:{{port}}/ | awk -F': ' 'tolower($1)==\"x-lab-code\"{print $2}' | tr -d '\\r' > ~/answers/code.txt" }
+- - { on: client, run: "echo 'arp dns tcp http' > ~/answers/order.txt" }

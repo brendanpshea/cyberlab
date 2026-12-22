@@ -1,0 +1,31 @@
+- - { on: client, run: "ping -c 20 10.0.0.10 | tail -3" }
+  - { on: server, run: "sudo tc qdisc del dev eth0 root" }
+- - on: client
+    run: |
+      case "{{order}}" in
+        ocf) a=open; b=closed; c=filtered;;
+        ofc) a=open; b=filtered; c=closed;;
+        cof) a=closed; b=open; c=filtered;;
+        cfo) a=closed; b=filtered; c=open;;
+        foc) a=filtered; b=open; c=closed;;
+        fco) a=filtered; b=closed; c=open;;
+      esac
+      printf '{{p1}} %s\n{{p2}} %s\n{{p3}} %s\n' $a $b $c > ~/ports.txt
+- - on: client
+    run: |
+      case "{{order}}" in
+        ocf|ofc) O={{p1}};; cof|foc) O={{p2}};; *) O={{p3}};;
+      esac
+      (sudo timeout 10 tcpdump -i eth0 -w /tmp/h.pcap port $O >/dev/null 2>&1 &)
+      sleep 4
+      nc -vz -w3 10.0.0.10 $O
+      sleep 10
+      sudo cp /tmp/h.pcap ~/handshake.pcap; sudo chown student ~/handshake.pcap
+- - on: client
+    run: |
+      for i in 1 2 3 4 5 6 7 8; do
+        r=$(echo hello | nc -u -w2 10.0.0.10 {{u}})
+        [ -n "$r" ] && { echo "$r" > ~/udp.txt; break; }
+      done
+- - { on: client, run: "sudo tc qdisc add dev eth0 root netem delay {{delay}}ms" }
+- - { on: server, run: "sudo nft delete table inet lab" }

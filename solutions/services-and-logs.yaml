@@ -1,0 +1,9 @@
+- - { on: server, run: "sudo pkill -f /opt/jobs/{{job}}.sh" }
+- - on: server
+    run: |
+      sudo sed -i 's/store$/store;/; s/listen 80;/listen {{port}};/; s#/var/www/store;#/var/www/shop;#' /etc/nginx/http.d/shop.conf
+      sudo nginx -t && sudo rc-service nginx start
+- - { on: server, run: "sudo rc-update add nginx" }
+- - { on: server, run: "grep ' 401 ' /var/log/shop/access.log | awk '{print $1}' | sort | uniq -c | sort -rn | head -1 | awk '{print $2}' > ~/answer.txt" }
+- - { on: server, run: "sudo apk add {{pkg}}" }
+- - { on: server, run: "echo '{{minute}} {{hour}} * * * /opt/jobs/report.sh' | sudo crontab -" }

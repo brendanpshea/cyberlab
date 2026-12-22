@@ -235,6 +235,6 @@ The test needs Node 24.20 or newer.
 Students can have a lab half done when you change it. Their finished tasks are matched to the new
 version by task title, so keep the title of a task that did not really change.
 
-Everything under `site/` is public, including the checks. `solutions/` is listed in `.gitignore`
-so that answer keys are never published by accident. Back that folder up somewhere else, or, if
-the repository is private, remove the line from `.gitignore`.
+Everything in the repository is public, including the checks and the answer keys in `solutions/`.
+This is on purpose: a student who wants to cheat has easier ways, and public keys let anyone test
+the labs. Commit a lab's key together with the lab.

@@ -1,0 +1,71 @@
+- - on: server
+    run: |
+      mkdir -p ~/bin
+      cat > ~/bin/greet.sh <<'EOF'
+      #!/bin/bash
+      echo "{{greeting}}, $1!"
+      EOF
+      chmod +x ~/bin/greet.sh
+- - on: server
+    run: |
+      cat > ~/bin/total.sh <<'EOF'
+      #!/bin/bash
+      fee={{fee}}
+      echo $(( $1 + $2 + fee ))
+      EOF
+      chmod +x ~/bin/total.sh
+- - on: server
+    run: |
+      cat > ~/bin/check-file.sh <<'EOF'
+      #!/bin/bash
+      if [ $# -eq 0 ]; then
+        echo "Usage: check-file.sh PATH"
+        exit {{e_usage}}
+      elif [ ! -e "$1" ]; then
+        exit {{e_missing}}
+      elif [ ! -s "$1" ]; then
+        exit {{e_empty}}
+      fi
+      exit 0
+      EOF
+      chmod +x ~/bin/check-file.sh
+- - on: server
+    run: |
+      cat > ~/bin/count-lines.sh <<'EOF'
+      #!/bin/bash
+      for f in "$1"/*.{{ext}}; do
+        [ -e "$f" ] || continue
+        echo "$(basename "$f") $(wc -l < "$f")"
+      done
+      EOF
+      chmod +x ~/bin/count-lines.sh
+- - on: server
+    run: |
+      cat > ~/bin/is-running.sh <<'EOF'
+      #!/bin/bash
+      if pgrep -x "$1" >/dev/null; then
+        echo "$1 is running"
+        exit 0
+      else
+        echo "$1 is stopped"
+        exit 1
+      fi
+      EOF
+      chmod +x ~/bin/is-running.sh
+- - on: server
+    run: |
+      cat > ~/bin/backup.sh <<'EOF'
+      #!/bin/bash
+      if [ ! -d "$1" ]; then
+        echo "Error: folder $1 does not exist" >&2
+        exit {{e_missing}}
+      fi
+      n=0
+      for f in "$1"/*.{{ext}}; do
+        [ -e "$f" ] || continue
+        cp "$f" "$f.bak"
+        n=$((n+1))
+      done
+      echo "Copied $n files"
+      EOF
+      chmod +x ~/bin/backup.sh

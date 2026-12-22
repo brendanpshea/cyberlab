@@ -1,0 +1,47 @@
+# Answer key for incident-response.
+- - on: server
+    run: |
+      mkdir -p ~/evidence && cd ~/evidence
+      sudo cp /var/log/messages messages
+      sudo chown student messages
+      sha256sum messages > SHA256SUMS
+      sha256sum -c SHA256SUMS
+- - on: server
+    run: |
+      mkdir -p ~/report && cd ~/report
+      log=$HOME/evidence/messages
+      ip=$(grep "Failed password" $log | grep -o "from [0-9.]*" | sort | uniq -c | sort -rn | head -1 | awk '{print $3}')
+      line=$(grep "Accepted" $log | grep "from $ip " | head -1)
+      echo "$ip" > attacker.txt
+      echo "$line" | sed 's/.* for \([^ ]*\) from .*/\1/' > account.txt
+      echo "$line" | awk '{print $3}' > time.txt
+      head attacker.txt account.txt time.txt
+- - on: server
+    timeout: 90
+    run: |
+      sudo ss -ltnp
+      sudo crontab -l | grep -v '{{proc}}' | sudo crontab -
+      sudo pkill -f '[l]ib/[.]cache/'
+      sudo pkill -x socat
+      sleep 3
+      sudo ss -ltn
+- - on: server
+    timeout: 90
+    run: |
+      sudo deluser {{ghost}}
+      sudo sed -i '/ root@kali$/d' /root/.ssh/authorized_keys
+      sudo passwd -l "$(cat ~/report/account.txt)"
+      sudo rm /usr/local/lib/.cache/{{proc}}
+- - on: server
+    run: |
+      newest=$(ls /var/backups/site-*.tar.gz | sort | tail -1)
+      tar tzf "$newest"
+      sudo tar xzf "$newest" -C /var/www
+  - on: laptop
+    run: curl -s http://10.0.0.10/
+- - on: server
+    run: |
+      sudo nft add table inet filter
+      sudo nft add chain inet filter input '{ type filter hook input priority 0; policy accept; }'
+      sudo nft add rule inet filter input ip saddr "$(cat ~/report/attacker.txt)" drop
+      sudo nft list ruleset
