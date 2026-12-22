@@ -316,7 +316,15 @@ tasks:
         grep -qi '<script[^>]*>alert(2)' <<<"$out" && { echo "search.php still prints a working <script> tag."; exit 1; }
         out=$(curl -s -m 10 "http://127.0.0.1:{{port}}/index.php") || { echo "index.php does not answer."; exit 1; }
         grep -q "Welcome to the staff board!" <<<"$out" || { echo "A normal message no longer shows on the board."; exit 1; }
-        grep -qi '<script[^>]*>' <<<"$out" && { echo "index.php still prints a working <script> tag from a stored message."; exit 1; }
+        # Try hostile messages on a copy of the board, so that the real one is not changed.
+        d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+        cp /srv/app/app.db "$d/app.db"; sed "s#/srv/app/app.db#$d/app.db#g" /srv/app/index.php > "$d/index.php"
+        board() { sqlite3 "$d/app.db" "delete from msgs; insert into msgs(author,body) values('$1','$2');"; REQUEST_METHOD=GET timeout 10 php84 "$d/index.php" 2>/dev/null; }
+        grep -q "plainbody" <<<"$(board plainname plainbody)" || { echo "A normal message no longer shows on the board."; exit 1; }
+        for bad in '<script>alert(3)</script>' '<img src=x onerror=alert(3)>'; do
+          grep -qiE '<script|<img' <<<"$(board Sam "$bad")" && { echo "index.php still prints the text of a message as HTML, so a script in it would run."; exit 1; }
+          grep -qiE '<script|<img' <<<"$(board "$bad" hello)" && { echo "index.php still prints the name of the author as HTML, so a script in it would run."; exit 1; }
+        done
         exit 0
 
   - title: Mark the session cookie HttpOnly
@@ -327,31 +335,36 @@ tasks:
       Edit `/srv/app/login.php` on **web**. It currently sets the cookie like this:
 
       ```php
-      setcookie('sid', '{{sid}}', 0, '/');
+      setcookie('sid', 'VALUE', 0, '/');
       ```
+
+      VALUE is the cookie you stole. In the file it is written out.
 
       PHP's `setcookie` also takes an **options array** where you can add `'httponly' => true`.
       With that flag, the cookie is still sent to the server on every request, but
       `document.cookie` in a script can no longer read it:
 
       ```php
-      setcookie('sid', $value, ['path' => '/', 'httponly' => true]);
+      setcookie('sid', 'VALUE', ['path' => '/', 'httponly' => true]);
       ```
 
-      Make that change, then sign in and look at the response headers with `curl -i` (`-i` shows
+      Make that change, and keep the value that is in the file. Then sign in and look at the response headers with `curl -i` (`-i` shows
       the headers above the page):
 
       ```
-      curl -s -i -d 'user={{who}}' -d 'pw={{pw}}' 'http://10.0.0.10:{{port}}/login.php'
+      curl -s -i -d 'user={{who}}' -d 'pw=PASSWORD' 'http://10.0.0.10:{{port}}/login.php'
       ```
 
+      PASSWORD is the one that `login.php` compares with. As the developer, you can read it there.
+
       The `Set-Cookie:` header in the answer must now contain the word `HttpOnly`.
-    hint: "Replace the whole setcookie(...) line with the version above that uses an options array."
+    hint: "Replace the whole setcookie(...) line with the version above that uses an options array, with the old value in place of VALUE."
     check:
       on: web
       run: |
         out=$(curl -s -i -m 10 -d 'user={{who}}' -d 'pw={{pw}}' "http://127.0.0.1:{{port}}/login.php") || { echo "login.php does not answer."; exit 1; }
         grep -qi "^Set-Cookie:.*sid=.*HttpOnly" <<<"$out" || { echo "The Set-Cookie header does not mark sid as HttpOnly yet."; exit 1; }
+        grep -qi "^Set-Cookie:.*sid={{sid}};" <<<"$out" || { echo "The cookie no longer has the right value, so the staff page would refuse it."; exit 1; }
         grep -qi "Signed in" <<<"$out" || { echo "Signing in with the right name and password no longer works."; exit 1; }
 
   - title: Why the fixes work

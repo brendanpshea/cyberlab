@@ -156,7 +156,8 @@ tasks:
       printf '%s' {{user}} | base64
       ```
 
-      This should print the same value as `~/myid.txt`. Now use the same trick to become
+      This should print the same value as `~/myid.txt`. If your saved value ends in `%3D`, that is
+      the same thing: a cookie cannot hold `=` as it is, so the server writes it as `%3D`. Now use the same trick to become
       **`{{other}}`**, another user of this site, without ever knowing their password.
 
       1. Work out what `{{other}}`'s cookie value would be, the same way.
@@ -198,8 +199,11 @@ tasks:
       3. On **client**, sign out:
 
          ```
-         curl -s http://10.0.0.10:{{port}}/logout.php
+         curl -s -b ~/jar.txt http://10.0.0.10:{{port}}/logout.php
          ```
+
+         With a file name, `-b` sends the cookies kept in that file. So the server is told exactly
+         which session is signing out.
 
       4. On **attacker**, send the *exact same old* cookie value again, the same way as step 2.
 
@@ -219,13 +223,13 @@ tasks:
       recompute it, and checked against something only the server knows, not decoded back into a
       name.
 
-      The site already has an empty `sessions` table in `/srv/app/app.db`, with columns `sid` and
-      `user`. Edit `/srv/app/login.php` and `/srv/app/members.php` on **web** (File editor, with
+      The site already has an empty `sessions` table in `/srv/app/app.db`, with three
+      columns: `sid`, `user` and `created` (the time of the sign-in, as a number). Edit `/srv/app/login.php` and `/srv/app/members.php` on **web** (File editor, with
       "Use sudo") so that:
 
       - On a successful sign-in, `login.php` makes a random ID with `bin2hex(random_bytes(16))`
-        (16 random bytes, written as 32 hex digits), **inserts a row** `(sid, user)` into
-        `sessions` for it, and sends that random value as the `sess` cookie, instead of
+        (16 random bytes, written as 32 hex digits), **inserts a row** into
+        `sessions` for it (the ID, the name and the time), and sends that random value as the `sess` cookie, instead of
         `base64_encode($name)`.
       - `members.php` reads the `sess` cookie and **looks it up in the `sessions` table**, instead
         of using `base64_decode`. If no row matches, it is not signed in.
@@ -236,6 +240,13 @@ tasks:
       ```php
       $stmt = $db->prepare('select user from sessions where sid = ?');
       $stmt->execute([$sid]);
+      ```
+
+      Adding a row works the same way, with one `?` for each value. `time()` gives the time now:
+
+      ```php
+      $stmt = $db->prepare('insert into sessions (sid, user, created) values (?, ?, ?)');
+      $stmt->execute([$sid, $name, time()]);
       ```
 
       Afterwards, signing in with `{{user}}` and password `{{pw}}` must still work and show your
@@ -261,6 +272,8 @@ tasks:
         [ "$sid" != "$(printf '%s' '{{user}}' | base64)" ] || { echo "The session ID is still your base64 name, not a random value."; exit 1; }
         out=$(get "$sid")
         grep -q "^Welcome, {{user}}\.$" <<<"$out" || { echo "Signing in normally as {{user}} no longer works."; exit 1; }
+        again=$(curl -s -m 10 -c - -o /dev/null -d 'name={{user}}' -d 'pw={{pw}}' "http://127.0.0.1:{{port}}/login.php" | awk '$6=="sess"{print $7}' | tail -1)
+        [ -n "$again" ] && [ "$sid" != "$again" ] || { echo "A second sign-in by the same person did not get a new session ID, so the ID is not random."; exit 1; }
         exit 0
   - title: Fix sign-out
     text: |
@@ -269,16 +282,19 @@ tasks:
       matching row from `sessions` (using the `sess` cookie it was sent), before clearing the
       cookie as it already does.
 
-      Pattern:
+      `logout.php` does not open the database yet, and does not read the cookie. So it needs the same
+      two lines that `members.php` starts with, and then the delete:
 
       ```php
+      $db = new PDO('sqlite:/srv/app/app.db');
+      $sid = $_COOKIE['sess'] ?? '';
       $stmt = $db->prepare('delete from sessions where sid = ?');
       $stmt->execute([$sid]);
       ```
 
       Afterwards: sign in, sign out, then send the *same old cookie value* again to `members.php`.
       It must now say you are not signed in.
-    hint: "Add the prepare/execute/delete near the top of logout.php, using `$_COOKIE['sess'] ?? ''` as `$sid`, before the existing `setcookie` line."
+    hint: "Put the four lines near the top of logout.php, after `<?php` and before the existing `setcookie` line. If the page gives an error, `/var/log/php.log` on **web** says which line is wrong."
     points: 2
     check:
       on: web

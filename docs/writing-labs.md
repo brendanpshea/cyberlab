@@ -172,15 +172,13 @@ threw them off.
 
 ## What the machines have
 
-Alpine Linux for 64-bit ARM on the unkernel engine, with a custom kernel, 128 MB of memory, OpenRC services (`rc-service`, `rc-update`), no internet. A browser too old for unkernel runs the same labs on the v86 engine (Alpine, 32-bit x86, several times slower), so a lab must not depend on the processor type, on `ttyS` terminal names or on kernel modules.
+Alpine Linux for 64-bit ARM on the unkernel engine, with a custom kernel, 128 MB of memory, OpenRC services (`rc-service`, `rc-update`), no internet.
 The student signs in as `student` (password `student`) with passwordless `sudo`. The installed
 programs are in `image/packages.txt`. `apk add` can install the ones in `image/repo-packages.txt`.
 
-A lab with `image: debian` gets Debian instead (12 on the v86 engine, 13 on unkernel): systemd (`systemctl`, `journalctl`), `apt`, `ufw`
+A lab with `image: debian` gets Debian 13 instead: systemd (`systemctl`, `journalctl`), `apt`, `ufw`
 and the same `student` account. Its programs are in `image/debian/packages.txt`, and `apt install`
-can install the ones in `image/debian/repo-packages.txt` from a repository on the disk. On v86, Debian
-is slow: allow about 30 seconds for a small `apt install` and 10 for turning on `ufw`, and write
-"can take up to" in the text, because on unkernel the same commands take 2 seconds.
+can install the ones in `image/debian/repo-packages.txt` from a repository on the disk.
 All machines in one lab run the same system. Use Debian only when the lab is about `apt`, systemd
 or other things Alpine does not have.
 
@@ -199,10 +197,9 @@ page, which opens a file on the current machine in a text box. It acts as `stude
 "Use sudo" switch, so tasks about permissions still mean something. Write tasks so that either way
 works: say which file to change, not which editor to use.
 
-The machines are slower than a real computer, and on the v86 fallback many times slower: there
-the first `python3` command takes up to 20 seconds and later ones about 4. Avoid RSA keys, large
+The machines are slower than a real computer. Avoid RSA keys, large
 hashes and full `nmap -p-` scans, and use `httpd`, `nginx`, `nc` or `socat` for servers, and
-`bash` or `awk` in checks. The fast engine also removes waits that used to hide timing problems:
+`bash` or `awk` in checks. Also
 give a service a moment after a reload before a check reads from it.
 
 ## Testing
@@ -224,11 +221,12 @@ node tools/test-lab.mjs NAME
 node tools/test-lab.mjs NAME --seed "another student"
 node tools/test-lab.mjs NAME --shell client "ip addr"     # look inside a machine after setup
 node tools/test-lab.mjs --all                             # every lab in index.yaml
-node tools/test-lab.mjs NAME --engine v86                 # on the fallback engine
 ```
 
-The test runs on unkernel, like the site, if Node is 24.20 or newer; with an older Node it says
-so and uses v86. Test a new lab on both engines once.
+The test needs Node 24.20 or newer.
+
+Students can have a lab half done when you change it. Their finished tasks are matched to the new
+version by task title, so keep the title of a task that did not really change.
 
 Everything under `site/` is public, including the checks. `solutions/` is listed in `.gitignore`
 so that answer keys are never published by accident. Back that folder up somewhere else, or, if

@@ -142,6 +142,16 @@ tasks:
       ```
 
       The first command removes the old address. The second adds it with a new mask.
+
+      Removing an address can also remove the **default gateway**, the router that remote traffic is
+      sent to. Look with `ip route`: there must be a line that starts with `default via`. If it is
+      gone, add it again, with the address of your router in place of `192.168.7.1`:
+
+      ```
+      sudo ip route add default via 192.168.7.1
+      ```
+
+      The router of this lan is `10.0.1.1`.
     hint: |
       Kiosk sends an ARP request for the server itself, because its mask makes the server look local.
       Look at the number after the `/` in the address of kiosk, and compare with client. Then run

@@ -5,9 +5,15 @@ const reports = [];
 const results = document.getElementById("results");
 const drop = document.getElementById("drop");
 
+// Time spent, up to the last finished task: the time between things the student did (commands typed,
+// tasks finished). A pause of more than 30 minutes counts as time away.
+const PAUSE = 30 * 60000;
 const minutes = (r) => {
   const last = Math.max(0, ...r.tasks.map((t) => t.passed ?? 0));
-  return last ? Math.max(1, Math.round((last - r.started) / 60000)) : null;
+  if (!last) return null;
+  const times = [r.started, last, ...r.tasks.map((t) => t.passed), ...r.commands.map((c) => c.time)].filter((t) => t >= r.started && t <= last).sort((a, b) => a - b);
+  const active = times.reduce((sum, t, i) => { const gap = i ? t - times[i - 1] : 0; return sum + (gap > PAUSE ? 0 : gap); }, 0);
+  return Math.max(1, Math.round(active / 60000));
 };
 
 function notes(r) {
@@ -30,7 +36,7 @@ function show() {
   results.replaceChildren(
     h("p", {}, h("button.primary", { onclick: downloadCsv }, "Download as CSV"), " ", h("button", { onclick: () => { reports.length = 0; results.replaceChildren(); } }, "Clear")),
     h("table.reports", {},
-      h("thead", {}, h("tr", {}, ["Student", "Lab", "Points", "Minutes", "Checks used", "Hints", "Notes"].map((t) => h("th", {}, t)))),
+      h("thead", {}, h("tr", {}, ["Student", "Lab", "Points", "Active minutes", "Checks used", "Hints", "Notes"].map((t) => h("th", { title: t === "Active minutes" ? "Pauses of more than 30 minutes are left out" : "" }, t)))),
       h("tbody", {}, reports.map((r) => r.error
         ? h("tr", {}, h("td", { colSpan: 6 }, r.file), h("td.warn", {}, r.error))
         : h("tr", {},
@@ -48,7 +54,7 @@ function show() {
 function downloadCsv() {
   // A leading quote stops spreadsheets from running a student-supplied formula.
   const cell = (v) => `"${String(v ?? "").replace(/^([=+\-@\t\r])/, "'$1").replaceAll('"', '""')}"`;
-  const rows = [["Student", "Lab", "Points", "Possible", "Minutes", "Checks used", "Hints", "Finished", "Notes"],
+  const rows = [["Student", "Lab", "Points", "Possible", "Active minutes", "Checks used", "Hints", "Finished", "Notes"],
     ...reports.filter((r) => !r.error).map((r) => [r.student, r.title, r.earned, r.total, minutes(r), r.tasks.reduce((n, t) => n + t.attempts, 0),
       r.tasks.filter((t) => t.hint).length, new Date(r.finished).toISOString(), notes(r).join(" ")])];
   const url = URL.createObjectURL(new Blob(["\ufeff" + rows.map((r) => r.map(cell).join(",")).join("\r\n")], { type: "text/csv" }));

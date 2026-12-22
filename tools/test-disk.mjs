@@ -1,6 +1,6 @@
 // Checks the empty second disk (/dev/sdb): it can be used, and saved work keeps what is on it.
 //   node tools/test-disk.mjs [NAME]      NAME is alpine (the default) or debian
-import { createVm } from "../site/js/vm-core.js";
+import { createVm } from "./v86/vm-core.js";
 import { nodeVm, vmParts } from "./node-vm.mjs";
 import { V86 } from "v86";
 import { Agent } from "../site/js/agent.js";

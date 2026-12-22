@@ -93,7 +93,8 @@ tasks:
       run: |
         src=$(findmnt -n -o SOURCE,FSTYPE /srv/{{name}} 2>/dev/null)
         [ -n "$src" ] || { echo "Nothing is mounted on /srv/{{name}} yet."; exit 1; }
-        [ "$src" = "/dev/sdb1 ext4" ] || { echo "/srv/{{name}} is mounted, but not as ext4 from /dev/sdb1."; exit 1; }
+        # by device number, because the system may call the partition wdc1
+        [ "${src##* }" = ext4 ] && [ "$(stat -Lc %t:%T "${src%% *}")" = "$(stat -Lc %t:%T /dev/sdb1)" ] || { echo "/srv/{{name}} is mounted, but not as ext4 from /dev/sdb1."; exit 1; }
         [ "$(blkid -s LABEL -o value /dev/sdb1)" = "{{name}}" ] || { echo "The file system on sdb1 does not have the label {{name}}."; exit 1; }
       on: server
   - title: Mount it at every boot
@@ -134,7 +135,8 @@ tasks:
         line=$(findmnt --fstab -n -o SOURCE,FSTYPE /srv/{{name}} 2>/dev/null)
         [ -n "$line" ] || { echo "There is no line for /srv/{{name}} in /etc/fstab yet."; exit 1; }
         case "$line" in UUID=*|LABEL=*|PARTUUID=*) ;; *) echo "Write the file system as UUID=... or LABEL=..., not as a device name."; exit 1;; esac
-        [ "$(findmnt --fstab --evaluate -n -o SOURCE,FSTYPE /srv/{{name}})" = "/dev/sdb1 ext4" ] || { echo "The fstab line does not point to the ext4 file system on /dev/sdb1."; exit 1; }
+        src=$(findmnt --fstab --evaluate -n -o SOURCE,FSTYPE /srv/{{name}})
+        [ "${src##* }" = ext4 ] && [ "$(stat -Lc %t:%T "${src%% *}" 2>/dev/null)" = "$(stat -Lc %t:%T /dev/sdb1)" ] || { echo "The fstab line does not point to the ext4 file system on /dev/sdb1."; exit 1; }
       on: server
   - title: A flexible volume with LVM
     text: |

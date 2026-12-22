@@ -1,5 +1,6 @@
 import * as yaml from "../vendor/js-yaml.mjs";
 import { h } from "./dom.js";
+import { TOO_OLD } from "./browser-vm.js";
 import { getStudent, loadProgress, setStudent } from "./store.js";
 
 const app = document.getElementById("app");
@@ -109,6 +110,7 @@ async function showHome() {
           h("li", {}, h("b", {}, "0"), " things to install"))),
       terminalPicture())),
     h("div.home", {},
+      TOO_OLD && h("p.oldbrowser", { role: "alert" }, TOO_OLD),
       h("section", { "aria-label": "Courses" }, h("h2.label", {}, "Choose your course"), h("div.cards", {}, courses.map(card))),
       h("section", { "aria-label": "How a lab works" }, h("h2.label", {}, "How a lab works"),
         h("ol.steps", {},

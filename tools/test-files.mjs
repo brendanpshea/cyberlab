@@ -1,14 +1,16 @@
 // Checks the file editor's reading and writing on a real machine.
-//   node tools/test-files.mjs [NAME]      NAME is alpine (the default) or debian
+//   node tools/test-files.mjs [NAME] [--engine v86]      NAME is alpine (the default) or debian
 import assert from "node:assert/strict";
-import { nodeVm } from "./node-vm.mjs";
+import { chooseEngine } from "./engine.mjs";
 import { Agent } from "../site/js/agent.js";
 import { open, save, MAX_BYTES } from "../site/js/files.js";
 
+const args = process.argv.slice(2);
+const startVm = await chooseEngine(args);
 let vm, up;
 const ready = new Promise((resolve) => { up = resolve; });
 const agent = new Agent((bytes) => vm.serial(1, bytes));
-vm = nodeVm({ image: process.argv[2] ?? "alpine" }, (message) => {
+vm = startVm({ image: args[0] ?? "alpine" })({}, (message) => {
   if (message.type === "ready") vm.run().then?.(up) ?? up();
   if (message.type === "serial" && message.port === 1) agent.receive(message.data);
 });

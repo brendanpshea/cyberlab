@@ -1,11 +1,16 @@
-// One unkernel machine in its own worker (the same messages as vm-worker.js).
+// One unkernel machine in its own worker.
 import { createVm } from "./unkernel-core.js";
 import { chunkedBase } from "./unkernel-disk.js";
 import { kept } from "./keep.js";
 
 let vm;
+let created = Promise.resolve();
 const transferable = (data) => (data instanceof Uint8Array ? [data.buffer] : []);
-self.onmessage = async ({ data: message }) => {
+self.onmessage = ({ data: message }) => {
+  if (message.type === "create") created = handle(message);
+  else created.then(() => handle(message)); // messages that come early wait until there is a machine
+};
+async function handle(message) {
   try {
     if (message.type === "create") {
       const { base, version, disk, kernel, state, saved } = message;
@@ -27,6 +32,8 @@ self.onmessage = async ({ data: message }) => {
         disk: () => new sdk.CowDisk(chunkedBase(disk, unpack)),
         disk2: disk.disk2,
       }, (out) => self.postMessage(out, transferable(out.data)));
+    } else if (!vm) {
+      if (message.id) throw new Error("This machine could not start.");
     } else if (message.type === "serial") vm.serial(message.port, message.data);
     else if (message.type === "frame") vm.frame(message.data);
     else if (message.type === "resize") vm.resize(message.port, message.rows, message.cols);
@@ -38,5 +45,5 @@ self.onmessage = async ({ data: message }) => {
     if (message.id) self.postMessage({ type: "done", id: message.id, error: String(error?.message ?? error) });
     else self.postMessage({ type: "error", message: String(error?.message ?? error) });
   }
-};
+}
 self.addEventListener("unhandledrejection", (e) => self.postMessage({ type: "error", message: String(e.reason?.message ?? e.reason) }));

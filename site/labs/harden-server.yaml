@@ -21,6 +21,9 @@ machines:
     setup: |
       # ufw: IPv4 only (the fast engine's kernel lacks two IPv6 firewall modules, and ufw enable then prints an error)
       sed -i 's/^IPV6=yes/IPV6=no/' /etc/default/ufw
+      # The image has no word list for the dictionary test of pam_pwquality. Without it, the test refuses every password.
+      mkdir -p /etc/security/pwquality.conf.d
+      echo 'dictcheck = 0' > /etc/security/pwquality.conf.d/lab.conf
       # accounts
       for u in {{contractor}} {{intern}} {{ops}}; do
         useradd -m -s /bin/bash $u
@@ -160,7 +163,9 @@ tasks:
         visudo -c >/dev/null 2>&1 || { echo "The sudo configuration has a syntax error (check it with visudo -c)."; exit 1; }
         out=$(sudo -l -U {{ops}} 2>&1)
         grep -q 'systemctl restart ssh' <<<"$out" || { echo "{{ops}} may not restart the SSH service with sudo."; exit 1; }
-        awk '/\) *(NOPASSWD: *)?ALL *$/ || /: *ALL *$/ || /\*/ {f=1} END {exit !f}' <<<"$out" && { echo "{{ops}} can still run more than the one command."; exit 1; }
+        # every command that the account may run, one per line
+        cmds=$(sed '1,/may run the following/d' <<<"$out" | sed 's/^ *([^)]*) *//; s/[A-Z_]*: *//g' | tr ',' '\n' | sed 's/^ *//; s/ *$//' | grep .)
+        grep -qvE '^(/usr)?/bin/systemctl restart ssh(\.service)?$' <<<"$cmds" && { echo "{{ops}} can still run more than the one command."; exit 1; }
         exit 0
   - title: Sign in to SSH with a key
     text: |

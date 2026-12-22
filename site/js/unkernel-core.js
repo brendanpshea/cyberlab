@@ -1,4 +1,4 @@
-// One lab machine on the unkernel engine, with the same interface as vm-core.js, so that
+// One lab machine on the unkernel engine, with the same interface as tools/v86/vm-core.js, so that
 // session.js can drive either engine. Used by the web page (in a worker) and by Node.
 //   sdk: the unkernel module.   parts: { distro, disk(), disk2, memoryMiB, kernel, saved }
 //   disk2: size in bytes of an empty second disk (the machine's /dev/sdb), if the image has one
@@ -44,8 +44,11 @@ export function createVm(sdk, parts, emit) {
   }
   const fail = (e) => emit({ type: "error", message: String(e?.message ?? e) });
 
+  // A shell that ends at once would be started again without pause (a broken .bashrc, or a login
+  // shell that refuses). So wait before the next one, longer each time.
+  const quickEnds = new Map(); // port -> how many shells in a row ended within 2 seconds
   async function open(port) {
-    const mine = vm;
+    const mine = vm, born = Date.now();
     const [cols, rows] = sizes.get(port) ?? [80, 24];
     // Debian's login program hangs up its terminal as it starts, which cuts the terminal off
     // from the page, so there the session is started with "su -l" instead.
@@ -59,6 +62,9 @@ export function createVm(sdk, parts, emit) {
         emit({ type: "serial", port, data: value });
       }
       // The shell ended (exit, or a fresh login was asked for): start a new one, as getty would.
+      const quick = Date.now() - born < 2000 ? (quickEnds.get(port) ?? 0) + 1 : 0;
+      quickEnds.set(port, quick);
+      if (quick) await new Promise((resolve) => setTimeout(resolve, Math.min(500 * 2 ** (quick - 1), 15000)));
       if (!stopped && vm === mine && terminals.get(port) === pty) open(port).catch(() => {});
     })();
   }
@@ -104,7 +110,7 @@ export function createVm(sdk, parts, emit) {
     // New terminal sessions, so the student's shells see the lab's hostname, groups and files.
     login,
     resize(port, rows, cols) { sizes.set(port, [cols, rows]); terminals.get(port)?.resize(cols, rows); },
-    restart: async () => { const old = vm; vm = null; terminals.clear(); await old.stop(); await boot(); await login(); },
+    restart: async () => { const old = vm; vm = null; terminals.clear(); quickEnds.clear(); try { await old?.stop(); } catch { /* it was already off */ } await boot(); await login(); },
     // The machine's memory and everything written to its disk, as one ArrayBuffer. It keeps running.
     save: async () => {
       const bytes = sdk.encodeSnapshot(await vm.snapshot({ forkDisks: true, dropCaches: true }));

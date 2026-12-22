@@ -1,16 +1,16 @@
-// Splits a disk image into small compressed pieces that the browser downloads on demand.
+// Splits a v86 disk image into small compressed pieces, read on demand. They go to build/v86.
 //   node tools/split-disk.mjs DISK.img [NAME]      NAME is alpine (the default) or debian
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import zlib from "node:zlib";
-import { SECOND_DISK } from "../site/js/vm-core.js";
+import { SECOND_DISK } from "./v86/vm-core.js";
+import { IMAGES as vm, imageFile } from "./node-vm.mjs";
 
 const CHUNK = 256 * 1024;
 const image = process.argv[2];
 const name = process.argv[3] ?? "alpine";
-const vm = path.resolve(import.meta.dirname, "../site/vm");
-const infoFile = path.join(vm, name === "alpine" ? "image.json" : `${name}.json`);
+const infoFile = imageFile(name);
 const fd = fs.openSync(image);
 const size = fs.fstatSync(fd).size;
 const chunk = Buffer.alloc(CHUNK);

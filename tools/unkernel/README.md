@@ -3,8 +3,9 @@
 [unkernel](https://github.com/pithings/unkernel) is Linux compiled to WebAssembly. Programs inside
 it are 64-bit ARM programs. It runs the labs several times faster than v86. Since December 18 it
 is the default for every Alpine lab, on the site and in `tools/test-lab.mjs`. A [Debian image](#debian) for it
-was published on December 20, so Debian labs use it too. v86 remains for browsers too old for unkernel, and for comparing: add `&engine=v86` to a lab's
-address, or `--engine v86` to the tester. The history of this work is in
+was published on December 20, so Debian labs use it too. Since
+December 22 the site has no v86; to compare, use `--engine v86` with the tester (first
+`node tools/image.mjs get v86`). The history of this work is in
 [docs/plan.md](../../docs/plan.md#unkernel-trial).
 
 It needs a browser from mid-2025 or later (Chrome or Edge 137, Firefox 153, Safari 27) and, for the
@@ -20,7 +21,7 @@ tools here, Node 24.20 or newer.
 | `node-vm.mjs` | Lab machines in Node, for `node tools/test-lab.mjs --engine unkernel LAB`. |
 | `router-test.mjs` | From the first trial: three machines, the middle one with two real cards (`kwnet.ports=2`). Paths inside it point at the trial's folders. |
 
-In the site, `site/js/unkernel-core.js` is the machine (the same interface as `vm-core.js`),
+In the site, `site/js/unkernel-core.js` is the machine (the same interface as `tools/v86/vm-core.js`),
 `unkernel-disk.js` reads the disk pieces, and `unkernel-worker.js` runs one machine per worker.
 
 ## How a machine with several network cards works
@@ -54,8 +55,7 @@ commit `580e63d`.
 ## Debian
 
 The same kernel and engine run Debian 13 with systemd. The site and the tester use this image for
-`image: debian` labs as soon as `site/vm/unkernel-debian.json` exists; without that file they use
-the v86 Debian image.
+`image: debian` labs.
 
 1. Build (about 3 minutes, downloads packages from deb.debian.org):
    `UNKERNEL=<checkout> node tools/unkernel/build-debian.mjs build/unkernel/debian.img <debian.erofs>`.

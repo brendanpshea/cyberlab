@@ -5,7 +5,7 @@ minutes: 40
 summary: Read where software comes from, install and remove it, add a second repository, choose a version and fix a package that cannot install.
 image: debian
 vars:
-  pkg: { pick: [figlet, ncdu, htop] }
+  pkg: { pick: [figlet, ncdu] }
   ownfile: { pick: [/usr/bin/killall, /usr/bin/pstree, /usr/bin/pgrep, /usr/bin/tree] }
   tool: { pick: [labgreet, labclock, labnote] }
   old: { pick: [legacy-sync, legacy-report, legacy-print] }

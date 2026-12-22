@@ -203,7 +203,9 @@ tasks:
         visudo -c >/dev/null 2>&1 || { echo "The sudo configuration has a syntax error (check it with visudo -c)."; exit 1; }
         out=$(sudo -l -U {{hd}} 2>&1)
         echo "$out" | grep -q 'rc-service {{svc}} restart' || { echo "{{hd}} is not allowed to restart {{svc}} with sudo."; exit 1; }
-        echo "$out" | awk '/\) *(NOPASSWD: *|PASSWD: *)?ALL *$/ || /: *ALL *$/ || /\*/ {f=1} END {exit !f}' && { echo "{{hd}} can still run more than the one command."; exit 1; }
+        # every command that the account may run, one per line
+        cmds=$(sed '1,/may run the following/d' <<<"$out" | sed 's/^ *([^)]*) *//; s/[A-Z_]*: *//g' | tr ',' '\n' | sed 's/^ *//; s/ *$//' | grep .)
+        grep -qvE '^(/usr)?/s?bin/rc-service {{svc}} restart$' <<<"$cmds" && { echo "{{hd}} can still run more than the one command."; exit 1; }
         exit 0
   - title: Protect a script that root runs
     text: |

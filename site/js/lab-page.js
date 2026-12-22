@@ -1,7 +1,7 @@
 import { h, markdown } from "./dom.js";
-import { isMultiple, prepareLab } from "./lab.js";
+import { isMultiple, matchProgress, prepareLab } from "./lab.js";
 import { Session } from "./session.js";
-import { browserVm, loadImage } from "./browser-vm.js";
+import { browserVm, loadImage, TOO_OLD } from "./browser-vm.js";
 import { createTerminal, PORTS } from "./terminals.js";
 import { createPacketViewer } from "./packet-viewer.js";
 import { createEditor } from "./editor.js";
@@ -35,14 +35,17 @@ export async function showLab(app, id, data) {
 
   // stale: the saved machines are from an older image, so only the progress can be kept.
   let stale = false;
+  let refreshes = 0;
   const refresh = async () => {
+    const mine = ++refreshes;
     const saved = !stale && name.value.trim() && await store.findMachines(id, name.value).catch(() => null);
     const done = name.value.trim() ? store.loadProgress(id, name.value)?.tasks.filter((t) => t.passed).length ?? 0 : 0;
-    const startOver = h("button", { type: "submit", value: "new", className: saved || done ? "" : "primary" }, saved || done ? "Start over" : "Start lab");
+    if (mine !== refreshes) return; // the name changed meanwhile
+    const startOver = h("button", { type: "submit", value: "new", className: saved || done ? "" : "primary", disabled: !!TOO_OLD }, saved || done ? "Start over" : "Start lab");
     choices.replaceChildren(...(saved
-      ? [h("button.primary", { type: "submit", value: "resume" }, "Continue saved lab"), startOver, h("span.muted", {}, `Saved ${clock(saved.time)}`)]
+      ? [h("button.primary", { type: "submit", value: "resume", disabled: !!TOO_OLD }, "Continue saved lab"), startOver, h("span.muted", {}, `Saved ${clock(saved.time)}`)]
       : done
-        ? [h("button.primary", { type: "submit", value: "keep" }, "Keep my progress, start new machines"), startOver,
+        ? [h("button.primary", { type: "submit", value: "keep", disabled: !!TOO_OLD }, "Keep my progress, start new machines"), startOver,
           h("span.muted", {}, `${done} task${done === 1 ? "" : "s"} done. The machines start fresh, so work inside them is gone.`)]
         : [startOver]));
   };
@@ -56,7 +59,11 @@ export async function showLab(app, id, data) {
       if (!chosen) return;
       message.textContent = "Reading the file…";
       try {
-        const got = await transfer.importLab(chosen, id, name.value);
+        const got = await transfer.importLab(chosen, id, name.value, ({ student, here, file: other }) => {
+          const work = (w) => `${w.done} task${w.done === 1 ? "" : "s"} done, ${w.saved ? `machines saved ${clock(w.saved)}` : "no saved machines"}`;
+          return confirm(`This browser already has work by ${student} on this lab.\n\nHere: ${work(here)}.\nIn the file: ${work(other)}.\n\nReplace the work here with the file?`);
+        });
+        if (!got) { message.textContent = "Nothing was imported. The work in this browser is unchanged."; return; }
         name.value = got.student;
         stale = false;
         await refresh();
@@ -73,6 +80,13 @@ export async function showLab(app, id, data) {
     onsubmit: async (event) => {
       event.preventDefault();
       const resume = event.submitter?.value === "resume", keep = event.submitter?.value === "keep";
+      if (TOO_OLD) return;
+      if (!resume && !keep) {
+        // Looked up again here: the buttons may still be those for a name typed a moment ago.
+        const old = store.loadProgress(id, name.value);
+        const begun = old?.tasks?.some((t) => t.passed || t.answers?.some((a) => a?.length)) || await store.findMachines(id, name.value).catch(() => null);
+        if (begun && !confirm(`Start over? This erases the saved machines and the progress of ${name.value.trim()} in this lab.`)) return refresh();
+      }
       store.setStudent(name.value);
       for (const b of choices.querySelectorAll("button")) b.disabled = true;
       try {
@@ -82,6 +96,7 @@ export async function showLab(app, id, data) {
         if (resume) {
           message.textContent = "Opening your saved machines…";
           saved = await store.findMachines(id, name.value);
+          if (!saved) { await refresh(); throw new Error("There is no saved lab under this name."); }
           if (saved.version !== image.version) {
             stale = true;
             await refresh();
@@ -106,6 +121,7 @@ export async function showLab(app, id, data) {
     h("label", { htmlFor: "student" }, "Your name"), name,
     h("p.muted", {}, "It goes on your lab report, and some values in the lab depend on it. Use the same name each time."),
     h("label.option", {}, reader, " I use a screen reader: make the terminals read out what they print"),
+    TOO_OLD && h("p.oldbrowser", { role: "alert" }, TOO_OLD),
     choices, message,
     h("p.muted.move", {}, "Started this lab on another computer? ",
       h("button.link", { type: "button", onclick: () => file.click() }, "Import the file you exported there"), ".", file));
@@ -119,8 +135,7 @@ export async function showLab(app, id, data) {
 }
 
 function runLab(app, lab, student, image, saved) {
-  const progress = store.loadProgress(lab.id, student) ??
-    { session: crypto.randomUUID(), started: Date.now(), tasks: lab.tasks.map(() => ({ attempts: 0, hint: false, passed: null })) };
+  const progress = matchProgress(lab, store.loadProgress(lab.id, student) ?? { session: crypto.randomUUID(), started: Date.now(), tasks: [] });
   store.saveProgress(lab.id, student, progress);
   const session = new Session(lab, (machine, emit) => browserVm(image, saved?.[machine.name], emit));
   window.cyberlab = session; // handy in the browser console
@@ -149,7 +164,8 @@ function runLab(app, lab, student, image, saved) {
     tab.onkeydown = (event) => {
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
       const all = [...tabs.children], next = all[(all.indexOf(tab) + (event.key === "ArrowLeft" ? -1 : 1) + all.length) % all.length];
-      next.focus(); next.click();
+      show(session.lab.machines[all.indexOf(next)].name, false);
+      next.focus();
     };
     tabs.append(tab);
     panes.append(pane);
@@ -158,7 +174,8 @@ function runLab(app, lab, student, image, saved) {
     h("button", { value, onclick: () => { views.get(current).layout = value; show(current); } }, label));
   layouts.append(...layoutButtons);
 
-  function show(name) {
+  // focus: put the cursor in the machine's terminal
+  function show(name, focus = true) {
     current = name;
     for (const [other, v] of views) {
       v.pane.hidden = other !== name;
@@ -172,7 +189,7 @@ function runLab(app, lab, student, image, saved) {
     requestAnimationFrame(() => {
       const visible = view.terminals.filter((t) => !t.element.hidden);
       visible.forEach((t) => t.fit());
-      visible[0].focus();
+      if (focus) visible[0].focus();
     });
   }
 
@@ -180,11 +197,14 @@ function runLab(app, lab, student, image, saved) {
   session.addEventListener("status", ({ detail }) => {
     const view = views.get(detail.machine);
     view.tab.dataset.status = detail.status;
-    view.cover.textContent = { configuring: "Setting up the lab…", failed: "This machine stopped working. Choose Start over to try again." }[detail.status] ?? "Starting…";
+    showReady();
+    view.cover.textContent = { configuring: "Setting up the lab…", restarting: "Restarting…", off: "This machine is turned off. Choose Restart machine to turn it on.", failed: "This machine stopped working. Choose Start over to try again." }[detail.status] ?? "Starting…";
     view.cover.hidden = detail.status === "ready";
     if (detail.status !== "ready") return;
-    if (saved) view.terminals.forEach((t) => t.write("\x1b[2mYour saved machine is running again. Press Enter.\x1b[0m\r\n"));
-    if (detail.machine === current) show(current);
+    if (saved && !view.resumed) view.terminals.forEach((t) => t.write("\x1b[2mYour saved machine is running again. Press Enter.\x1b[0m\r\n"));
+    view.resumed = true;
+    // Do not take the cursor away from someone who is reading or typing an answer.
+    if (detail.machine === current) show(current, [document.body, null].includes(document.activeElement));
   });
   session.addEventListener("problem", ({ detail }) => {
     console.error(detail);
@@ -320,6 +340,18 @@ function runLab(app, lab, student, image, saved) {
     }));
   }
 
+  // A check needs its machines to be running and set up.
+  const isReady = (name) => session.machines.get(name).status === "ready";
+  function showReady() {
+    lab.tasks.forEach((task, i) => {
+      const { check } = cards[i];
+      check.disabled = !!check.dataset.busy || !task.check.every((c) => isReady(c.on));
+      check.title = check.disabled && !check.dataset.busy ? "Wait until the machines are ready" : "";
+    });
+    const starting = [...session.machines.values()].some((m) => ["starting", "configuring", "restarting"].includes(m.status));
+    reportButton.disabled = exportButton.disabled = saveButton.disabled = starting;
+  }
+
   function showProgress() {
     const total = lab.tasks.reduce((sum, t) => sum + t.points, 0);
     const earned = lab.tasks.reduce((sum, t, i) => sum + (progress.tasks[i].passed ? t.points : 0), 0);
@@ -329,7 +361,8 @@ function runLab(app, lab, student, image, saved) {
 
   async function checkTask(i) {
     const { check, feedback } = cards[i];
-    check.disabled = true;
+    check.dataset.busy = "1";
+    showReady();
     feedback.className = "feedback";
     feedback.textContent = "Checking…";
     const result = await session.checkTask(i, progress.tasks[i].answers);
@@ -340,31 +373,42 @@ function runLab(app, lab, student, image, saved) {
     store.saveProgress(lab.id, student, progress);
     feedback.classList.add(result.passed ? "good" : "bad");
     feedback.textContent = result.passed ? "Done." : (result.message || "Not yet.") + (state.passed ? " (You already earned these points.)" : "");
-    check.disabled = false;
+    delete check.dataset.busy;
+    showReady();
     showProgress();
     if (isNew) save();
   }
 
   // --- saving, reports, starting over
-  let saving = false;
-  async function save() {
-    if (saving || [...session.machines.values()].some((m) => m.status !== "ready")) return;
-    saving = true;
+  // Resolves to true when the machines, as they were when this was called, are saved.
+  let saving = null, next = null;
+  function save() {
+    // A save that is already running may have missed the newest work, so one more follows it.
+    if (saving) return next ??= saving.then(() => { next = null; return save(); });
+    return saving = saveNow().finally(() => { saving = null; });
+  }
+  async function saveNow() {
+    if ([...session.machines.values()].some((m) => m.status !== "ready")) {
+      say("The machines were not saved: all of them must be running.", true);
+      return false;
+    }
     say("Saving…", true);
     try {
       await store.saveMachines(lab.id, student, image.version, await session.save());
       say(`Saved at ${new Date().toLocaleTimeString([], { timeStyle: "short" })}`);
+      return true;
     } catch (error) {
       console.error(error);
       say("Could not save. This browser may be out of storage space.", true);
+      return false;
     }
-    saving = false;
   }
 
   async function report() {
     say("Making your report…", true);
     const commands = [];
     for (const m of session.machines.values()) {
+      if (m.status !== "ready") continue;
       const { code, output } = await m.agent.run(historyScript);
       if (code === 0) commands.push(...parseHistory(m.name, output));
     }
@@ -378,10 +422,16 @@ function runLab(app, lab, student, image, saved) {
 
   // One file with the progress and the machines, to continue on another computer (transfer.js).
   async function exportLab() {
-    await save();
-    const made = await transfer.exportLab(lab.id, student);
-    transfer.download(made.blob, made.name);
-    say("Exported. Open this lab on the other computer and import the file on its first page.", true);
+    const fresh = await save();
+    try {
+      const made = await transfer.exportLab(lab.id, student);
+      transfer.download(made.blob, made.name);
+      say(fresh ? "Exported. Open this lab on the other computer and import the file on its first page."
+        : "Exported, but the machines could not be saved just now: the file has your finished tasks and the machines as last saved, if they were.", true);
+    } catch (error) {
+      console.error(error);
+      say("The export failed. Try again.", true);
+    }
   }
 
   const leaving = (event) => event.preventDefault();
@@ -395,9 +445,8 @@ function runLab(app, lab, student, image, saved) {
     location.reload();
   }
   async function powerCycle() {
-    if (!confirm(`Turn ${current} off and on again? Starting up can take a few minutes.`)) return;
-    await session.machines.get(current).vm.restart();
-    views.get(current).terminals[0].focus();
+    if (!confirm(`Turn ${current} off and on again?`)) return;
+    await session.restart(current);
   }
 
   const divider = h("div.divider", { role: "separator", tabIndex: 0, "aria-orientation": "vertical", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": 30, "aria-label": "Width of the instructions. Left and Right arrow keys change it." });
@@ -410,9 +459,12 @@ function runLab(app, lab, student, image, saved) {
     divider.setAttribute("aria-valuenow", Math.round(width / innerWidth * 100));
     for (const t of views.get(current).terminals) t.fit();
   };
+  const saveButton = h("button", { onclick: save }, "Save");
+  const exportButton = h("button", { onclick: exportLab, title: "Save to a file, to continue on another computer" }, "Export");
+  const reportButton = h("button.primary", { onclick: report }, "Download report");
   const page = h("main.lab", {},
     h("header.bar", {}, h("a", { href: "./" }, "CyberLab"), h("h1", {}, lab.title), score, status, h("span.space"),
-      h("button", { onclick: save }, "Save"), h("button", { onclick: exportLab, title: "Save to a file, to continue on another computer" }, "Export"), h("button", { onclick: startOver }, "Start over"), h("button.primary", { onclick: report }, "Download report")),
+      saveButton, exportButton, h("button", { onclick: startOver }, "Start over"), reportButton),
     h("section.guide", { "aria-label": "Instructions" }, problems, markdown(lab.intro),
       h("details.map", {}, h("summary", {}, "Machines and addresses at the start"),
         h("table", {}, lab.machines.flatMap((m) => m.nics.map((n) =>
@@ -431,6 +483,7 @@ function runLab(app, lab, student, image, saved) {
 
   app.replaceChildren(page);
   showProgress();
+  showReady();
   show(lab.machines[0].name);
   session.start({ resumed: !!saved });
 }

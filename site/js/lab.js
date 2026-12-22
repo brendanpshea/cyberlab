@@ -1,5 +1,7 @@
 // Reads a lab definition and fills in per-student values. See docs/writing-labs.md.
 
+import { studentKey } from "./store.js";
+
 export function hashSeed(text) {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
@@ -43,7 +45,7 @@ export function fill(value, vars) {
 
 // data: the parsed YAML. seed: the student's name, so each student gets stable values.
 export function prepareLab(data, id, seed = "") {
-  const vars = pickVars(data.vars, `${id}/${seed.trim().toLowerCase()}`);
+  const vars = pickVars(data.vars, `${id}/${studentKey(seed)}`);
   const { vars: _, ...rest } = data;
   const lab = { id, course: "General", image: "alpine", hosts: true, hubs: [], ...fill(rest, vars), vars };
   if (!lab.title || !lab.machines || !lab.tasks?.length) throw new Error(`Lab ${id} needs title, machines and tasks`);
@@ -80,6 +82,23 @@ export function prepareLab(data, id, seed = "") {
     return { points: 1, ...t, check: checks, questions };
   });
   return lab;
+}
+
+// Fits saved progress to the lab as it is now: a lab may have gained, lost or moved tasks since the
+// student started. Tasks are recognized by title. Progress from before titles were kept, and a task
+// that only got a new title, are recognized by position.
+export function matchProgress(lab, progress) {
+  const old = [...(progress.tasks ?? [])];
+  const found = lab.tasks.map((task) => {
+    const at = old.findIndex((t) => t?.title === task.title);
+    return at < 0 ? null : old.splice(at, 1, undefined)[0];
+  });
+  const sameLength = old.length === lab.tasks.length;
+  progress.tasks = lab.tasks.map((task, i) => {
+    const state = found[i] ?? (old[i] && (sameLength || !old[i].title) ? old[i] : { attempts: 0, hint: false, passed: null });
+    return { ...state, title: task.title };
+  });
+  return progress;
 }
 
 // --- written questions

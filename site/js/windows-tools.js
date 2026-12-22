@@ -208,6 +208,9 @@ do_getmac() {
 }
 
 do_netsh() {
+  # take "name=" and the like off each word; a quoted name with a space ("Ethernet 2") stays one word
+  left=$#
+  while [ $left -gt 0 ]; do word=$1; shift; set -- "$@" "$(printf '%s' "$word" | sed -E 's/^(name|source|addr|address|mask|gateway)=//I')"; left=$((left - 1)); done
   line=$(low "$*" | sed 's/  */ /g; s/^interface ipv4 /interface ip /; s/^int ip /interface ip /; s/ name=/ /; s/ source=/ /; s/ addr\(ess\)\?=/ /; s/ mask=/ /; s/ gateway=/ /; s/ static / static /')
   case "$line" in
     "interface ip show config"*|"interface ip show addresses"*|"interface ip show address"*)
@@ -225,7 +228,6 @@ do_netsh() {
       for c in $(cards); do printf '%-14s %-14s %-16s %s\n' Enabled "$(is_up $c && echo Connected || echo Disconnected)" Dedicated "$(label $c)"; done; echo ;;
     "interface ip set address "*)
       # netsh interface ip set address "Ethernet" static ADDRESS MASK [GATEWAY]   |   ... "Ethernet" dhcp
-      eval "set -- $(echo "$*" | sed 's/[Nn]ame=//; s/[Ss]ource=//; s/[Aa]ddr\(ess\)\?=//; s/[Mm]ask=//; s/[Gg]ateway=//')"
       shift 4; c=$(card_of "$1") || { echo "The filename, directory name, or volume label syntax is incorrect."; echo "(No interface is called \"$1\". See: netsh interface show interface)"; return 1; }
       mode=$(low "$2")
       if [ "$mode" = dhcp ]; then sudo ip -4 addr flush dev $c; sudo pkill -f "udhcpc.*$c"; sudo udhcpc -i $c -n -q -t 4 -T 2 >/dev/null 2>&1; sudo touch /run/wincmd-dhcp-$c; echo; return 0; fi
@@ -235,7 +237,6 @@ do_netsh() {
       [ -n "$5" ] && { sudo ip route replace default via "$5" dev $c || { echo "The default gateway is not on the same network segment (subnet) that is defined by the IP address and subnet mask."; return 1; }; }
       echo ;;
     "interface ip set dns "*|"interface ip set dnsservers "*)
-      eval "set -- $(echo "$*" | sed 's/[Nn]ame=//; s/[Ss]ource=//; s/[Aa]ddr\(ess\)\?=//')"
       shift 4; card_of "$1" >/dev/null || { echo "(No interface is called \"$1\". See: netsh interface show interface)"; return 1; }
       [ "$(low "$2")" = static ] && [ -n "$3" ] || { printf 'Usage: netsh interface ip set dns "NAME" static ADDRESS\n'; return 1; }
       { grep -v '^nameserver' /etc/resolv.conf 2>/dev/null; echo "nameserver $3"; } | sudo tee /etc/resolv.conf.new >/dev/null && sudo mv /etc/resolv.conf.new /etc/resolv.conf; echo ;;

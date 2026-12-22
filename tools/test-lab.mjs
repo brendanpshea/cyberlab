@@ -1,15 +1,15 @@
 // Runs a lab without a browser: every task must fail at first and pass once solved.
 //   node tools/test-lab.mjs LAB_NAME [LAB_NAME...]   (or --all)
 //   --seed NAME   use another student's values      --shell MACHINE "COMMAND"   run one command and stop
-//   --engine v86   run Alpine labs on the old v86 engine (the default is unkernel, as on the site)
+//   --engine v86   run on the old v86 engine (the default is unkernel, as on the site)
 import fs from "node:fs";
 import path from "node:path";
 import * as yaml from "js-yaml";
-import { ROOT } from "./node-vm.mjs";
 import { chooseEngine } from "./engine.mjs";
 import { fill, prepareLab } from "../site/js/lab.js";
 import { Session } from "../site/js/session.js";
 
+const ROOT = path.resolve(import.meta.dirname, "..");
 const args = process.argv.slice(2);
 const option = (name, count) => { const i = args.indexOf(name); return i < 0 ? null : args.splice(i, count + 1).slice(1); };
 const seed = option("--seed", 1)?.[0] ?? "test student";

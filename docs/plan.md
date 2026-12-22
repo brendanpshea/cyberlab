@@ -22,8 +22,9 @@ Introduction to Cybersecurity.
   [how the work is done now](#closer-to-modern-work).
 - **A faster engine is now the default.** On [unkernel](#unkernel-trial) typical lab commands run
   3 to 20 times faster and a lab is ready in about 5 seconds instead of 15. Since December 18
-  every Alpine lab uses it. Since December 20 the [Debian labs use it too](#order-of-work). v86 stays as the fallback for older browsers;
-  `&engine=v86` in a lab's address forces it.
+  every Alpine lab uses it. Since December 20 the [Debian labs use it too](#order-of-work). On December 22 the v86
+  fallback was removed from the site; a browser that is too old shows a note. Text below about v86 on
+  the site is history.
 - **Where things stand:** steps 1, 2 and 4 of the [order of work](#order-of-work) are done, and
   all three images (Alpine, Debian, unkernel) were published on December 18. What is left of them
   [needs a person](#still-to-do-by-hand): timing Debian on a classroom computer and working through
@@ -623,9 +624,8 @@ computing: large scans, RSA key generation, password cracking at scale, and long
     ip6tables `rt` and `hl` extensions. `harden-server` now sets `IPV6=no` in `/etc/default/ufw`,
     and so will the next build. The test needs Node 24.20 or newer; with an older Node it quietly
     uses v86. To do: try one Debian lab in a real browser. The labs now get Debian 13 instead of 12; the texts name no version.
-    **Size of the site:** the four images together are about 890 MB, close to the 1 GB limit of
-    GitHub Pages. If a later image pushes it over, drop the v86 Debian image (328 MB); old
-    browsers would then lose only the three Debian labs.
+    **Size of the site:** about 375 MB since the two v86 images were dropped on December 22 (the
+    limit of GitHub Pages is 1 GB).
 
 14. **Export and import of a student's work.** Done on December 20
     ([how it works](../README.md#moving-work-to-another-computer)): one file per lab with

@@ -61,11 +61,16 @@ async function readLabFile(file) {
 }
 
 // Puts the file's work into this browser. student may be empty: then the file's name is used.
-// Resolves to {student, machines: were saved machines in the file, saved: when}.
-export async function importLab(file, lab, student) {
+// mayReplace({student, here, file}) is asked first when this browser already has work on the lab;
+// here and file are {done: finished tasks, saved: when the machines were saved, or null}.
+// Resolves to {student, machines: were saved machines in the file, saved: when}, or to null when
+// the student chose to keep the work that is here.
+export async function importLab(file, lab, student, mayReplace) {
   const { body, states } = await readLabFile(file);
   if (body.lab !== lab) throw new Error(`This file is from another lab (${body.lab}). Open that lab and import it there.`);
   if (student.trim() && !sameStudent(student, body.student)) throw new Error(`This file belongs to ${body.student}. A lab can only be continued under the same name.`);
+  const here = { done: passed(store.loadProgress(lab, body.student)), saved: (await store.findMachines(lab, body.student).catch(() => null))?.time ?? null };
+  if ((here.done || here.saved) && !await mayReplace({ student: body.student, here, file: { done: passed(body.progress), saved: body.saved } })) return null;
   store.saveProgress(lab, body.student, { ...body.progress, imported: Date.now() });
   if (body.machines.length) {
     // Copied, so that the stored machines do not depend on the chosen file staying where it is.

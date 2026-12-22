@@ -4,8 +4,9 @@ Linux, networking and security labs on real virtual machines that run inside the
 There is no server: the site is a folder of static files.
 
 - Each machine is Alpine Linux on [unkernel](https://github.com/pithings/unkernel), Linux compiled
-  to WebAssembly, in its own web worker. Debian labs run on it too. Browsers too old for
-  unkernel use [v86](https://github.com/copy/v86), an x86 emulator, which is several times slower.
+  to WebAssembly, in its own web worker. Debian labs run on it too.
+  It needs Chrome or Edge 137, Firefox 153, Safari 27, or newer. An older browser shows a note
+  that says so.
 - A virtual Ethernet switch joins the machines. Students can watch its traffic and download it
   as a `.pcap` file. Nothing reaches the internet.
 - "Check" runs a script inside the machines, so labs grade the result and not the commands.
@@ -14,7 +15,7 @@ There is no server: the site is a folder of static files.
 
 ```
 npm install
-npm run image      # downloads the machine images, about 600 MB in all
+npm run image      # downloads the machine images, about 370 MB in all
 npm start
 ```
 
@@ -23,8 +24,7 @@ Then open http://127.0.0.1:8000.
 ## Write a lab
 
 See [docs/writing-labs.md](docs/writing-labs.md). A lab is one YAML file, and
-`node tools/test-lab.mjs NAME` tests it without a browser (on unkernel with Node 24.20 or newer,
-otherwise on v86).
+`node tools/test-lab.mjs NAME` tests it without a browser (this needs Node 24.20 or newer).
 
 What is planned next, for which course, is in [docs/plan.md](docs/plan.md).
 
@@ -72,51 +72,30 @@ Push to a GitHub repository, then choose **Settings > Pages > Source: GitHub Act
 
 ## Change the machines
 
-Edit `image/packages.txt` or `image/setup.sh`, then rebuild on Windows with WSL:
+The programs are listed in `image/packages.txt` (Alpine) and `image/debian/packages.txt` (Debian).
+How to build, test and publish both images is in [tools/unkernel/README.md](tools/unkernel/README.md).
+In short, after a build:
 
 ```
-powershell -ExecutionPolicy Bypass -File image/build-all.ps1
+node tools/image.mjs publish unkernel          # or unkernel-debian; needs: gh auth login
 ```
 
-Then upload the new image to a GitHub release (sign in once with `gh auth login`) and commit
-`site/vm/image.json`, which tells the site which image to use:
-
-```
-node tools/image.mjs publish
-```
-
-Images are never committed. Delete a release only when no published version of the site uses it.
-
-Building takes about five minutes. The first time, it also builds the machines' own Linux kernel
-(`image/kernel.sh`), which takes about half an hour. That kernel and its lighter core tools start
-programs about twice as fast as the stock ones.
+Then commit `site/vm/unkernel.json` or `site/vm/unkernel-debian.json`, which tell the site which
+images to use. Images are never committed. Delete a release only when no published version of the
+site uses it.
 
 Saved labs from the old image can no longer be opened, so do it between classes.
 
 `node tools/test-files.mjs` checks the file editor's reading and writing on a real machine.
 
-After a rebuild, `node tools/test-disk.mjs` checks the empty second disk and
+After a rebuild,
 `node tools/try-packages.mjs` tries the larger programs (OSPF, WireGuard, LVM, Suricata and others)
 on real lab machines.
 
-### The Debian machine
+### The older v86 machines
 
-Labs with `image: debian` run Debian 12 with systemd and `apt`. Its recipe is in `image/debian/`. It
-reuses the kernel from the Alpine image, so build that one first:
-
-```
-powershell -ExecutionPolicy Bypass -File image/debian/build-all.ps1
-node tools/image.mjs publish debian
-```
-
-The second command uploads the image and writes `site/vm/debian.json`, which you commit. On Linux,
-run the steps yourself as root (needs `debootstrap`, `extlinux` and `zstd`):
-
-```
-node tools/join-disk.mjs build/alpine/disk.img
-bash image/debian/build.sh build/debian build/alpine/disk.img
-node tools/split-disk.mjs build/debian/disk.img debian
-node tools/make-snapshot.mjs debian
-```
-
-`node tools/debian-trial.mjs one` then times `systemctl`, `apt` and `ufw` on the new image.
+Until December 2026 the site ran on [v86](https://github.com/copy/v86), an x86 emulator. The site no
+longer contains it. The tools can still use it, to compare the engines: `node tools/image.mjs get v86`
+downloads its images to `build/v86` (about 530 MB), and `--engine v86` makes the lab tester use
+them. The recipes are `image/build-all.ps1` and `image/debian/build-all.ps1`, which write
+`tools/v86/alpine.json` and `tools/v86/debian.json`. `node tools/test-disk.mjs` checks their second disk.

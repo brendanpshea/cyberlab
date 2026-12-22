@@ -5,7 +5,7 @@ import { Switch } from "./switch.js";
 import { configureScript, judgeAnswers } from "./lab.js";
 
 export class Session extends EventTarget {
-  // startVm(machine, emit) must return {run, stop, serial, frame, save, destroy}, and may have {login, resize}
+  // startVm(machine, emit) must return {run, stop, serial, frame, save, restart, destroy}, and may have {login, resize}
   constructor(lab, startVm) {
     super();
     this.lab = lab;
@@ -30,11 +30,12 @@ export class Session extends EventTarget {
   #receive(m, message) {
     if (message.type === "ready") m.loaded();
     else if (message.type === "error") { this.#status(m, "failed"); this.#emit("problem", { machine: m.name, message: message.message }); }
+    else if (message.type === "off") this.#status(m, "off");
     else if (message.type === "download-failed") this.#emit("download-failed", { machine: m.name });
     else if (message.type === "frame") this.switch.receive(m.name, message.data);
     else if (message.type !== "serial") return;
     else if (message.port === 1) m.agent.receive(message.data);
-    else if (m.status === "ready") this.#emit("terminal", { machine: m.name, port: message.port, data: message.data });
+    else if (m.status === "ready" || m.status === "restarting") this.#emit("terminal", { machine: m.name, port: message.port, data: message.data });
   }
 
   // resumed: the machines come from saved work, so leave their configuration alone
@@ -73,6 +74,19 @@ export class Session extends EventTarget {
 
   #problem(m, step, { code, output }) {
     this.#emit("problem", { machine: m.name, message: `${step} failed (exit ${code}): ${output.trim()}` });
+  }
+
+  // Turns one machine off and on again. What is on its disk is kept.
+  async restart(name) {
+    const m = this.machines.get(name);
+    if (m.status !== "ready" && m.status !== "off") return;
+    this.#status(m, "restarting");
+    try { await m.vm.restart(); } catch (error) {
+      this.#status(m, "failed");
+      this.#emit("problem", { machine: name, message: error.message });
+      return;
+    }
+    this.#status(m, "ready");
   }
 
   type(machine, port, data) { this.machines.get(machine).vm.serial(port, data); }

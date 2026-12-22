@@ -3,9 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 const root = path.resolve(import.meta.dirname, "..");
 const files = {
-  "node_modules/v86/build/libv86.mjs": "libv86.mjs",
-  "node_modules/v86/build/v86.wasm": "v86.wasm",
-  "node_modules/v86/LICENSE": "v86.LICENSE",
   "node_modules/@xterm/xterm/lib/xterm.mjs": "xterm.mjs",
   "node_modules/@xterm/xterm/css/xterm.css": "xterm.css",
   "node_modules/@xterm/xterm/LICENSE": "xterm.LICENSE",
@@ -14,9 +11,6 @@ const files = {
   "node_modules/js-yaml/LICENSE": "js-yaml.LICENSE",
   "node_modules/marked/lib/marked.esm.js": "marked.mjs",
   "node_modules/marked/LICENSE": "marked.LICENSE",
-  "image/bios/seabios.bin": "seabios.bin",
-  "image/bios/vgabios.bin": "vgabios.bin",
-  "image/bios/COPYING.LESSER": "seabios.COPYING.LESSER",
 };
 fs.mkdirSync(path.join(root, "site/vendor"), { recursive: true });
 for (const [from, to] of Object.entries(files)) {

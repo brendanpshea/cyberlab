@@ -84,9 +84,11 @@ pre code { padding: 0; background: none; overflow-wrap: anywhere; }
 .start h1 { margin: 20px 0 8px; } .start form { margin-top: 28px; max-width: 440px; }
 label { display: block; font-weight: 600; margin-bottom: 4px; }
 input { font: inherit; padding: 7px 10px; border: 1px solid #a9b5bc; border-radius: 6px; width: 100%; background: #fff; color: inherit; }
+input:is([type=checkbox], [type=radio]) { width: auto; }
 .choices { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .choices button { font-size: 16px; padding: 8px 18px; }
 .message { min-height: 1.6em; }
+.oldbrowser { border-left: 3px solid var(--bad); padding: 8px 12px; }
 
 /* lab page */
 .lab { height: 100vh; display: grid; grid-template: auto minmax(0, 1fr) / var(--guide, 400px) 6px minmax(0, 1fr); }
