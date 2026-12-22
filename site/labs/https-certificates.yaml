@@ -174,7 +174,8 @@ intro: |
   not enough. You also need to know **who** is at the other end. So the server shows a
   **certificate**: its name and public key, signed by a **certificate authority (CA)**. Your
   computer accepts the certificate only if it trusts the CA, the name matches the address you typed,
-  and the dates are valid. If one of these fails, you see a browser warning.
+  and the dates are valid. If one of these fails, you see a browser warning. All this is worth
+  something only if the CA checks who is asking before it signs.
 
   **TLS** is the encryption protocol that HTTPS uses. A **public key** is the half of a key pair that
   you may show to everyone, and a **private key** is the half that stays secret. `openssl` is a
@@ -388,6 +389,24 @@ tasks:
          `--data-binary @FILE` sends the file as a POST, a request that carries data. The CA answers
          with the certificate, and `tee` writes it to the file.
       4. Reload nginx so that it reads the new files: `sudo rc-service nginx reload`.
+
+      **What our CA does not do.** It signed your request at once and never asked who you are. A real
+      CA must first check that you control the name. Usually it gives you a random code and tells you
+      to show it in a place that only the owner of the name can change:
+
+      - in a file on the web site, at `http://NAME/.well-known/acme-challenge/`, or
+      - in a DNS record of the name.
+
+      The CA looks there itself, and signs only if it finds the code. This is called **domain
+      validation**. It proves control of the name, not that the owner is honest: a criminal can get a
+      valid certificate for a name that the criminal registered.
+    questions:
+      - ask: An attacker on another machine sends our lab CA a request for `{{good}}.lab`, made with the attacker's own key. What happens?
+        choices:
+          - The CA signs it, and everybody who trusts this CA would accept the attacker's server as the real site.
+          - The CA refuses, because the request was not made with the key of the real site.
+          - The CA signs it, but clients show a warning because the real site has another certificate.
+        answer: The CA signs it, and everybody who trusts this CA would accept the attacker's server as the real site.
     hint: |
       The files are `/etc/ssl/lab/NAME.key` and `/etc/ssl/lab/NAME.crt` (check with `cat /etc/nginx/http.d/NAME.conf`).
       So KEYPATH is `/etc/ssl/lab/NAME.key` and CERTPATH is `/etc/ssl/lab/NAME.crt`, with the real name for NAME.
@@ -405,7 +424,8 @@ tasks:
     text: |
       The site whose certificate has **expired** is a problem that comes back every time someone
       forgets to renew. Real sites now use short-lived certificates and let a program renew them (this
-      is what the ACME protocol and tools such as certbot do). Our CA gives certificates that last 7
+      is what the ACME protocol and tools such as certbot do, including the check that you control the
+      name). Our CA gives certificates that last 7
       days.
 
       On **web**, do three things:

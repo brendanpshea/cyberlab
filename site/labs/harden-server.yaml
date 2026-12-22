@@ -116,6 +116,23 @@ tasks:
       - `sudo chage -l NAME` shows the password ageing settings of an account.
       - `sudo chage -M DAYS NAME` sets the **maximum** number of days a password may be used.
       - `sudo chage -W DAYS NAME` sets how many days before the end the user is warned.
+
+      **Is this a good rule?** Usually not. People who must change a password often choose weak ones
+      with a small change, such as `Summer1`, then `Summer2`. NIST, the US standards institute, now
+      says in its password guideline (SP 800-63B) that a system should not make users change passwords
+      at fixed times. It should force a change when there is a sign that somebody else knows the
+      password. You learn the command because some companies and contracts still demand expiry. Long
+      passwords and SSH keys, as in the other tasks, protect more.
+
+      For a contractor, a better tool is an end date for the **account**: `sudo chage -E 2030-06-30 NAME`
+      closes it after that day. (This is only an example. Do not set it in this task.)
+    questions:
+      - ask: Which of these is a good reason to make a user change a password today?
+        choices:
+          - The same password was found in a list that leaked from another web site.
+          - The password is 90 days old.
+          - A colleague changed their own password this week.
+        answer: The same password was found in a list that leaked from another web site.
     hint: |
       `sudo chage -M {{days}} -W 7 {{contractor}}`, then `sudo chage -l {{contractor}}`.
     check:
