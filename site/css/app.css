@@ -35,7 +35,7 @@ pre code { padding: 0; background: none; overflow-wrap: anywhere; }
 .card { display: flex; flex-direction: column; padding: 16px 18px; border: 1px solid var(--rule); border-radius: 8px; background: #fff; color: inherit; text-decoration: none; }
 .card:hover { border-color: var(--link); }
 .card h3 { font-size: 17px; } .card p { margin: 6px 0 12px; font-size: 15px; } .card .facts { margin: auto 0 0; font-size: 13px; }
-.code, .card .code { margin: 0 0 4px; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--soft); }
+.week { margin: 0 0 4px; font-size: 13px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--soft); }
 .card h2 { font-size: 20px; margin: 0; }
 .home header a { display: inline-block; margin-bottom: 20px; }
 .labs { list-style: none; margin: 32px 0 0; padding: 0; counter-reset: lab; display: grid; gap: 12px; }
@@ -70,7 +70,7 @@ pre code { padding: 0; background: none; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .course { transition: none; } .course:hover { transform: none; } }
 .drawing { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 16px; border-radius: 10px; background: var(--tint); color: var(--tone); }
 .drawing svg { width: 26px; height: 26px; }
-.course .code { color: var(--tone); } .course h2 { font-size: 21px; }
+.course h2 { font-size: 21px; }
 .course .facts { display: flex; justify-content: space-between; gap: 12px; padding-top: 14px; }
 .go { font-weight: 600; color: var(--tone); }
 .meter { height: 6px; margin-top: auto; border-radius: 3px; background: var(--tint); overflow: hidden; } .meter i { display: block; height: 100%; background: var(--tone); }
@@ -188,3 +188,28 @@ label.option { display: flex; gap: 8px; align-items: center; margin: 10px 0; fon
 button.link { background: none; border: 0; padding: 0; font: inherit; color: var(--link, inherit); text-decoration: underline; cursor: pointer; }
 .move { margin-top: 18px; }
 .backup p { max-width: 62ch; }
+
+/* course page */
+.coursepage { --tone: var(--link); --tint: #e4f3ee; }
+.coursepage.networking { --tone: #2463a6; --tint: #e5eefa; } .coursepage.security { --tone: #a8471f; --tint: #fbece4; } .coursepage.other { --tone: #5a6873; --tint: #edf1f3; }
+.coursehead { background: var(--bg); color: #fff; border-bottom: 4px solid var(--tone); background-image: radial-gradient(circle at 85% 0%, #1d3a36 0, transparent 55%), linear-gradient(#ffffff08 1px, transparent 1px), linear-gradient(90deg, #ffffff08 1px, transparent 1px); background-size: auto, 32px 32px, 32px 32px; }
+.coursehead .inner { max-width: 1080px; margin: 0 auto; padding: 28px 24px 32px; }
+.coursehead .back { display: inline-block; margin-bottom: 20px; color: #b6c1cb; }
+.coursehead h1 { font-size: clamp(26px, 4vw, 38px); letter-spacing: -.015em; color: #fff; text-wrap: balance; }
+.coursehead .about { max-width: 60ch; margin: 10px 0 0; font-size: 17px; color: #b6c1cb; }
+.titlerow { display: flex; gap: 20px; align-items: flex-start; }
+.titlerow .drawing { flex: none; width: 64px; height: 64px; margin: 4px 0 0; border-radius: 14px; background: #fff; }
+.titlerow .drawing svg { width: 38px; height: 38px; }
+.coursehead .points { margin-top: 22px; }
+.coursehead .meter { margin-top: 18px; max-width: 420px; background: #ffffff26; } .coursehead .meter i { background: var(--accent); }
+.coursepage .home { padding-top: 32px; }
+.outcomes ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px 24px; }
+.outcomes li { position: relative; padding: 4px 0 4px 32px; }
+.outcomes li::before { content: "✓"; position: absolute; left: 0; top: 4px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--tint); color: var(--tone); font-size: 13px; font-weight: 700; }
+.coursepage .labs { margin-top: 0; }
+.coursepage .labs li::before { padding-top: 16px; color: var(--tone); }
+.coursepage .labs .card { border-left: 4px solid var(--tone); transition: box-shadow .15s; }
+.coursepage .labs .card:hover { border-color: var(--rule); border-left-color: var(--tone); box-shadow: 0 6px 20px #1c242b1a; }
+.coursepage .labs .week { color: var(--tone); }
+@media (prefers-reduced-motion: reduce) { .coursepage .labs .card { transition: none; } }
+@media (max-width: 520px) { .titlerow { flex-direction: column; gap: 12px; } .outcomes ul { grid-template-columns: minmax(0, 1fr); } .coursehead .inner { padding: 20px 16px 24px; } }

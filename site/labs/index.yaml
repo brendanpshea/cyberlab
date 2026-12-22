@@ -2,9 +2,16 @@
 # A lab is the name of a file in this folder, or { lab: NAME, week: 3 } to show a week.
 # A lab may appear in more than one course.
 - id: linux
-  code: COMP 1010
   title: Linux Operating System
   about: Work at the command line, manage users, files and services, and write your first scripts.
+  outcomes:
+    - Move around the file system, read the manual, and combine commands with pipes, grep, sed and awk.
+    - Set users, groups and file permissions so that only the right people can read or change a file.
+    - Start, stop and inspect services, read their logs, and schedule jobs with cron and systemd timers.
+    - Write shell scripts that use variables, tests, loops and exit codes.
+    - Install and update software with apt, and fix a broken dependency.
+    - Add a disk, partition it, mount it at boot, and try LVM and RAID.
+    - Keep configuration in git, and harden a server by closing what it does not need.
   labs:
     - getting-around
     - text-tools
@@ -19,9 +26,17 @@
     - harden-server
 
 - id: networking
-  code: COMP 1080
   title: Networking Protocols and Analysis
   about: Build small networks and watch what really travels between the machines.
+  outcomes:
+    - Join machines into a network, give them addresses, and test that they can reach each other, on Linux and with the Windows commands.
+    - Explain what happens at each layer when a browser requests a web page.
+    - Read ARP, TCP and UDP traffic in a packet capture and say what each part means.
+    - Split a network into subnets and set up routes between them, by hand and with OSPF.
+    - Set up DHCP and DNS and find out why a name or an address does not work.
+    - Tell why an HTTPS connection fails, and check a certificate and who signed it.
+    - Collect logs, poll devices with SNMP and record a performance baseline.
+    - Connect two sites with a VPN and reach a private machine through an SSH jump host.
   labs:
     - first-network
     - web-request-layers
@@ -36,9 +51,17 @@
     - vpn-and-jump-host
 
 - id: security
-  code: COMP 2048
   title: Introduction to Cybersecurity
   about: Attack and defend machines that you own, then investigate what happened.
+  outcomes:
+    - Scan a server you own to see what it exposes, and close the gaps with a firewall.
+    - Show why passwords sent in clear text can be sniffed, and switch to SSH.
+    - Explain how password hashes, salts and guessing attacks work, and choose better passwords.
+    - Use encryption, signatures and your own certificate authority.
+    - Audit accounts, keys and secrets for more access than they need.
+    - Find and fix SQL injection, command injection, cross-site scripting and weak session handling.
+    - Carry out and spot an ARP spoofing attack, and write rules that detect attacks with Suricata.
+    - Build a timeline of an incident, contain it, recover deleted files and restore from backup.
   labs:
     - scan-and-firewall
     - sniffing-and-ssh

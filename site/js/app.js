@@ -90,7 +90,6 @@ async function showHome() {
     const share = Math.round((started / course.labs.length) * 100);
     return h(`a.card.course.${DRAWINGS[course.id] ? course.id : "other"}`, { href: `?course=${encodeURIComponent(course.id)}` },
       drawing(course.id),
-      h("p.code", {}, course.code ?? ""),
       h("h2", {}, course.title),
       h("p", {}, course.about ?? ""),
       started ? h("div.meter", { role: "img", "aria-label": `${started} of ${course.labs.length} labs started` }, h("i", { style: `width:${share}%` })) : null,
@@ -130,18 +129,34 @@ async function showCourse(id) {
     const done = tasksDone(lab.id, student);
     const machines = Object.keys(lab.machines).length;
     return h("li", {}, h("a.card", { href: labHref(course.id, lab.id) },
-      lab.week ? h("p.code", {}, `Week ${lab.week}`) : null,
+      lab.week ? h("p.week", {}, `Week ${lab.week}`) : null,
       h("h3", {}, lab.title),
       h("p", {}, lab.summary ?? ""),
       h("p.facts", {}, `${lab.level ?? "Any level"} · ${lab.minutes ?? "?"} min · ${machines} machine${machines === 1 ? "" : "s"}`,
         done ? h("span.done", {}, done === lab.tasks.length ? "Complete" : `${done} of ${lab.tasks.length} tasks done`) : null)));
   };
   document.title = `${course.title} · CyberLab`;
-  page(
-    h("header", {}, h("a", { href: "./" }, "← All courses"),
-      h("p.code", {}, course.code ?? ""), h("h1", {}, course.title), h("p", {}, course.about ?? "")),
-    h("h2.sr", {}, "Labs"), h("ol.labs", {}, labs.map(row)),
-    footer());
+  const started = labs.filter((l) => tasksDone(l.id, student)).length;
+  const finished = labs.filter((l) => tasksDone(l.id, student) === l.tasks.length).length;
+  const minutes = labs.reduce((sum, l) => sum + (Number(l.minutes) || 0), 0);
+  const tone = DRAWINGS[course.id] ? course.id : "other";
+  app.replaceChildren(h(`main.front.coursepage.${tone}`, {},
+    h("header.coursehead", {}, h("div.inner", {},
+      h("a.back", { href: "./" }, "← All courses"),
+      h("div.titlerow", {}, drawing(course.id),
+        h("div", {}, h("h1", {}, course.title), h("p.about", {}, course.about ?? ""))),
+      h("ul.points", {},
+        h("li", {}, h("b", {}, String(labs.length)), " labs"),
+        minutes ? h("li", {}, h("b", {}, `about ${Math.round(minutes / 60)}`), " hours in all") : null,
+        h("li", {}, h("b", {}, String(finished)), " finished"),
+        started > finished ? h("li", {}, h("b", {}, String(started - finished)), " in progress" ) : null),
+      started ? h("div.meter", { role: "img", "aria-label": `${finished} of ${labs.length} labs finished, ${started} started` }, h("i", { style: `width:${Math.round((started / labs.length) * 100)}%` })) : null)),
+    h("div.home", {},
+      course.outcomes?.length ? h("section.outcomes", { "aria-labelledby": "outcomes" },
+        h("h2.label", { id: "outcomes" }, "What you will be able to do"),
+        h("ul", {}, course.outcomes.map((text) => h("li", {}, text)))) : null,
+      h("section", { "aria-labelledby": "lablist" }, h("h2.label", { id: "lablist" }, "The labs"), h("ol.labs", {}, labs.map(row))),
+      footer())));
   // Someone who opens a course is likely to open a lab, so get the machines most of its labs use.
   const uses = (image) => labs.filter((l) => (l.image ?? "alpine") === image).length;
   const [likely] = [...new Set(labs.map((l) => l.image ?? "alpine"))].sort((a, b) => uses(b) - uses(a));
