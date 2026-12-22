@@ -249,9 +249,12 @@ tasks:
         [ -f "$f" ] || { echo "There is no answer.txt in your home folder yet."; exit 1; }
         want=$(su - student -c "git -C $s log --all --format=%H --grep='^Update welcome text'" 2>/dev/null)
         [ -n "$want" ] || { echo "Check could not read the repository in ~/site."; exit 1; }
-        for w in $(tr -c '0-9a-fA-F' ' ' < "$f" | tr 'A-F' 'a-f'); do
-          [ ${#w} -ge 7 ] && case "$want" in "$w"*) exit 0;; esac
+        right=0 wrong=0
+        for w in $(grep -oiwE '[0-9a-f]{7,40}' "$f" | tr 'A-F' 'a-f'); do
+          case "$want" in "$w"*) right=1;; *) wrong=1;; esac
         done
+        [ $right$wrong = 11 ] && { echo "answer.txt has more than one commit ID. Keep only the one that changed the greeting."; exit 1; }
+        [ $right = 1 ] && exit 0
         echo "answer.txt does not contain the ID of the commit that changed the greeting."
         exit 1
   - title: Undo a bad commit
@@ -366,6 +369,11 @@ tasks:
       run: |
         s=/home/student/site
         su - student -c "git -C $s rev-parse --verify -q refs/heads/banner" >/dev/null 2>&1 || { echo "There is no branch called banner in ~/site yet."; exit 1; }
+        has() { su - student -c "git -C $s show $1:index.html" 2>/dev/null | grep -qF '{{hours}}'; }
+        has banner || { echo "The branch banner does not have the new line in index.html. Switch to banner, add the line there and commit it, then switch to main and merge."; exit 1; }
+        # the commit that the branch was made from: the line must have come later, on the branch
+        born=$(su - student -c "git -C $s log -g --format=%H banner --" 2>/dev/null | tail -1)
+        if [ -n "$born" ] && has "$born"; then echo "The new line was already committed on main when you made the branch. On main, remove the line, commit, and run git branch -D banner. Then make the branch again and add the line there."; exit 1; fi
         su - student -c "git -C $s merge-base --is-ancestor banner main" || { echo "The banner branch is not merged into main yet."; exit 1; }
         out=$(su - student -c "git -C $s ls-remote origin refs/heads/main" 2>&1) || { echo "Check could not reach hub."; exit 1; }
         top=$(awk '{print $1}' <<<"$out")

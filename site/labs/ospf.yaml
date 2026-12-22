@@ -93,7 +93,7 @@ tasks:
       timeout: 60
       run: |
         pgrep -x ospfd >/dev/null || { echo "OSPF is not running on r1 yet (start frr first)."; exit 1; }
-        end=$(( $(date +%s) + 25 )); while [ $(date +%s) -lt $end ]; do timeout 8 vtysh -c 'show ip ospf' 2>&1 | grep -qF "Router ID: {{n}}.0.0.1" && break; sleep 1; done
+        end=$(( $(date +%s) + 8 )); while [ $(date +%s) -lt $end ]; do timeout 8 vtysh -c 'show ip ospf' 2>&1 | grep -qF "Router ID: {{n}}.0.0.1" && break; sleep 1; done
         out=$(timeout 8 vtysh -c 'show ip ospf' 2>&1)
         echo "$out" | grep -qF "Router ID: {{n}}.0.0.1" || { echo "OSPF is not running on r1 with the router ID {{n}}.0.0.1 yet."; exit 1; }
         timeout 8 vtysh -c 'show ip ospf interface' 2>&1 | grep -c 'is up' | awk '{exit !($1>=3)}' || { echo "r1 does not run OSPF on all three of its networks yet."; exit 1; }
@@ -111,7 +111,8 @@ tasks:
       ```
 
       Each neighbour's **State** should become `Full`, which means the two have the same map. r2 should
-      list two neighbours (r1 and r3). This takes up to a minute.
+      list two neighbours (r1 and r3). This takes up to a minute. Then run the same command on **r3**: it
+      should also list two (r1 and r2), because every side of the triangle must work.
     hint: "On r2 the networks are `10.{{n}}.12.0/24` and `10.{{n}}.23.0/24`. On r3 they are `10.{{n}}.13.0/24`, `10.{{n}}.23.0/24` and `10.{{n}}.3.0/24`. Do not forget `ospfd=yes` and `sudo rc-service frr start` on each router."
     points: 2
     check:
@@ -119,24 +120,35 @@ tasks:
         timeout: 60
         run: |
           pgrep -x ospfd >/dev/null || { echo "OSPF is not running on r2 yet (start frr first)."; exit 1; }
-          end=$(( $(date +%s) + 25 )); while [ $(date +%s) -lt $end ]; do timeout 8 vtysh -c 'show ip ospf' 2>&1 | grep -qF "Router ID: {{n}}.0.0.2" && break; sleep 1; done
+          end=$(( $(date +%s) + 8 )); while [ $(date +%s) -lt $end ]; do timeout 8 vtysh -c 'show ip ospf' 2>&1 | grep -qF "Router ID: {{n}}.0.0.2" && break; sleep 1; done
           timeout 8 vtysh -c 'show ip ospf' 2>&1 | grep -qF "Router ID: {{n}}.0.0.2" || { echo "OSPF is not running on r2 with the router ID {{n}}.0.0.2 yet."; exit 1; }
       - on: r3
         timeout: 60
         run: |
           pgrep -x ospfd >/dev/null || { echo "OSPF is not running on r3 yet (start frr first)."; exit 1; }
-          end=$(( $(date +%s) + 25 )); while [ $(date +%s) -lt $end ]; do timeout 8 vtysh -c 'show ip ospf' 2>&1 | grep -qF "Router ID: {{n}}.0.0.3" && break; sleep 1; done
+          end=$(( $(date +%s) + 8 )); while [ $(date +%s) -lt $end ]; do timeout 8 vtysh -c 'show ip ospf' 2>&1 | grep -qF "Router ID: {{n}}.0.0.3" && break; sleep 1; done
           timeout 8 vtysh -c 'show ip ospf' 2>&1 | grep -qF "Router ID: {{n}}.0.0.3" || { echo "OSPF is not running on r3 with the router ID {{n}}.0.0.3 yet."; exit 1; }
       - on: r2
-        timeout: 130
+        timeout: 80
         run: |
           pgrep -x ospfd >/dev/null || { echo "OSPF is not running on r2 yet (start frr first)."; exit 1; }
-          end=$(( $(date +%s) + 100 ))
-            while [ $(date +%s) -lt $end ]; do
+          [ "$(timeout 8 vtysh -c 'show ip ospf interface' 2>&1 | grep -c 'is up')" -ge 2 ] || { echo "r2 does not run OSPF on all of its networks yet. Check the network lines in its frr.conf."; exit 1; }
+          end=$(( $(date +%s) + 50 ))
+          while [ $(date +%s) -lt $end ]; do
             [ "$(timeout 8 vtysh -c 'show ip ospf neighbor' 2>/dev/null | grep -c Full)" -ge 2 ] && exit 0
             sleep 1
           done
-          echo "r2 does not have two neighbours in the state Full yet. Wait a little and check r1 and r3."; exit 1
+          echo "r2 does not have two neighbours in the state Full yet. Wait a little, and check the network lines of all three routers."; exit 1
+      - on: r3
+        timeout: 80
+        run: |
+          [ "$(timeout 8 vtysh -c 'show ip ospf interface' 2>&1 | grep -c 'is up')" -ge 3 ] || { echo "r3 does not run OSPF on all of its networks yet. Check the network lines in its frr.conf."; exit 1; }
+          end=$(( $(date +%s) + 50 ))
+          while [ $(date +%s) -lt $end ]; do
+            [ "$(timeout 8 vtysh -c 'show ip ospf neighbor' 2>/dev/null | grep -c Full)" -ge 2 ] && exit 0
+            sleep 1
+          done
+          echo "r3 does not have two neighbours in the state Full yet. Wait a little, and check the network lines of all three routers."; exit 1
   - title: Routes arrive by themselves
     text: |
       Nobody typed a route on any machine, yet each router should now know every network. Look at the
@@ -156,18 +168,20 @@ tasks:
         timeout: 60
         run: |
           pgrep -x ospfd >/dev/null || { echo "OSPF is not running on r1 yet (start frr first)."; exit 1; }
-          for i in $(seq 40); do [ -n "$(ip route show 10.{{n}}.3.0/24)" ] && break; sleep 1; done
+          for i in $(seq 15); do [ -n "$(ip route show 10.{{n}}.3.0/24)" ] && break; sleep 1; done
           [ -n "$(ip route show 10.{{n}}.3.0/24)" ] || { echo "r1 has not learned the route to 10.{{n}}.3.0/24 yet."; exit 1; }
       - on: r3
         timeout: 60
         run: |
           pgrep -x ospfd >/dev/null || { echo "OSPF is not running on r3 yet (start frr first)."; exit 1; }
-          for i in $(seq 40); do [ -n "$(ip route show 10.{{n}}.1.0/24)" ] && break; sleep 1; done
+          for i in $(seq 15); do [ -n "$(ip route show 10.{{n}}.1.0/24)" ] && break; sleep 1; done
           [ -n "$(ip route show 10.{{n}}.1.0/24)" ] || { echo "r3 has not learned the route to the pc's network yet."; exit 1; }
       - on: pc
         timeout: 30
         run: |
-          ping -c2 -W3 10.{{n}}.3.1 >/dev/null 2>&1 || { echo "The pc gets no answer from 10.{{n}}.3.1."; exit 1; }
+          # new routes can take a few seconds more to settle
+          for i in 1 2 3 4 5 6; do ping -c1 -W3 10.{{n}}.3.1 >/dev/null 2>&1 && exit 0; sleep 1; done
+          { echo "The pc gets no answer from 10.{{n}}.3.1."; exit 1; }
   - title: See the path
     text: |
       On **pc**, run `traceroute -n 10.{{n}}.3.1`. `traceroute` shows the path that packets take: each
@@ -202,20 +216,27 @@ tasks:
          neighbour is left.
       2. On **pc**, run `traceroute -n 10.{{n}}.3.1`. The traffic should now take three hops, through r2.
 
-      The check waits up to two minutes for the routers to settle.
+      The check waits up to a minute for the routers to settle.
     hint: "Open Cables, find the box for r1 and the card that has `10.{{n}}.13.1`, and untick it. Then wait about 40 seconds. Unplugging a different card does not change the shortest path."
     points: 2
     check:
-      on: pc
-      timeout: 140
-      run: |
-        end=$(( $(date +%s) + 110 ))
-        while [ $(date +%s) -lt $end ]; do
-          out=$(traceroute -n -q1 -w2 -m5 10.{{n}}.3.1 2>/dev/null)
-          if echo "$out" | awk '$1==2{print $2}' | grep -qx "10.{{n}}.12.2" && echo "$out" | awk '$1==3{print $2}' | grep -qx "10.{{n}}.3.1"; then exit 0; fi
-          sleep 1
-        done
-        echo "Traffic from the pc to 10.{{n}}.3.1 still does not go through r2. Is the r1 to r3 cable unplugged, and did you wait for the dead interval?"; exit 1
+      - on: r1
+        timeout: 40
+        run: |
+          ip -br -4 addr | grep -F " 10.{{n}}.13.1/" | grep -qw UP || { echo "r1's card with the address 10.{{n}}.13.1 is turned off or has lost its address. Leave the card alone and unplug its cable instead."; exit 1; }
+          timeout 8 vtysh -c 'show ip ospf interface' 2>&1 | grep -qF "10.{{n}}.13.1/" || { echo "r1 no longer runs OSPF on the link to r3. Keep the OSPF settings and unplug the cable instead."; exit 1; }
+          ping -c1 -W2 10.{{n}}.13.3 >/dev/null 2>&1 && { echo "r3 still answers r1 on the direct link, so its cable is not unplugged yet."; exit 1; }
+          exit 0
+      - on: pc
+        timeout: 90
+        run: |
+          end=$(( $(date +%s) + 60 ))
+          while [ $(date +%s) -lt $end ]; do
+            out=$(traceroute -n -q1 -w2 -m5 10.{{n}}.3.1 2>/dev/null)
+            if echo "$out" | awk '$1==2{print $2}' | grep -qx "10.{{n}}.12.2" && echo "$out" | awk '$1==3{print $2}' | grep -qx "10.{{n}}.3.1"; then exit 0; fi
+            sleep 1
+          done
+          echo "Traffic from the pc to 10.{{n}}.3.1 does not go through r2 yet. Wait for the dead interval, and check that r2 has two neighbours in the state Full."; exit 1
   - title: Explain what happened
     text: |
       Answer from what you saw in the last task. Look at `sudo vtysh -c 'show ip ospf neighbor'` on

@@ -7,6 +7,7 @@ vars:
   s: { min: 10, max: 99 }
   n: { min: 100, max: 199 }
   flag: { token: 8 }
+  report: { min: 20000, max: 59999 }
   r1: { token: 2 }
   r2: { token: 2 }
   r3: { token: 2 }
@@ -21,6 +22,8 @@ machines:
     setup: |
       # A record of every change to the ARP table, for the checks and for the student to read
       setsid ip monitor neigh > /var/log/arp-changes.log 2>&1 </dev/null &
+      # a small program that reports to the server every 2 seconds; only a capture shows its port
+      setsid bash -c 'while sleep 2; do echo "status ok" > /dev/udp/10.0.2.{{s}}/{{report}}; done' >/dev/null 2>&1 </dev/null &
   attacker:
     network: lan
     ip: 10.0.1.50/24
@@ -40,11 +43,10 @@ machines:
       mkdir -p /srv/www
       echo "secret-{{flag}}" > /srv/www/index.html
       httpd -p 80 -h /srv/www
-hubs: [lan]
 intro: |
-  **victim**, **attacker** and **router** share one network, **lan**, that works like an old
-  **hub**: every frame sent by one machine is delivered to every other machine on it. **router**
-  also reaches **server** on a second network, **wan**. victim's traffic to the server normally
+  **victim**, **attacker** and **router** share one network, **lan**. A **switch** joins them: it
+  delivers each message only to the machine that it is addressed to. So attacker cannot normally
+  see what victim and router send to each other. **router** also reaches **server** on a second network, **wan**. victim's traffic to the server normally
   goes straight through the router.
 
   Every network card has a **MAC address**, a hardware address such as `02:00:5e:12:34:56`. On one
@@ -140,7 +142,11 @@ tasks:
       With victim's table poisoned, its traffic to anything outside the lan is sent to **attacker**,
       not the router. Watch it arrive.
 
-      The forged replies last only about 15 seconds, so get everything ready first.
+      **victim** runs a small program that sends a status report to the server every 2 seconds. It
+      uses **UDP** (a way to send single messages) and an unusual port number. Your job as the
+      attacker is to find out that port number from the traffic.
+
+      The forged replies are sent for only about 15 seconds, so get everything ready first.
 
       1. On **attacker**, in Terminal 2, start `tcpdump`, a program that prints every packet it
          sees:
@@ -150,7 +156,10 @@ tasks:
          ```
 
          `-n` shows addresses as numbers, `-i eth0` chooses the network card, and the rest is a
-         filter: only packets to or from victim, and not ARP packets.
+         filter: only packets to or from victim, and not ARP packets. Wait 5 seconds. Nothing
+         shows, although victim is sending: the switch gives those packets only to the router. (If
+         packets do show, victim still believes the lie from the last task. It finds the real router
+         again by itself in less than a minute: wait until the packets stop.)
       2. On **attacker**, in Terminal 1, run the `nping` command from the last task again.
       3. At once, on **victim**, run:
 
@@ -159,20 +168,22 @@ tasks:
          ```
 
       The `curl` will probably fail or hang, because attacker does not pass the traffic on. That is
-      expected. In `tcpdump` you should see packets such as `IP 10.0.1.{{n}}.40000 > 10.0.2.NN.80`.
-      The address after `>` is the destination, and the number after its last dot is the port.
+      expected. In `tcpdump` you should now see victim's packets. The `curl` looks like
+      `IP 10.0.1.{{n}}.40000 > 10.0.2.NN.80: Flags [S]`. The address after `>` is the destination,
+      and the number after its last dot is the port: 80 is the web server. The status reports look
+      the same, but with another port after the `>` and the word `UDP` in place of `Flags`.
       Stop `tcpdump` with `Ctrl+C`.
 
-      **Save your answer:** on **attacker**, write the destination IP address you captured, without
-      the port, into the file `~/captured-dest.txt` (for example with `echo ADDRESS > ~/captured-dest.txt`).
-    hint: "If nothing appears, re-run the forged ARP replies (the entry can expire in a few seconds), then re-run the curl on victim while tcpdump is already running."
+      **Save your answer:** on **attacker**, write the destination port of the status reports (only
+      the number) into the file `~/captured-port.txt`, for example with `echo PORT > ~/captured-port.txt`.
+    hint: "If nothing appears, re-run the forged ARP replies (the entry can expire in a few seconds), while tcpdump is already running. In a line such as `IP 10.0.1.7.40000 > 10.0.2.8.1234: UDP, length 10`, the port to save is `1234`."
     points: 2
     check:
       on: attacker
       run: |
-        f=/home/student/captured-dest.txt
-        [ -s "$f" ] || { echo "captured-dest.txt is missing or empty on attacker."; exit 1; }
-        [ "$(tr -d ' \t\r\n' < "$f")" = "10.0.2.{{s}}" ] || { echo "That is not the destination address you should have captured."; exit 1; }
+        f=/home/student/captured-port.txt
+        [ -s "$f" ] || { echo "captured-port.txt is missing or empty on attacker."; exit 1; }
+        [ "$(tr -d ' \t\r\n' < "$f")" = "{{report}}" ] || { echo "That is not the destination port of victim's status reports."; exit 1; }
   - title: Detect the attack
     text: |
       Be the defender on **victim**. **arp-scan** actively asks every address on the local network

@@ -412,7 +412,7 @@ tasks:
 
       1. Write a script `/usr/local/bin/renew-cert` that makes a new key and request for the expired
          site, gets a certificate from the CA, installs it and reloads nginx.
-      2. Run it once, so the site works.
+      2. Run it once, so the site works. (**Check** also runs it, and then looks for a new certificate.)
       3. Add it to the **root** crontab so that it runs every day (the `crond` service is already
          running).
 
@@ -464,6 +464,7 @@ tasks:
           grep -q "Welcome to $ex.lab" <<<"$out" || { echo "https://$ex.lab/ did not return the page of the site."; exit 1; }
           timeout 15 openssl s_client -connect $ex.lab:443 -servername $ex.lab </dev/null 2>/dev/null | openssl x509 -noout -checkend 86400 >/dev/null || { echo "The certificate on the wire is still expired or ends within a day."; exit 1; }
       - on: web
+        timeout: 90
         run: |
           s=/usr/local/bin/renew-cert
           [ -f $s ] || { echo "There is no $s yet."; exit 1; }
@@ -471,8 +472,16 @@ tasks:
           sh -n $s 2>/dev/null || { echo "$s has a syntax error."; exit 1; }
           c=$(crontab -l 2>/dev/null | grep -v '^[[:space:]]*#' | grep 'renew-cert' || true)
           [ -n "$c" ] || { echo "The root crontab does not run renew-cert yet. Use sudo crontab -e."; exit 1; }
-          grep -Eq '^[[:space:]]*(@daily|@hourly|@weekly|[^ @]+[[:space:]]+[^ ]+[[:space:]]+[^ ]+[[:space:]]+[^ ]+[[:space:]]+[^ ]+)[[:space:]]+(/usr/local/bin/renew-cert|sh .*renew-cert|.*[ /]renew-cert)' <<<"$c" || { echo "The crontab line for renew-cert is not valid: it needs five time fields and then the command."; exit 1; }
+          grep -Eq '^[[:space:]]*(@daily|@midnight|@hourly|[0-9*/,-]+[[:space:]]+[0-9*/,-]+[[:space:]]+[*][[:space:]]+[*][[:space:]]+[*])[[:space:]]+(/usr/local/bin/renew-cert|sh .*renew-cert|.*[ /]renew-cert)' <<<"$c" || { echo "The crontab line does not run renew-cert every day. It needs a minute, an hour, three stars and then the command."; exit 1; }
           rc-service crond status >/dev/null 2>&1 || { echo "The crond service is not running."; exit 1; }
+          # Runs the script as root, as cron would. A script that renews must put a new certificate on the site.
+          names=({{a}} {{b}} {{c}}); p={{perm}}
+          for i in 0 1 2; do [ ${p:$i:1} = 2 ] && ex=${names[$i]}; done
+          shown() { timeout 8 openssl s_client -connect 127.0.0.1:443 -servername $ex.lab </dev/null 2>/dev/null | openssl x509 -noout -fingerprint 2>/dev/null; }
+          before=$(shown)
+          out=$(cd /root && env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root SHELL=/bin/sh timeout 40 $s 2>&1 </dev/null) || { echo "renew-cert ends with an error: $(tail -1 <<<"$out")"; exit 1; }
+          for i in 1 2 3 4 5; do now=$(shown); [ -n "$now" ] && [ "$now" != "$before" ] && exit 0; sleep 1; done
+          echo "renew-cert runs, but $ex.lab still shows the same certificate afterwards. The script must make a new key and request, get a certificate, install both and reload nginx."; exit 1
   - title: "Extra: send HTTP visitors to HTTPS"
     text: |
       A site should not answer in plain text when HTTPS is available. On **web**, change the settings
@@ -499,5 +508,5 @@ tasks:
       run: |
         h=$(curl -q -m 8 -sI http://{{good}}.lab/ 2>/dev/null | tr -d '\r') || true
         s=$(head -1 <<<"$h" | awk '{print $2}')
-        case "$s" in 301|302|307|308) ;; *) echo "http://{{good}}.lab/ does not redirect yet (status: ${s:-none})."; exit 1;; esac
+        case "$s" in 301) ;; 302|303|307|308) echo "http://{{good}}.lab/ redirects with status $s. Use 301, a permanent redirect."; exit 1;; *) echo "http://{{good}}.lab/ does not redirect yet (status: ${s:-none})."; exit 1;; esac
         grep -iq '^location: *https://{{good}}\.lab' <<<"$h" || { echo "The Location header does not point to https://{{good}}.lab/."; exit 1; }

@@ -259,7 +259,8 @@ tasks:
       - `ps aux` lists all running processes (plain `ps` shows only your own terminal). To find one,
         add `| grep TEXT`. `pgrep -af TEXT` does the same.
       - `sudo crontab -l` shows root's cron jobs. Cron reads its table every minute, so remove the
-        job first.
+        job first. The line also holds the path of the program: write the path down, because you
+        need it in the next task.
       - `sudo EDITOR=nano crontab -e` opens the table in `nano`. Move to the line, press `Ctrl+K`
         to cut it, then `Ctrl+O` and Enter to save and `Ctrl+X` to leave.
       - `sudo kill PID` stops one process by its number, and `sudo pkill -f TEXT` stops every process
@@ -298,6 +299,8 @@ tasks:
         the key of the real administrator, who works on **laptop**.
       - The attacker knew the password of the broken-into account, the one you wrote in
         `~/report/account.txt` in the timeline task. Change its password or lock it.
+      - The program of the backdoor is stopped, but its file is still on the disk, and one command
+        could start it again. Delete the file.
 
       Commands:
 
@@ -305,6 +308,9 @@ tasks:
       - `sudo deluser NAME` deletes an account.
       - `sudo passwd -l NAME` locks an account.
       - `sudo passwd NAME` sets a new password.
+      - `sudo find /usr/local/lib -type f` lists every file below that folder, also in hidden folders
+        (their names start with a dot). The backdoor is one of them: its path was in the cron line.
+      - `sudo rm PATH` deletes a file. There is no undo, so read the path twice.
 
       The keys are in `/root/.ssh/authorized_keys`, one key on each line. The last word of a line is a
       comment that says where the key was made, for example `me@somehost`. Edit the file with the
@@ -314,10 +320,12 @@ tasks:
       made on a machine other than **laptop** is not the administrator's. Do not touch the other
       line. For the user ID 0 account, `sudo deluser NAME`; for the broken-into account,
       `sudo passwd -l NAME` with the name from `account.txt`.
+      The backdoor is in a hidden folder, `/usr/local/lib/.cache`.
     points: 2
     check:
       on: server
       run: |
+        [ -e '/usr/local/lib/.cache/{{proc}}' ] && { echo "The program of the backdoor is still on the disk."; exit 1; }
         if grep -q '^{{ghost}}:' /etc/passwd; then
           f=$(awk -F: '$1=="{{ghost}}" {print $2}' /etc/shadow)
           s=$(awk -F: '$1=="{{ghost}}" {print $7}' /etc/passwd)

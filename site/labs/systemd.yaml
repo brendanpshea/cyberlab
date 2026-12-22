@@ -212,7 +212,9 @@ tasks:
       run: |
         systemctl cat {{job}}.timer >/dev/null 2>&1 || { echo "There is no unit called {{job}}.timer yet (did you run daemon-reload?)."; exit 1; }
         systemctl show {{job}}.service -p ExecStart --value 2>/dev/null | grep -q "/opt/jobs/{{job}}.sh" || { echo "{{job}}.service does not run /opt/jobs/{{job}}.sh."; exit 1; }
-        systemctl show {{job}}.timer -p TimersCalendar --value | grep -q " {{hour}}:{{minute}}:00" || { echo "The timer is not set for {{hour}}:{{minute}} every day."; exit 1; }
+        times=$(systemctl show {{job}}.timer -p TimersCalendar --value | grep -o 'OnCalendar=[^;}]*' | sed 's/ *$//')
+        grep -qxF 'OnCalendar=*-*-* {{hour}}:{{minute}}:00' <<<"$times" || { echo "The timer is not set for {{hour}}:{{minute}} every day."; exit 1; }
+        [ "$(wc -l <<<"$times")" = 1 ] || { echo "The timer has more than one OnCalendar time. Keep only {{hour}}:{{minute}} every day."; exit 1; }
         systemctl is-active --quiet {{job}}.timer || { echo "The timer is not started."; exit 1; }
         [ "$(systemctl is-enabled {{job}}.timer 2>/dev/null)" = enabled ] || { echo "The timer is not enabled, so it will be gone after a reboot."; exit 1; }
         [ -s /var/log/{{job}}.log ] || { echo "The job has not run yet: start the service once by hand."; exit 1; }
