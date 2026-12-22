@@ -244,12 +244,12 @@ tasks:
     text: |
       Answer these questions in your own words. They are about the fixes you just made.
     questions:
-      - ask: Which of these is the main idea behind a prepared statement?
+      - ask: Your fixed page gets the text `x' or '1'='1` again. What does the database do with it now?
         choices:
-          - The database checks the text for bad words and removes them
-          - The SQL and the value travel separately, so the value is never read as SQL
-          - The page encrypts the value before it reaches the database
-        answer: The SQL and the value travel separately, so the value is never read as SQL
+          - It refuses the query, because the text contains quotes.
+          - It removes the quotes and looks for the rest.
+          - It looks for a user whose name is exactly that whole text, and finds nobody.
+        answer: It looks for a user whose name is exactly that whole text, and finds nobody.
       - ask: Why is an allow-list (accept only letters, digits, dots and dashes) usually safer than a block-list (refuse `;` and `&`)?
         lines: 4
       - ask: In the command injection, the secret file was read although the page only meant to ping. Which fact about how the web server runs made this so damaging? Name one change that would limit the damage even if the flaw stayed.

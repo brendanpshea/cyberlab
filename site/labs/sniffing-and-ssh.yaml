@@ -1,11 +1,12 @@
 title: Sniffing passwords, then switching to SSH
 course: Security
 level: Intermediate
-minutes: 45
-summary: Capture a password sent in cleartext on a shared network, then replace the weak login with SSH keys.
+minutes: 55
+summary: Capture a password sent in cleartext on a shared network, see what is left to capture when SSH encrypts the session, then log in with SSH keys.
 vars:
   user: { pick: [dana, miguel, priya, tomas, nadia] }
   pw: { token: 8 }
+  code: { token: 6 }
 hubs: [lan]
 machines:
   monitor: { ip: 10.0.0.5/24 }
@@ -27,6 +28,9 @@ machines:
     setup: |
       adduser -D -s /bin/bash {{user}}
       echo '{{user}}:{{pw}}' | chpasswd
+      echo 'The alarm code of the new office is {{code}}.' > /home/{{user}}/office.txt
+      chown {{user}}: /home/{{user}}/office.txt
+      chmod 600 /home/{{user}}/office.txt
       cat > /etc/init.d/telnetd <<'EOT'
       #!/sbin/openrc-run
       description="Telnet remote login (cleartext)"
@@ -48,8 +52,8 @@ intro: |
   **server** with **Telnet**. A **protocol** is a set of rules for how two programs talk, and
   Telnet is an old protocol that sends everything, passwords included, as plain text.
 
-  You will first capture that password, then replace Telnet with **SSH**, which encrypts
-  the connection, and with **key-based login**, where a secret key file replaces the password.
+  You will first capture that password, then replace Telnet with **SSH**, which **encrypts**
+  the connection (it scrambles the data, so that only the two ends can read it), and with **key-based login**, where a secret key file replaces the password.
 
   **Warning:** Only capture traffic and test passwords on systems you own or have written
   permission to test. Sniffing other people's traffic without permission is illegal in most
@@ -129,6 +133,69 @@ tasks:
       on: server
       run: |
         grep -q "Accepted password for {{user}} from 10.0.0.5 " /var/log/messages 2>/dev/null || { echo "The server has not seen a successful SSH login with a password from monitor yet."; exit 1; }
+  - title: Capture an SSH session
+    text: |
+      Now see for yourself what a sniffer gets from SSH. You log in from **client**, and **monitor**
+      listens, as in the first task.
+
+      1. On **monitor**, start a capture of port 22, the port of SSH. This time, save the packets in
+         a file:
+
+         ```
+         sudo tcpdump -n -i eth0 -w ssh.pcap port 22
+         ```
+
+         `-w FILE` writes the packets to FILE and prints none of them.
+      2. On **client**, log in with `ssh ACCOUNT@10.0.0.10` and the password you captured. Run
+         `cat office.txt`, read the secret in it, and log out with `exit`.
+      3. On **monitor**, stop the capture with `Ctrl+C`.
+
+      Read the file in two ways. `-r FILE` reads packets from FILE, not from the network, and does
+      not need `sudo`:
+
+      - `tcpdump -n -r ssh.pcap` prints one line for each packet: the time, the two addresses with
+        their ports, and the length of the data.
+      - `tcpdump -n -A -r ssh.pcap | less` also shows the content as text. The space bar goes down
+        one page and `q` leaves.
+
+      In Telnet, the password was easy to find. Search for it here, and for anything else you typed
+      or read, with `tcpdump -n -A -r ssh.pcap | grep TEXT`. If `grep` prints nothing, the text is not
+      in the capture.
+
+      The first packets with content are still readable. Before two programs can encrypt, they must
+      agree on how to do it, so each one first sends a line in plain text that says who it is. Use
+      what you find to answer the questions.
+    questions:
+      - ask: Which readable line does the **server** (10.0.0.10) send first? It starts with `SSH-`. Write only that line.
+        match: '^SSH-2\.0-OpenSSH_[0-9][^ ]*( .*)?$'
+      - ask: What can a sniffer learn from your capture? Choose all that apply, and test each idea in the capture before you answer.
+        choices:
+          - The addresses of the two machines
+          - The name of the account
+          - When the session took place, and about how much data was sent
+          - The commands that you ran
+          - The SSH program and version at each end
+        answer:
+          - The addresses of the two machines
+          - When the session took place, and about how much data was sent
+          - The SSH program and version at each end
+    hint: |
+      Start the capture before you log in, and log in from **client**, not from **monitor**. To find the
+      readable line, run `tcpdump -n -A -r ssh.pcap src host 10.0.0.10 | grep SSH-`. The line begins at
+      `SSH-`. To test the other ideas, use `grep` with the name of the account, and with `office`.
+    points: 2
+    check:
+      - on: server
+        run: |
+          grep -qE "Accepted (password|publickey) for {{user}} from 10\.0\.0\.20 " /var/log/messages 2>/dev/null || { echo "The server has not seen a successful SSH login from client yet."; exit 1; }
+      - on: monitor
+        run: |
+          f=/home/student/ssh.pcap
+          [ -s "$f" ] || { echo "There is no ssh.pcap in your home folder on monitor yet."; exit 1; }
+          r() { tcpdump -n -A -r "$f" "tcp port 22 and host 10.0.0.10 and host 10.0.0.20 and ($1)" 2>/dev/null; }
+          r "src host 10.0.0.10" | grep -aq 'SSH-2.0-' || { echo "ssh.pcap does not hold the start of an SSH session from client to server. Start the capture first, then log in from client."; exit 1; }
+          n=$(tcpdump -n -r "$f" "src host 10.0.0.20 and dst host 10.0.0.10 and tcp dst port 22" 2>/dev/null | grep -vc 'length 0$')
+          [ "$n" -ge 14 ] || { echo "ssh.pcap holds only the start of a session. Stop the capture after you have logged in, read the file and logged out."; exit 1; }
   - title: Create an SSH key
     text: |
       A key pair has a private half that never leaves your machine, and a public half that you

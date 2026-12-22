@@ -1,14 +1,17 @@
-title: "Cryptography: hashes, signatures and your own certificate authority"
+title: "Cryptography: encryption, signatures and your own certificate authority"
 course: Security
 level: Intermediate
-minutes: 45
-summary: Use hashes to find a tampered download, check digital signatures, then build your own certificate authority and issue a certificate.
+minutes: 65
+summary: Find a tampered download, check digital signatures, encrypt files with a passphrase and with key pairs, then build your own certificate authority and issue a certificate.
 vars:
   bad: { pick: [editor-setup.bin, backup-tool.sh, net-utils.tgz, pdf-reader.pkg] }
   gen: { pick: ["1", "2", "3"] }
   org: { pick: [Maple, Harbor, Summit, Cedar, Falcon, Willow] }
   host: { pick: [intranet, portal, files, wiki, mail] }
   tag: { token: 6 }
+  plain: { pick: [1, 2] }
+  door: { token: 8 }
+  word: { pick: [river, copper, meadow, lantern, walnut] }
 machines:
   workstation:
     ip: none
@@ -39,23 +42,35 @@ machines:
       openssl dgst -sha256 -sign $T/other.key -out notice-$1.sig notice-$1.txt
       openssl dgst -sha256 -sign $T/vendor.key -out notice-$2.sig notice-$2.txt
       sed -i 's/Payment account: 1000/Payment account: 9000/' notice-$2.txt
+      openssl ecparam -name prime256v1 -genkey -noout -out /root/robin.key
+      chmod 600 /root/robin.key
+      mkdir -p /srv/robin /srv/mail
+      openssl pkey -in /root/robin.key -pubout -out /srv/robin/robin.pub
+      # two memos: one is only base64, the other is encrypted
+      cd /srv/mail
+      hidden=$((3 - {{plain}}))
+      echo "Memo for the night shift. The code of the back door is {{door}}." | base64 > memo-{{plain}}.txt
+      echo "Memo for the managers. The plans stay secret until Friday morning." | openssl enc -aes-256-cbc -pbkdf2 -a -pass pass:x{{door}}{{tag}} -out memo-$hidden.txt
+      echo "Thank you for the report. Order {{tag}} is approved for 4{{gen}}0 euros." | openssl enc -aes-256-cbc -pbkdf2 -pass pass:{{word}}-{{tag}} -out reply.enc
+      chmod 644 /srv/mail/* /srv/robin/*
       rm -rf $T
       chmod 644 /srv/downloads/* /srv/vendor/*
       echo "Quarterly report for {{org}}. Reference code {{tag}}." > /home/student/report.txt
       chown student:users /home/student/report.txt
 intro: |
-  Cryptography protects data with mathematics. These four ideas are the basis of most of it:
+  Cryptography protects data with mathematics. These five ideas are the basis of most of it:
 
   | Idea | In one sentence |
   |---|---|
   | **Hash** | A short fingerprint of a file; if the file changes, the fingerprint changes. |
+  | **Encryption** | Scrambles data with a key, so that only someone with the right key can read it. |
   | **Key pair** | A secret **private key** and a matching **public key** that you can share. |
   | **Signature** | A value made with a private key; anyone with the public key can check it. |
   | **Certificate** | A public key plus a name, signed by someone, to say "this key belongs to this name". |
 
   You work on one machine, **workstation**, with the tool `openssl`, a toolbox program for hashes,
-  keys and certificates. You will check downloads and signed messages, then create your own key
-  pair and your own certificate authority. Use only elliptic-curve keys (`prime256v1` is the
+  keys and certificates. You will check downloads and signed messages, keep files secret with
+  encryption, then create your own key pair and your own certificate authority. Use only elliptic-curve keys (`prime256v1` is the
   name of the curve). They are small and fast.
 
   **Warning:** Only use these techniques on systems you own or have written permission to test.
@@ -131,6 +146,79 @@ tasks:
         [ -f "$f" ] || { echo "There is no genuine.txt in your home folder yet."; exit 1; }
         v=$(tr -d ' \t\r\n' < "$f")
         [ "$v" = "notice-{{gen}}.txt" ] || { echo "That notice does not have a valid signature from the vendor key."; exit 1; }
+  - title: Encoded or encrypted?
+    text: |
+      **Encryption** turns readable data (the **plaintext**) into scrambled data (the
+      **ciphertext**). Turning it back is called **decryption**, and it needs the **key**.
+
+      Not everything that looks scrambled is encrypted. **Base64** writes any data with only letters,
+      digits, `+`, `/` and `=`, so that it can travel in places that allow only text, such as an
+      e-mail. That is an **encoding**: there is no key, and anyone can turn it back:
+
+      ```
+      base64 -d FILE
+      ```
+
+      Real ciphertext is often sent in base64 too. Then `base64 -d` gives you only the ciphertext, which
+      is unreadable without the key.
+
+      The folder `/srv/mail` has two memos, `memo-1.txt` and `memo-2.txt`. The sender says that both are
+      encrypted. One of them is not. Look at both, and read the one that never had any protection.
+
+      **Save your answer:** the code of the back door from that memo in `~/door.txt`.
+    hint: "Run `base64 -d /srv/mail/memo-1.txt`, then the same with `memo-2.txt`. One of them prints a normal sentence with the code. If strange characters mess up your terminal, run `reset`."
+    check:
+      on: workstation
+      run: |
+        f=/home/student/door.txt
+        [ -f "$f" ] || { echo "There is no door.txt in your home folder yet."; exit 1; }
+        [ "$(tr -d ' \t\r\n' < "$f" | sed 's/\.$//')" = "{{door}}" ] || { echo "door.txt does not contain the code of the back door."; exit 1; }
+  - title: Encrypt with a passphrase
+    text: |
+      In **symmetric** encryption, the same key encrypts and decrypts. **AES** is the usual method
+      today. People cannot remember a key of 256 random bits, so programs make the key from a
+      **passphrase**. This command encrypts a file:
+
+      ```
+      openssl enc -aes-256-cbc -pbkdf2 -in FILE -out NEWFILE
+      ```
+
+      - `-aes-256-cbc` is AES with a key of 256 bits.
+      - `-pbkdf2` makes the key from the passphrase with many repeated steps, so that every guess
+        costs an attacker time.
+      - `-in` is the file to read and `-out` is the file to write.
+      - It asks for the passphrase twice. Nothing shows while you type it.
+      - With `-d` after `enc`, the same command **decrypts**. Then `-in` is the encrypted file.
+
+      You and your colleague Robin agreed on the passphrase `{{word}}-{{tag}}`.
+
+      1. Encrypt `~/report.txt` for Robin as `~/report.enc`. Do not change the report itself.
+      2. Robin's answer is `/srv/mail/reply.enc`, encrypted with the same passphrase. Decrypt it into
+         `~/reply.txt`, and read it.
+      3. Try to decrypt the answer with a wrong passphrase, into another file such as
+         `~/wrong.txt`. You get an error, and nothing you can read.
+    questions:
+      - ask: Five people in the office know the passphrase. You get an encrypted file, and it decrypts to a letter signed "Robin". What do you know now?
+        choices:
+          - Robin wrote the letter, because it decrypted without an error.
+          - Somebody who knows the passphrase made the file, but not who.
+          - Nobody but you and Robin has read the letter.
+        answer: Somebody who knows the passphrase made the file, but not who.
+    hint: |
+      To encrypt: `openssl enc -aes-256-cbc -pbkdf2 -in ~/report.txt -out ~/report.enc`. To decrypt, add `-d`
+      after `enc`, and use `-in /srv/mail/reply.enc -out ~/reply.txt`. Forgot `-pbkdf2` in one of them?
+      Then the key is different, and the file does not open.
+    points: 2
+    check:
+      on: workstation
+      run: |
+        cd /home/student
+        [ -f report.enc ] || { echo "There is no report.enc in your home folder yet."; exit 1; }
+        grep -q 'Reference code {{tag}}' report.txt || { echo "report.txt was changed. Restore it and encrypt it again."; exit 1; }
+        a=$(openssl enc -d -aes-256-cbc -pbkdf2 -pass 'pass:{{word}}-{{tag}}' -in report.enc 2>/dev/null | sha256sum)
+        [ "$a" = "$(sha256sum < report.txt)" ] || { echo "report.enc does not decrypt to your report with the agreed passphrase and the options from the text."; exit 1; }
+        [ -f reply.txt ] || { echo "report.enc is right. Now decrypt Robin's answer into reply.txt."; exit 1; }
+        grep -q 'Order {{tag}} is approved' reply.txt || { echo "reply.txt does not hold the decrypted answer."; exit 1; }
   - title: Create your own key pair
     text: |
       Make an elliptic-curve private key (curve `prime256v1`) in `~/keys/me.key` and write the
@@ -166,6 +254,58 @@ tasks:
         grep -q 'prime256v1\|P-256' <<<"$t" || { echo "me.key is not an elliptic-curve key on prime256v1."; exit 1; }
         a=$(openssl pkey -in "$k" -pubout 2>/dev/null); b=$(openssl pkey -pubin -in "$p" -pubout 2>/dev/null)
         [ -n "$b" ] && [ "$a" = "$b" ] || { echo "me.pub is not the public key of me.key."; exit 1; }
+  - title: Share a secret with key pairs
+    text: |
+      A passphrase has a problem: how do you tell it to someone far away, when others may be
+      listening? Key pairs solve this. You and Robin send each other only your **public** keys. Then:
+
+      - your **private** key and Robin's **public** key give a secret number, and
+      - Robin's **private** key and your **public** key give **the same** number.
+
+      Somebody who has only the two public keys cannot calculate it. This is called a **key
+      exchange** (Diffie-Hellman). SSH and HTTPS do it at the start of every connection, with new
+      temporary keys each time, and then encrypt everything with AES or a similar method.
+
+      This command calculates the shared secret, and saves its hash as a line of text:
+
+      ```
+      openssl pkeyutl -derive -inkey PRIVATE -peerkey PUBLIC | sha256sum | cut -d' ' -f1 > SECRETFILE
+      ```
+
+      `-inkey` is your own half and `-peerkey` is the half of the other person. `cut` keeps only the
+      hash.
+
+      Robin's public key is `/srv/robin/robin.pub`, and Robin already has your `me.pub`. Encrypt
+      `~/report.txt` for Robin again, now without the passphrase:
+
+      1. Calculate the shared secret into `~/keys/shared.txt`. Decide which two of the keys you need.
+      2. Encrypt the report as `~/for-robin.enc`, with the `enc` command and its options from before. Add
+         `-pass file:SECRETFILE`, so that it takes the passphrase from the file and does not ask. Write the
+         path without `~`, for example `file:keys/shared.txt` when you are in your home folder.
+
+      The check does what Robin would do: it calculates the secret from the other side, and decrypts
+      your file.
+    questions:
+      - ask: A thief copied `me.pub`, `robin.pub` and `for-robin.enc`. Which one more file would let the thief read the report?
+        choices:
+          - None. The three files are enough.
+          - Only robin.key, because the report was encrypted for Robin
+          - Either me.key or robin.key
+        answer: Either me.key or robin.key
+    hint: |
+      Your half is `~/keys/me.key` and Robin's half is `/srv/robin/robin.pub`. Then run
+      `openssl enc -aes-256-cbc -pbkdf2 -pass file:keys/shared.txt -in report.txt -out for-robin.enc`
+      in your home folder.
+    points: 2
+    check:
+      on: workstation
+      run: |
+        cd /home/student
+        [ -f for-robin.enc ] && [ -f keys/me.pub ] || { echo "You need for-robin.enc in your home folder, and keys/me.pub."; exit 1; }
+        grep -q 'Reference code {{tag}}' report.txt || { echo "report.txt was changed. Restore it and encrypt it again."; exit 1; }
+        s=$(openssl pkeyutl -derive -inkey /root/robin.key -peerkey keys/me.pub 2>/dev/null | sha256sum | cut -d' ' -f1)
+        a=$(openssl enc -d -aes-256-cbc -pbkdf2 -pass "pass:$s" -in for-robin.enc 2>/dev/null | sha256sum)
+        [ "$a" = "$(sha256sum < report.txt)" ] || { echo "Robin cannot decrypt for-robin.enc with the shared secret. Check which two keys you used, and the options of the enc command."; exit 1; }
   - title: Sign a file
     text: |
       Your home folder has a file `report.txt`. Sign it with your private key and save the
@@ -179,6 +319,16 @@ tasks:
         signs a file `note.txt`.
       - Test: `openssl dgst -sha256 -verify PUBLIC -signature SIG FILE` prints `Verified OK` if the
         signature is good.
+
+      Encryption and signatures do different jobs. Encryption hides the content. A signature hides
+      nothing: it shows which key signed the file, and that the file did not change since then.
+    questions:
+      - ask: Somebody Robin has never met sends one e-mail with `report.txt`, `report.sig` and a public key. The signature is `Verified OK` with that key. What does Robin know?
+        choices:
+          - The report is really from the person named in the e-mail.
+          - Nobody else has read the report on the way.
+          - The report was signed with the key that belongs to that public key, but not whose key it is.
+        answer: The report was signed with the key that belongs to that public key, but not whose key it is.
     hint: "From your home folder: `openssl dgst -sha256 -sign ~/keys/me.key -out report.sig report.txt`. Test it with `-verify ~/keys/me.pub -signature report.sig report.txt`."
     points: 2
     check:
@@ -190,6 +340,7 @@ tasks:
         openssl dgst -sha256 -verify keys/me.pub -signature report.sig report.txt 2>&1 | grep -q 'Verified OK' || { echo "The signature does not verify with your public key and the current report.txt."; exit 1; }
   - title: Become a certificate authority
     text: |
+      A signature is only useful if you know whose public key you have. A certificate answers that.
       A **certificate authority (CA)** is someone whose signature people agree to trust. A
       certificate is a public key and a name, signed by the CA. A **root CA** has no one above
       it, so it signs its own certificate; this is called **self-signed**. In a new folder `~/ca`,
@@ -243,6 +394,9 @@ tasks:
       Anyone who trusts your CA certificate will then trust this one. Put the host name in the
       common name of the certificate, as `/CN=HOSTNAME` in the `-subj` option.
 
+      A web server sends its certificate to every visitor. It then uses its private key to prove that
+      the certificate is its own.
+
       Work in the folder `~/ca` (`cd ~/ca`). There are three steps:
 
       1. Make the key, with the same `ecparam` command as before and `-out server.key`.
@@ -266,6 +420,10 @@ tasks:
 
       To check your work, `openssl x509 -in server.crt -noout -subject -issuer` shows the name and
       who signed it.
+    questions:
+      - ask: The web site runs on another machine. Which files from `~/ca` do you copy to that machine, so that it can use the new certificate? Choose all that apply, and nothing that it does not need.
+        choices: [ca.key, ca.srl, server.key, server.csr, server.crt]
+        answer: [server.key, server.crt]
     hint: |
       In `~/ca`: `openssl ecparam -name prime256v1 -genkey -noout -out server.key`; then
       `openssl req -new -key server.key -subj "/CN={{host}}.lab" -out server.csr`; then the `x509 -req`

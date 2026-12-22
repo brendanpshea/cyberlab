@@ -91,9 +91,12 @@ tasks:
     questions:
       - ask: Which folder holds the repository this machine uses?
         answer: /srv/apt
-      - ask: Which command downloads the newest list of packages?
-        choices: [apt update, apt upgrade, apt install]
-        answer: apt update
+      - ask: A new version of a program was put in the repository an hour ago. You run `sudo apt upgrade`, and it finds nothing to upgrade. What is the most likely reason?
+        choices:
+          - apt upgrade only installs programs that are not installed yet.
+          - This machine still uses its old list, because nobody ran sudo apt update.
+          - The repository has to send the new version to this machine first.
+        answer: This machine still uses its old list, because nobody ran sudo apt update.
       - ask: Why would you not use `[trusted=yes]` on a real server connected to the internet?
         lines: 3
   - title: Install a program
@@ -258,9 +261,13 @@ tasks:
 
       Check the result with `ls /etc/{{old}}.conf`: it must say that the file does not exist.
     questions:
-      - ask: What does `rc` in the output of `dpkg -l` mean?
-        choices: ["Removed, but its settings files are still there", "Installed and running", "Half installed"]
-        answer: Removed, but its settings files are still there
+      - ask: On another machine, `dpkg -l oldmail` shows `rc`. Nothing of `oldmail` may stay on the disk. What do you run?
+        choices:
+          - Nothing, because the package is already removed
+          - sudo apt remove oldmail
+          - sudo apt autoremove
+          - sudo apt purge oldmail
+        answer: sudo apt purge oldmail
     hint: |
       Run `ls /etc/{{old}}.conf`, then `sudo apt purge {{old}}`, and look again. `ls` should say that
       the file does not exist.

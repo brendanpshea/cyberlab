@@ -124,14 +124,11 @@ tasks:
     text: |
       Act as an intruder probing the intranet.
 
-      1. On **attacker**, ask for a page under `/{{area}}`:
-
-         ```
-         curl http://10.0.0.10/{{area}}/
-         ```
-
-      2. Then, on **sensor**, look at the alert log, where Suricata writes one line per alert.
-         Wait a few seconds after the `curl` first:
+      1. On **attacker**, use `curl http://10.0.0.10/PATH` twice: once with a PATH that your rule must
+         catch, and once with a PATH that it must **not** catch. A `404 Not Found` page is fine: the
+         rule looks at the request, not at the answer.
+      2. Wait a few seconds. Then, on **sensor**, look at the alert log, where Suricata writes one
+         line per alert:
 
          ```
          sudo cat /var/log/suricata/fast.log
@@ -142,7 +139,7 @@ tasks:
 
       A line has the time, the rule's `sid` and `msg`, and at the end the **source** and
       **destination**, written `ADDRESS:PORT -> ADDRESS:PORT`. There should be a line for your rule
-      with `10.0.0.20` as the source.
+      with `10.0.0.20` as the source, and only for the first of your two requests.
     hint: "If there is no alert, check that `sudo ids-restart` finished after you saved the rule, and that the address you fetched starts with `/{{area}}`."
     check:
       on: sensor
@@ -169,11 +166,14 @@ tasks:
     questions:
       - ask: Which source address caused the most alerts? Write it in full, for example `10.0.0.5`.
         answer: "10.0.0.{{o}}"
-      - ask: What is that machine doing, and is it an attack?
+      - ask: What is that machine doing, and is it an attack? Which of the three kinds of result above are its alerts?
         lines: 3
-      - ask: What is the name of this kind of unwanted alert, which comes from harmless activity?
-        choices: [False positive, False negative, True positive]
-        answer: False positive
+      - ask: Last night an intruder copied files from the intranet with stolen SSH keys. `fast.log` shows nothing. What is this?
+        choices:
+          - A false positive
+          - A true positive
+          - A false negative
+        answer: A false negative
   - title: Tune out the false alarm
     text: |
       The alerts from the office drown out the real ones. Change your rule so that the office's

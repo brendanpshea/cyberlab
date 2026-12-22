@@ -61,17 +61,20 @@ tasks:
         the first command to `wc -l`, which counts lines.
       - `cat FILE` prints a file. For example, `cat /srv/share/README_RESTORE.txt` is the ransom note.
 
-      Do **not** pay and do **not** delete anything yet. Then answer the questions.
+      Do **not** pay and do **not** delete anything yet. In this drill the attack is over. Real
+      ransomware often still runs when somebody notices it, and it encrypts every disk and shared
+      folder that it can reach. So people first **contain** the attack (stop it from reaching more),
+      then investigate, and restore files last. Then answer the questions.
     questions:
       - ask: How many files were encrypted (how many end in `.locked`)?
         answer: "{{k}}"
-      - ask: Which is the best first step in a real ransomware incident?
+      - ask: You find a server where files are being encrypted right now. Its backup disk is mounted. What do you do first?
         choices:
-          - Pay the ransom quickly, before the deadline.
-          - Delete the .locked files so that the server looks clean.
-          - Isolate the machine from the network, then find out which backups are clean.
-          - Restart the backup job at once so that it makes a fresh backup.
-        answer: Isolate the machine from the network, then find out which backups are clean.
+          - Restore the last backup over the encrypted files.
+          - Start a new backup, to save the files that are still good.
+          - Disconnect the server from the network and the backup disk from the server.
+          - Look for the program that did it, so that you can explain the attack.
+        answer: Disconnect the server from the network and the backup disk from the server.
   - title: Find the last clean backup
     text: |
       The folder `/srv/backup` has three daily backups: `backup-mon.tar.gz`, `backup-tue.tar.gz`
@@ -88,7 +91,7 @@ tasks:
       tar -tzf /srv/backup/backup-old.tar.gz | grep locked
       ```
 
-      **Save your answer:** the file name, for example `backup-mon.tar.gz`, in `~/clean-backup.txt`.
+      **Save your answer:** only the file name (like `backup-old.tar.gz`), in `~/clean-backup.txt`.
     hint: "Run the `tar -tzf ... | grep locked` command for each of the three archives. The newest one that prints nothing is the answer."
     check:
       on: fileserver
@@ -190,12 +193,12 @@ tasks:
       thousands of times (the **iterations**), to make each guess expensive. We turned that down to
       1000 only so that the lab is fast.
     questions:
-      - ask: Why do real systems not use only 1000 iterations?
+      - ask: With 1000 iterations one guess takes about 1 millisecond. With 1,000,000 iterations it takes about 1 second. A thief tries a list of 100,000 words on your stolen disk. How long does the whole list take with 1,000,000 iterations?
         choices:
-          - Because a low number makes every password guess cheap, so an attacker can try millions quickly.
-          - Because a low number makes the disk run slower.
-          - Because 1000 iterations is not allowed by the file system.
-        answer: Because a low number makes every password guess cheap, so an attacker can try millions quickly.
+          - About 100 seconds
+          - About 28 hours
+          - As long as with 1000 iterations, because the passphrase is the same
+        answer: About 28 hours
       - ask: What could ransomware with administrator rights do to this backup while the volume is open and mounted, and what could it still do while the volume is closed? What would protect the backup in both cases?
         lines: 4
     check:

@@ -170,9 +170,12 @@ tasks:
         answer: "2"
       - ask: Which name does `sysName.0` return?
         answer: web
-      - ask: Which counter would you graph to see how much data the server sends to its users?
-        choices: [ifInOctets, ifOutOctets, ifDescr]
-        answer: ifOutOctets
+      - ask: On the graph of web's `eth0`, `ifInOctets` suddenly grows ten times faster than before. `ifOutOctets` grows as usual. What fits best?
+        choices:
+          - Many visitors download a large file from web.
+          - Somebody uploads large files to web.
+          - Programs on web talk a lot to each other through lo.
+        answer: Somebody uploads large files to web.
   - title: Measure the baseline with iperf3
     text: |
       `iperf3` measures how much data two machines can send each other per second.

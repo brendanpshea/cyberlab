@@ -42,8 +42,8 @@ intro: |
   nothing changed**. A **hash** (a short fingerprint of a file, made with `sha256sum`) is the tool for
   the second rule: if even one bit of the file changes, the hash changes completely.
 
-  The story: the police seized a USB stick belonging to {{person}}. Their form is in
-  `/evidence/seizure-form.txt`, and an exact copy of the whole stick, called a **disk image**, is the
+  The story: the police seized a USB stick in an office. Nobody admits that it is theirs. The form
+  of the police is in `/evidence/seizure-form.txt`, and an exact copy of the whole stick, called a **disk image**, is the
   file `/evidence/usb.img`. The file system on it is **FAT**, the type most USB sticks use.
   You work on the machine `analyst`. You must find out what was deleted from the stick.
 
@@ -89,18 +89,18 @@ tasks:
       1. Copy the image (`cp SOURCE DESTINATION` copies a file): `cp /evidence/usb.img ~/case/work.img`.
       2. Remove the write permission, so that no command can change the copy by mistake:
          `chmod a-w ~/case/work.img` (`chmod` changes the permissions of a file, and `a-w` means
-         "for all users, remove write").
+         "for all users, remove write"). This only prevents accidents: `root` can still write.
       3. Prove the copy is exact: run `sha256sum ~/case/work.img`. Its hash must be the same as the
          hash in `~/case/hash.txt`.
 
       From now on, use only `~/case/work.img`.
     questions:
-      - ask: Why do you examine a copy and not the original?
+      - ask: "A colleague wants to save time: \"Use `chmod a-w` on the original and work on that, without a copy.\" What is the best reason to refuse?"
         choices:
-          - So that the original stays unchanged and can be checked against its hash at any time.
-          - Because the original is encrypted.
-          - Because the copy runs faster.
-        answer: So that the original stays unchanged and can be checked against its hash at any time.
+          - A file without write permission cannot be read by the tools.
+          - A mistake as root could still change it, and then no untouched original is left to compare with.
+          - Removing the write permission changes the hash of the file.
+        answer: A mistake as root could still change it, and then no untouched original is left to compare with.
     check:
       on: analyst
       run: |
@@ -156,12 +156,12 @@ tasks:
         answer: "{{acct}}"
       - ask: Who wrote the transfer note?
         answer: "{{person}}"
-      - ask: Why could you read a file that had been deleted?
+      - ask: Suppose the owner had deleted the three files and then filled the whole stick with a film. What would `icat` give you for the old files?
         choices:
-          - Deleting only marks the file as free; its data stays until it is overwritten.
-          - The stick keeps a backup copy of every file.
-          - The file system encrypts deleted files.
-        answer: Deleting only marks the file as free; its data stays until it is overwritten.
+          - The three files, because icat finds them by their inode numbers.
+          - The three files, because a file system keeps deleted files apart from new ones.
+          - Pieces of the film or nothing useful, because the film was written over the old data.
+        answer: Pieces of the film or nothing useful, because the film was written over the old data.
     hint: "Get the inode numbers from `fls -r -d ~/case/work.img`, then run `icat` once for each, with `mkdir ~/case/recovered` done first."
     check:
       on: analyst

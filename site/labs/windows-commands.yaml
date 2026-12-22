@@ -166,7 +166,8 @@ tasks:
          **Every router the packet passes subtracts 1**, so the TTL you see tells you how far the
          packet came.
       3. Two addresses give an error. Ping each: `192.168.{{a}}.{{u}}` and `172.16.{{b}}.{{q}}`.
-         - **Request timed out.** means no answer at all came back in time.
+         - **Request timed out.** means no answer at all came back in time. The machine may be off,
+           or a **firewall** (a filter for network traffic) may drop the ping without an answer.
          - **Destination host unreachable.** means something sent an error message back: a machine
            (often your own PC or a router) said it cannot find that host.
 
@@ -190,9 +191,12 @@ tasks:
       - ask: Which address gives "Destination host unreachable"?
         choices: ["192.168.{{a}}.{{u}}", "172.16.{{b}}.{{q}}"]
         answer: "192.168.{{a}}.{{u}}"
-      - ask: What does "Request timed out" tell you?
-        choices: ["Nothing came back, not even an error message", "The command was typed wrong", "The reply was too big"]
-        answer: Nothing came back, not even an error message
+      - ask: You ping a web server and get "Request timed out", but its web pages open normally. What explains both?
+        choices:
+          - The web server is switched off.
+          - A firewall drops the ping without an answer.
+          - Your PC has no route to the network of the server.
+        answer: A firewall drops the ping without an answer.
     points: 2
   - title: Follow the route with tracert
     text: |
@@ -283,12 +287,18 @@ tasks:
         got=$(tr 'A-F-' 'a-f:' < "$f" | tr -d ' \t\r\n')
         [ "$got" = "02:00:5e:{{r1}}:{{r2}}:{{r3}}" ] || { echo "That is not the gateway's MAC address. Find the line for the gateway in arp -a."; exit 1; }
     questions:
-      - ask: Does getmac show the MAC address of the gateway?
-        choices: ["Yes", "No, only the MAC addresses of this PC"]
-        answer: No, only the MAC addresses of this PC
-      - ask: "Why is the server's address not in the `arp -a` list of pc?"
-        choices: ["The server is on another network, so pc only talks to the gateway", "The server is switched off", "ARP only works for names"]
-        answer: The server is on another network, so pc only talks to the gateway
+      - ask: A technician needs the MAC address of this PC's own network card. Which command do you run?
+        choices:
+          - arp -a
+          - getmac
+          - nslookup
+        answer: getmac
+      - ask: You just pinged the server. Why is its address still not in the `arp -a` list of pc?
+        choices:
+          - ping does not use the ARP table.
+          - The server is on another network, so pc only needs the MAC address of the gateway.
+          - The server's entry was already removed, because the list keeps entries for a few seconds only.
+        answer: The server is on another network, so pc only needs the MAC address of the gateway.
   - title: Repair the laptop
     text: |
       The **laptop** (`192.168.{{a}}.{{l}}`) was set up wrongly. Find the fault with the Windows
@@ -338,17 +348,27 @@ tasks:
       A few questions about what you used. Look back at the tasks, or try the commands again, if you
       are not sure.
     questions:
-      - ask: Which Windows command shows the DNS server that a PC uses?
-        choices: ["ipconfig /all", "ipconfig", "arp -a", "tracert -d"]
+      - ask: On a user's PC, names do not work. You want to see which DNS server the PC is set to use. Which command do you run?
+        choices:
+          - ipconfig
+          - ipconfig /all
+          - arp -a
+          - tracert -d
         answer: ipconfig /all
       - ask: Which Windows command is the same as `ping -c 3 ADDRESS` on Linux?
         choices: ["ping -n 3 ADDRESS", "ping -t 3 ADDRESS", "ping /c 3 ADDRESS"]
         answer: ping -n 3 ADDRESS
-      - ask: Which Windows command shows the routers between you and a server?
-        choices: ["tracert", "nslookup", "getmac"]
+      - ask: A server in another office answers very slowly. You want to see at which router on the way the delay begins. Which command do you run?
+        choices:
+          - nslookup
+          - ping -n 10
+          - tracert
         answer: tracert
       - ask: A user says "I can ping 8.8.8.8 but web pages do not open by name". Which setting do you check first?
-        choices: ["The DNS server", "The MAC address", "The TTL"]
+        choices:
+          - The default gateway
+          - The subnet mask
+          - The DNS server
         answer: The DNS server
       - ask: A PC can reach machines on its own network but not other networks. Why is the default gateway a good setting to check?
         lines: 3

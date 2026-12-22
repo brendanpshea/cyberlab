@@ -197,9 +197,12 @@ tasks:
          server. Type `yes` if it asks about the host, then the password `student` (nothing shows).
       3. `ssh student@10.0.0.10` signs in. It must not ask for a password. Type `exit` to come back.
     questions:
-      - ask: Which key must never leave your own machine?
-        choices: ["The private key (id_ed25519)", "The public key (id_ed25519.pub)"]
-        answer: "The private key (id_ed25519)"
+      - ask: A colleague sets up an account for you on another server and asks for your key. What do you send?
+        choices:
+          - The file id_ed25519
+          - The file id_ed25519.pub
+          - Both files, because a pair only works together
+        answer: The file id_ed25519.pub
     hint: "Run the three commands in order on **admin**."
     check:
       on: admin

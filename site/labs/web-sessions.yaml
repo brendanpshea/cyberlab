@@ -354,9 +354,10 @@ tasks:
     questions:
       - ask: Besides `HttpOnly` and `SameSite`, cookies can carry a `Secure` flag, meaning "only send this cookie over HTTPS". Why is `Secure` nearly useless on a site that is only ever served over plain HTTP?
         lines: 3
-      - ask: In task 2, you never learned {{other}}'s password. What made that possible?
+      - ask: Which one of these changes would have stopped the attack in task 2?
         choices:
-          - The password was stored in plain text in the database
-          - The session ID could be computed from the user name, with no secret involved
-          - The web server ran as root
-        answer: The session ID could be computed from the user name, with no secret involved
+          - A longer password for {{other}}
+          - HttpOnly on the cookie
+          - A session ID that is the SHA-256 hash of the user name
+          - A session ID made of random bytes
+        answer: A session ID made of random bytes

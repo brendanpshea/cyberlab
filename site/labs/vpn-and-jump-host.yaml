@@ -223,8 +223,11 @@ tasks:
     questions:
       - ask: Which UDP port do the tunnel packets use?
         answer: "{{wgport}}"
-      - ask: Do the packets on the internet side show the addresses `10.{{n}}.1.10` and `10.{{n}}.2.20`?
-        choices: [Yes, No]
-        answer: "No"
+      - ask: Which two addresses do the tunnel packets show on the internet side?
+        choices:
+          - 10.{{n}}.1.10 and 10.{{n}}.2.20
+          - 172.16.{{n}}.1 and 172.16.{{n}}.2
+          - 10.{{n}}.1.10 and 172.16.{{n}}.2
+        answer: 172.16.{{n}}.1 and 172.16.{{n}}.2
       - ask: In your own words, what makes the tunnel safe to cross the internet, and why is a jump host still useful when a VPN exists?
         lines: 5

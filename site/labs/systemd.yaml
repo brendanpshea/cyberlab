@@ -237,9 +237,13 @@ tasks:
         answer: "10.9.{{a}}.{{b}}"
       - ask: How many failed attempts did that address make?
         answer: "5"
-      - ask: Which option shows only the entries of priority `err` and worse?
-        choices: ["-p err", "-b", "-f"]
-        answer: "-p err"
+      - ask: After a restart, you want the entries of priority `warning` and worse since that restart, from every program. Which command do you use?
+        choices:
+          - sudo journalctl -f -p warning
+          - sudo journalctl -t warning -b
+          - sudo journalctl -b -p warning
+          - sudo journalctl -b -p err
+        answer: sudo journalctl -b -p warning
     hint: |
       Run `sudo journalctl -t webshop -p err --no-pager`. For the count, add
       `| grep -c "authentication failure"` at the end.

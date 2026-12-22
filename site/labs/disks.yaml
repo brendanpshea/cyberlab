@@ -111,7 +111,8 @@ tasks:
       ```
 
       - **WHAT** is the file system to mount. Write it as `UUID=...` or `LABEL=...`, not as a device
-        name. `sudo blkid /dev/sdb1` shows both.
+        name. Linux gives out names such as `/dev/sdb` in the order in which it finds the disks. The
+        UUID and the label are stored inside the file system. `sudo blkid /dev/sdb1` shows both.
       - **WHERE** is the folder, **TYPE** is the file system type, and `defaults` is a usual set of options.
       - `0` means "no old-style dump backup". The last number is the order of file system checks at
         boot: `2` for everything except the root file system.
@@ -124,12 +125,12 @@ tasks:
       **Warning:** always test like this. A bad `fstab` line can stop a real server from starting.
     hint: "Your line, with a UUID from `blkid`, looks like `UUID=THE-UUID /srv/{{name}} ext4 defaults 0 2`."
     questions:
-      - ask: Why is `UUID=...` safer in `/etc/fstab` than `/dev/sdb1`?
+      - ask: Somebody adds another disk, and after a restart your disk is called `/dev/sdc`. What happens to your line in `/etc/fstab`?
         choices:
-          - The UUID is faster to read.
-          - The UUID belongs to the file system and does not change when the disks are plugged in a different order.
-          - The UUID encrypts the disk.
-        answer: The UUID belongs to the file system and does not change when the disks are plugged in a different order.
+          - It fails, because a UUID is made from the device name.
+          - It mounts the other disk, because that one is now /dev/sdb.
+          - It still works, because your file system kept its UUID.
+        answer: It still works, because your file system kept its UUID.
     check:
       run: |
         line=$(findmnt --fstab -n -o SOURCE,FSTYPE /srv/{{name}} 2>/dev/null)
