@@ -246,31 +246,36 @@ tasks:
           (echo pong | timeout 25 nc -l 9999 >/dev/null 2>&1 &)
       - on: server
         run: |
-          pkill -f 'nc -lk 3306' 2>/dev/null; pkill -f 'nc -lk 8081' 2>/dev/null
+          # The test listeners must not stay behind: a scan would show their ports as open.
+          stop() { pkill -f 'nc -lk 3306'; pkill -f 'nc -lk 8081'; }
+          stop
           (timeout 20 nc -lk 3306 >/dev/null 2>&1 </dev/null &)
           (timeout 20 nc -lk 8081 >/dev/null 2>&1 </dev/null &)
           sleep 1
-          nc -z -w3 127.0.0.1 3306 || { echo "Something prevents the server from talking to itself on the loopback interface (or the test could not start)."; exit 1; }
-          [ "$(nc -w3 10.0.0.5 9999 </dev/null 2>/dev/null | head -c4)" = "pong" ] || { echo "The server cannot get replies to connections it started itself."; exit 1; }
+          nc -z -w3 127.0.0.1 3306 || { stop; echo "Something prevents the server from talking to itself on the loopback interface (or the test could not start)."; exit 1; }
+          [ "$(nc -w3 10.0.0.5 9999 </dev/null 2>/dev/null | head -c4)" = "pong" ] || { stop; echo "The server cannot get replies to connections it started itself."; exit 1; }
       - on: admin
         run: |
-          d=$(mktemp -d)
+          d=/run/lab-firewall-check; rm -rf $d; mkdir -m 700 $d
           ip addr add 10.0.0.77/24 dev eth0 2>/dev/null
           probe() { nc -z -w2 -s "$1" 10.0.0.10 "$2" 2>/dev/null && echo open > "$d/$3" || echo closed > "$d/$3"; }
           probe 10.0.0.5 3306 a & probe 10.0.0.5 8081 b & probe 10.0.0.5 23 c & probe 10.0.0.77 22 e &
-          code=$(curl -s -o /dev/null -m 8 -w '%{http_code}' http://10.0.0.10/ 2>/dev/null)
-          ssh=$(nc -w3 -s 10.0.0.5 10.0.0.10 22 </dev/null 2>/dev/null | head -c3)
+          curl -s -o /dev/null -m 8 -w '%{http_code}' http://10.0.0.10/ > $d/code 2>/dev/null
+          nc -w3 -s 10.0.0.5 10.0.0.10 22 </dev/null 2>/dev/null | head -c3 > $d/ssh
           wait
           ip addr del 10.0.0.77/24 dev eth0 2>/dev/null
-          r() { cat "$d/$1"; }
-          [ "$code" = 200 ] || { rm -rf "$d"; echo "The web server on the server is not reachable from admin."; exit 1; }
-          [ "$ssh" = SSH ] || { rm -rf "$d"; echo "SSH on the server is not reachable from admin."; exit 1; }
-          [ "$(r a)" = closed ] && [ "$(r b)" = closed ] || { rm -rf "$d"; echo "Some ports that should be blocked are still reachable from admin."; exit 1; }
-          [ "$(r c)" = closed ] || { rm -rf "$d"; echo "Telnet is still reachable from admin."; exit 1; }
-          [ "$(r e)" = closed ] || { rm -rf "$d"; echo "SSH is reachable from addresses other than admin."; exit 1; }
-          rm -rf "$d"
+          exit 0
       - on: server
         run: pkill -f 'nc -lk 3306'; pkill -f 'nc -lk 8081'; exit 0
+      - on: admin
+        run: |
+          d=/run/lab-firewall-check; r() { cat "$d/$1"; }
+          trap 'rm -rf "$d"' EXIT
+          [ "$(r code)" = 200 ] || { echo "The web server on the server is not reachable from admin."; exit 1; }
+          [ "$(r ssh)" = SSH ] || { echo "SSH on the server is not reachable from admin."; exit 1; }
+          [ "$(r a)" = closed ] && [ "$(r b)" = closed ] || { echo "Some ports that should be blocked are still reachable from admin."; exit 1; }
+          [ "$(r c)" = closed ] || { echo "Telnet is still reachable from admin."; exit 1; }
+          [ "$(r e)" = closed ] || { echo "SSH is reachable from addresses other than admin."; exit 1; }
   - title: Keep the firewall after a reboot
     text: |
       Rules loaded by hand disappear when the machine restarts. On **server**, make sure the

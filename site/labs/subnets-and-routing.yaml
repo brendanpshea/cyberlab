@@ -158,7 +158,9 @@ tasks:
       run: |
         gw=10.{{n}}.1.{{a+1}}
         dst=10.{{n}}.2.74
-        out=$(traceroute -n -q1 -w3 -m4 $dst 2>&1)
-        [ "$(echo "$out" | awk '$1==1{print $2}')" = "$gw" ] && [ "$(echo "$out" | awk '$1==2{print $2}')" = "$dst" ] || { echo "The path from alpha to beta is not router then beta yet."; exit 1; }
+        # A machine sends only a few "unreachable" answers a second, so right after the student's own
+        # traceroute one can be missing. Then try again.
+        path() { [ "$(traceroute -n -q1 -w2 -m2 $dst 2>/dev/null | awk '$1==1||$1==2{print $2}' | xargs)" = "$gw $dst" ]; }
+        path || { sleep 2; path; } || { sleep 3; path; } || { echo "The path from alpha to beta is not router then beta yet."; exit 1; }
         [ -s /home/student/router-hop.txt ] || { echo "router-hop.txt is missing or empty in alpha's home folder."; exit 1; }
         grep -qwF "$gw" /home/student/router-hop.txt || { echo "router-hop.txt does not hold the first hop's address."; exit 1; }

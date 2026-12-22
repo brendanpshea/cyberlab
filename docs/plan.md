@@ -28,7 +28,8 @@ and delete this section when all of them are.
 - [ ] **5. Delete the branch with the keys,** after checking that `solutions/` holds them. The
       repository is public, so students can read it: `git push origin --delete answer-keys`.
       Never add `solutions/` to a commit on any other branch.
-- [ ] **6. Test the 12 labs that the cloud session had no key for:**
+- [ ] **6. Test your own keys for the 12 labs that did not get new ones.** The labs themselves pass:
+      the cloud session tested all 34. This only shows whether your keys are still right.
 
       ```
       node tools/image.mjs get
@@ -697,8 +698,15 @@ computing: large scans, RSA key generation, password cracking at scale, and long
       repeat the text. Commands that could be pasted without thinking now have to be adapted (`xss`,
       `arp-spoofing`, `intrusion-detection`). Keep to this in new labs.
     - **Course order:** `git-config` now follows `shell-scripts` in the Linux course.
-    - **Tests:** the 22 labs that changed have new answer keys, and pass with at least three student names. The other
-      12 had no key in that session: see [Next](#next-on-the-local-computer).
+    - **Tests:** the 22 labs that changed have new answer keys. All 34 labs pass from start to finish.
+      Writing keys for the other 12 showed two checks that could refuse right work, now fixed: test
+      listeners left open for 20 seconds (`scan-and-firewall`), and a missing `traceroute` answer
+      (`subnets-and-routing`).
+    - **Faster starts:** machines no longer wait for the test for duplicate IPv6 addresses (1 to 3 seconds
+      on Alpine), and the page fetches the disk pieces that every lab needs together
+      (`tools/first-pieces.mjs`, run it after a new image). With 25 Mbit/s and 40 ms delay,
+      `first-network` is ready in 11 s on a first visit (was 14) and 2.3 s later (was 3.6). Debian
+      labs gain little.
 
 ### Still to do by hand
 
