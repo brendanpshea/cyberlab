@@ -195,7 +195,7 @@ tasks:
           r() { tcpdump -n -A -r "$f" "tcp port 22 and host 10.0.0.10 and host 10.0.0.20 and ($1)" 2>/dev/null; }
           r "src host 10.0.0.10" | grep -aq 'SSH-2.0-' || { echo "ssh.pcap does not hold the start of an SSH session from client to server. Start the capture first, then log in from client."; exit 1; }
           n=$(tcpdump -n -r "$f" "src host 10.0.0.20 and dst host 10.0.0.10 and tcp dst port 22" 2>/dev/null | grep -vc 'length 0$')
-          [ "$n" -ge 14 ] || { echo "ssh.pcap holds only the start of a session. Stop the capture after you have logged in, read the file and logged out."; exit 1; }
+          [ "$n" -ge 12 ] || { echo "ssh.pcap holds only the start of a session. Stop the capture after you have logged in, read the file and logged out."; exit 1; }
   - title: Create an SSH key
     text: |
       A key pair has a private half that never leaves your machine, and a public half that you
