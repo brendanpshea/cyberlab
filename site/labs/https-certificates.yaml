@@ -1,7 +1,7 @@
 title: "HTTPS: certificates, trust and common errors"
 course: Networking
 level: Intermediate
-minutes: 35
+minutes: 60
 summary: See what HTTPS adds to HTTP, read a certificate, diagnose the three most common certificate errors and renew a certificate automatically.
 vars:
   good: { pick: [shop, store, cafe, books] }
@@ -218,7 +218,7 @@ tasks:
       certificate. The CA's own certificate is on **ca** at `http://ca/ca.crt`. You must download it
       and add it to the list of trusted CAs on **client**.
 
-      Two steps:
+      Three steps:
 
       1. Download the certificate:
 
@@ -227,7 +227,25 @@ tasks:
          ```
 
          `-o FILE` means "write to this file". `cat ca.crt` shows it: it is text.
-      2. On this small system, the trust list is one long text file of certificates,
+      2. Check that it is the real one. The download used plain HTTP, so somebody on the path could
+         have swapped the file. If you trust a false CA, its owner can pretend to be any web site. So
+         compare the **fingerprint**, a short code that is different for every certificate. On
+         **client**, run:
+
+         ```
+         openssl x509 -in ca.crt -noout -fingerprint -sha256
+         ```
+
+         Then open the tab of **ca** and read the fingerprint of the original, which did not travel
+         over the network:
+
+         ```
+         openssl x509 -in /etc/ca/ca.crt -noout -fingerprint -sha256
+         ```
+
+         The two must be the same. In real life you get the right fingerprint in another way that you
+         trust, for example from the administrator in person or by phone.
+      3. On this small system, the trust list is one long text file of certificates,
          `/etc/ssl/certs/ca-certificates.crt`. Add your file at its end:
 
          ```
@@ -238,7 +256,7 @@ tasks:
          - `tee -a FILE` adds what it receives to the end of FILE.
          - `sudo` lets it change a system file.
     hint: |
-      Run these two commands on **client**, one after the other:
+      After you compare the fingerprints, these are the two commands that change **client**:
       `curl -o ca.crt http://ca/ca.crt` and
       `cat ca.crt | sudo tee -a /etc/ssl/certs/ca-certificates.crt`.
       Then `curl https://{{good}}.lab/` must print a page. (Other Linux systems use the command

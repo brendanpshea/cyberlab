@@ -234,6 +234,11 @@ tasks:
          `sudo sshd -T | grep -i -e permitroot -e passwordauth -e maxauth`.
       3. `sudo systemctl restart ssh` makes the SSH server read them again.
 
+      One more door is open. The password of `root` on this server is `root`, so any user who is
+      signed in could type `su`, guess that password and become the administrator. Nobody needs it,
+      because administrators use `sudo`. Lock it with `sudo passwd -l root`: then no password works
+      for `root`, and `sudo` still does. `sudo passwd -S root` shows `L` when it is locked.
+
       **Warning:** a mistake can lock you out. Keep Terminal 1 on **server** open. In Terminal 2 on
       **admin**, run `ssh student@10.0.0.10`: it must still sign in with your key. Close Terminal 1
       only after that works.
@@ -243,6 +248,7 @@ tasks:
     hint: |
       Edit `/etc/ssh/sshd_config.d/lab.conf`: set `PermitRootLogin no` and `PasswordAuthentication no`,
       and add `MaxAuthTries {{tries}}`. Check with `sudo sshd -T`, then `sudo systemctl restart ssh`.
+      Then run `sudo passwd -l root`.
     points: 2
     check:
       on: server
@@ -253,6 +259,7 @@ tasks:
         grep -qi '^passwordauthentication no$' <<<"$t" || { echo "Password sign-in is not turned off in the configuration."; exit 1; }
         grep -qi '^maxauthtries {{tries}}$' <<<"$t" || { echo "MaxAuthTries is not {{tries}}."; exit 1; }
         systemctl is-active --quiet ssh || { echo "The SSH server is not running."; exit 1; }
+        case "$(awk -F: '$1=="root" {print $2}' /etc/shadow)" in '!'*|'*'*) ;; *) echo "The account root still has a password that works. Lock it."; exit 1;; esac
         # what the running server does
         pw=$(ssh -o BatchMode=yes -o PubkeyAuthentication=no -o PreferredAuthentications=password -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=5 student@127.0.0.1 true 2>&1 </dev/null)
         grep -qi 'permission denied' <<<"$pw" || { echo "The running SSH server did not refuse a password sign-in (restart it)."; exit 1; }

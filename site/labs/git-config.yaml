@@ -85,16 +85,25 @@ machines:
       cat > apply.sh <<'EOT'
       #!/bin/sh
       # Copies the files of this repository into place and reloads nginx, but only if something changed.
+      # If nginx does not accept the new configuration, the old files are put back.
       # Run it as root, for example: sudo ./apply.sh
       [ "$(id -u)" = 0 ] || { echo "apply.sh must run as root."; exit 1; }
       cd "$(dirname "$0")" || exit 1
+      old=$(mktemp -d)
+      trap 'rm -rf "$old"' EXIT
       changed=0
       put() {
         if ! cmp -s "$1" "$2"; then
           mkdir -p "$(dirname "$2")"
+          [ ! -f "$2" ] || cp "$2" "$old/$1"
           cp "$1" "$2"
           changed=1
+          touch "$old/$1.changed"
         fi
+      }
+      undo() {
+        [ -f "$old/$1.changed" ] || return 0
+        if [ -f "$old/$1" ]; then cp "$old/$1" "$2"; else rm -f "$2"; fi
       }
       put site.conf /etc/nginx/http.d/site.conf
       put index.html /var/www/site/index.html
@@ -102,7 +111,12 @@ machines:
         echo "Nothing changed."
         exit 0
       fi
-      nginx -t || { echo "The new configuration is not valid. nginx was not reloaded."; exit 1; }
+      if ! nginx -t; then
+        undo site.conf /etc/nginx/http.d/site.conf
+        undo index.html /var/www/site/index.html
+        echo "The new configuration is not valid. The old files were put back."
+        exit 1
+      fi
       if rc-service nginx status >/dev/null 2>&1; then
         rc-service nginx reload
       else
@@ -347,7 +361,8 @@ tasks:
       A **branch** lets you try a change without touching the main line. On **desk**:
 
       1. Create a branch called `banner`.
-      2. On that branch, add the line `<p>Open {{hours}}</p>` to `index.html`, and commit it.
+      2. On that branch, add the line `<p>Open {{hours}}</p>` to `index.html`. Also make a new file
+         `README.md` in `~/site`, with one sentence that says what this repository is for. Commit both.
       3. Merge the branch into `main`.
       4. Push `main` to **hub**.
 
@@ -358,11 +373,16 @@ tasks:
       - Add the line at the end of `~/site/index.html`: use the File editor, or in the terminal put
         the whole line in single quotes, because `<` and `>` mean something to the shell:
         `echo '<p>Some text</p>' >> index.html`.
-      - Commit with `git commit -am "MESSAGE"` (see the last tasks).
+      - Git does not follow a new file until you tell it to: `git status` lists it under "Untracked
+        files", and `git commit -am` leaves it out. `git add FILE` puts the file in your next commit.
+        For example, `git add notes.txt`. You need this once for each new file.
+      - Then commit with `git commit -am "MESSAGE"` (see the last tasks). `git status` must say
+        "nothing to commit" afterwards.
       - To **merge** is to bring the commits of another branch into the current one. Switch to
         `main`, then run `git merge --no-edit banner`. Then `git push` sends `main` to hub.
     hint: |
-      Order: `cd ~/site`, `git switch -c banner`, add the line, `git commit -am "..."`,
+      Order: `cd ~/site`, `git switch -c banner`, add the line, make `README.md`,
+      `git add README.md`, `git commit -am "..."`,
       `git switch main`, `git merge --no-edit banner`, `git push`.
     check:
       on: desk
@@ -371,6 +391,7 @@ tasks:
         su - student -c "git -C $s rev-parse --verify -q refs/heads/banner" >/dev/null 2>&1 || { echo "There is no branch called banner in ~/site yet."; exit 1; }
         has() { su - student -c "git -C $s show $1:index.html" 2>/dev/null | grep -qF '{{hours}}'; }
         has banner || { echo "The branch banner does not have the new line in index.html. Switch to banner, add the line there and commit it, then switch to main and merge."; exit 1; }
+        su - student -c "git -C $s show banner:README.md" 2>/dev/null | grep -q '[^[:space:]]' || { echo "The branch banner has no README.md with text in it. On banner, run git add README.md and commit, then switch to main and merge again."; exit 1; }
         # the commit that the branch was made from: the line must have come later, on the branch
         born=$(su - student -c "git -C $s log -g --format=%H banner --" 2>/dev/null | tail -1)
         if [ -n "$born" ] && has "$born"; then echo "The new line was already committed on main when you made the branch. On main, remove the line, commit, and run git branch -D banner. Then make the branch again and add the line there."; exit 1; fi
@@ -378,6 +399,7 @@ tasks:
         out=$(su - student -c "git -C $s ls-remote origin refs/heads/main" 2>&1) || { echo "Check could not reach hub."; exit 1; }
         top=$(awk '{print $1}' <<<"$out")
         su - student -c "git -C $s show $top:index.html" 2>/dev/null | grep -qF '{{hours}}' || { echo "The main branch on hub does not have the new line in index.html yet."; exit 1; }
+        su - student -c "git -C $s show $top:README.md" >/dev/null 2>&1 || { echo "The main branch on hub does not have README.md yet. Did you merge and push?"; exit 1; }
   - title: Let the web server update itself
     text: |
       Signing in to **web** after every change is not how it is done. Make **web** pull by
