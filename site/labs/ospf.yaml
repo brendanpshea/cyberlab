@@ -143,9 +143,11 @@ tasks:
         timeout: 80
         run: |
           [ "$(timeout 8 vtysh -c 'show ip ospf interface' 2>&1 | grep -c 'is up')" -ge 3 ] || { echo "r3 does not run OSPF on all of its networks yet. Check the network lines in its frr.conf."; exit 1; }
+          # after the cable of a later task is unplugged, only r2 is left as a neighbour
+          want=2; ping -c2 -W2 10.{{n}}.13.1 >/dev/null 2>&1 || want=1
           end=$(( $(date +%s) + 50 ))
           while [ $(date +%s) -lt $end ]; do
-            [ "$(timeout 8 vtysh -c 'show ip ospf neighbor' 2>/dev/null | grep -c Full)" -ge 2 ] && exit 0
+            [ "$(timeout 8 vtysh -c 'show ip ospf neighbor' 2>/dev/null | grep -c Full)" -ge $want ] && exit 0
             sleep 1
           done
           echo "r3 does not have two neighbours in the state Full yet. Wait a little, and check the network lines of all three routers."; exit 1
