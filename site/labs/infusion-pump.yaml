@@ -1,0 +1,876 @@
+title: The pump you can't patch
+course: Security
+level: Intermediate
+minutes: 60
+summary: Protect an infusion pump that cannot be updated. Listen to it, see what is wrong, then isolate it without stopping its readings and alarms.
+vars:
+  bed: { min: 2, max: 9 }
+  pumpip: { min: 20, max: 90 }
+  alarm: { min: 2580, max: 2599 }
+  lib: { min: 4080, max: 4099 }
+  pin: { min: 4100, max: 9899 }
+machines:
+  gateway:
+    networks: { hospital: 10.20.0.1/24, devices: 10.20.4.1/24 }
+    forward: true
+    setup: |
+      cat > /etc/nftables.nft <<'EOT'
+      flush ruleset
+      table inet filter {
+          chain forward {
+              type filter hook forward priority 0; policy accept;
+          }
+      }
+      EOT
+      nft -f /etc/nftables.nft
+      rc-update -q add nftables boot
+  pumpserver:
+    network: hospital
+    ip: 10.20.0.10/24
+    gateway: 10.20.0.1
+    setup: |
+      mkdir -p /usr/local/sbin /var/lib/pumpserver
+      touch /var/log/alarms.log /var/log/library-push.log
+      chmod 644 /var/log/alarms.log
+      chmod 666 /var/log/library-push.log
+      cat > /usr/local/sbin/pumpserverd <<'EOT'
+      #!/usr/bin/python3
+      # The pump server and the monitoring screen of the lab (a simulation).
+      import json, os, socket, threading, time
+
+      BED = {{bed}}
+      SAVE = "/var/lib/pumpserver/state.json"
+      lock = threading.RLock()
+      state = {"alarm": False, "rate": None, "left": None}
+      seen = None  # when the last reading came
+
+      try:
+          with open(SAVE) as f:
+              state.update(json.load(f))
+      except (OSError, ValueError):
+          pass
+
+      def write(path, data):
+          with open(path + ".tmp", "w") as f:
+              json.dump(data, f)
+          os.replace(path + ".tmp", path)
+
+      def library():
+          try:
+              with open("/var/log/library-push.log") as f:
+                  return f.read().split()[-1]
+          except (OSError, IndexError):
+              return "2026.1"
+
+      def screen():
+          with lock:
+              age = None if seen is None else int(time.monotonic() - seen)
+              if state["alarm"]:
+                  level, headline = "alarm", "ALARM: Downstream occlusion"
+              elif age is None or age > 15:
+                  level, headline = "warning", "No data from the pump"
+              else:
+                  level, headline = "ok", "Receiving readings"
+              rate = "-" if state["rate"] is None else state["rate"] + " mL/h"
+              left = "-" if state["left"] is None else state["left"] + " mL"
+              write("/run/screen.json", {"level": level, "headline": headline, "fields": [
+                  ["Bed", str(BED)], ["Patient", "Test Patient"], ["Ordered rate", "125 mL/h"],
+                  ["Rate reported", rate], ["Volume left", left],
+                  ["Last reading", "none yet" if age is None else "%d s ago" % age],
+                  ["Drug library sent", library()]], "note": "Simulation - not for clinical use",
+                  "quiet": True})  # the sound is at the bedside
+
+      def handle(conn, port):
+          global seen
+          try:
+              conn.settimeout(3)
+              data = b""
+              while b"\x1c\x0d" not in data and len(data) < 4000:
+                  part = conn.recv(1000)
+                  if not part:
+                      return
+                  data += part
+              text = data.split(b"\x1c")[0].lstrip(b"\x0b").decode("ascii", "replace")
+              segments = [s.split("|") for s in text.split("\r") if s]
+              kind, number = segments[0][8], segments[0][9]
+              values = {s[3].split("^")[0]: s[5] for s in segments if s[0] == "OBX"}
+              with lock:
+                  if port == 2575 and kind == "ORU^R01":
+                      state["rate"], state["left"] = values["157784"], values["VOLUME_LEFT"]
+                      seen = time.monotonic()
+                  elif port != 2575 and kind == "ORU^R40":
+                      active = values["ALARM_STATE"] == "active"
+                      if active:
+                          with open("/var/log/alarms.log", "a") as f:
+                              f.write("%d %s\n" % (time.time(), values["ALARM_TEXT"]))
+                      state["alarm"] = active
+                  else:
+                      return
+                  write(SAVE, state)
+                  screen()
+              ack = "MSH|^~\\&|PUMPSRV|HOSP|NL200|BED%d|%s||ACK|%s|P|2.6\rMSA|AA|%s\r" % (BED, time.strftime("%Y%m%d%H%M%S"), number, number)
+              conn.sendall(b"\x0b" + ack.encode() + b"\x1c\x0d")
+          except (OSError, IndexError, KeyError):
+              pass
+          finally:
+              conn.close()
+
+      def serve(port):
+          server = socket.create_server(("0.0.0.0", port))
+          while True:
+              conn, _ = server.accept()
+              threading.Thread(target=handle, args=(conn, port), daemon=True).start()
+
+      for port in (2575, {{alarm}}):
+          threading.Thread(target=serve, args=(port,), daemon=True).start()
+      while True:
+          screen()
+          time.sleep(1)
+      EOT
+      cat > /usr/local/bin/library-push <<'EOT'
+      #!/bin/sh
+      # Sends a new drug library version to the pump of bed {{bed}}.
+      v=$1
+      case $v in
+        2026.*[!0-9]*|2026.) v= ;;
+        2026.*) ;;
+        *) v= ;;
+      esac
+      [ -n "$v" ] || { echo "Usage: library-push VERSION   (VERSION looks like 2026.N)"; exit 2; }
+      reply=$(printf 'LIBRARY %s\n' "$v" | nc -w 3 10.20.4.{{pumpip}} {{lib}} 2>/dev/null)
+      if [ "$reply" = "OK $v" ]; then
+        echo "$(date +%s) $v" >> /var/log/library-push.log
+        echo "The pump now has drug library $v."
+      else
+        echo "The pump did not answer"
+        exit 1
+      fi
+      EOT
+      cat > /etc/init.d/pumpserver <<'EOT'
+      #!/sbin/openrc-run
+      description="Pump server (lab simulation)"
+      command=/usr/local/sbin/pumpserverd
+      command_background=true
+      pidfile=/run/pumpserver.pid
+      error_log=/var/log/pumpserver.err
+      EOT
+      chmod 700 /usr/local/sbin/pumpserverd
+      chmod 755 /usr/local/bin/library-push /etc/init.d/pumpserver
+      rc-update -q add sshd default
+      rc-update -q add pumpserver default
+      rc-service sshd start >/dev/null 2>&1 || true
+      rc-service pumpserver start >/dev/null 2>&1
+      i=0
+      until [ -s /run/screen.json ] && nc -z -w1 127.0.0.1 {{alarm}} 2>/dev/null; do
+        i=$((i+1)); [ $i -lt 50 ] || { echo "The pump server did not start."; cat /var/log/pumpserver.err; exit 1; }
+        sleep 0.2
+      done
+  officepc:
+    network: hospital
+    ip: 10.20.0.50/24
+    gateway: 10.20.0.1
+    setup: |
+      rc-update -q add sshd default
+      rc-service sshd start >/dev/null 2>&1 || true
+  pump:
+    network: devices
+    ip: 10.20.4.{{pumpip}}/24
+    gateway: 10.20.4.1
+    terminal: false
+    setup: |
+      mkdir -p /usr/local/sbin /var/lib/pump
+      cat > /usr/local/sbin/pumpd <<'EOT'
+      #!/usr/bin/python3
+      # The infusion pump of the lab (a simulation).
+      import json, os, re, socket, threading, time
+
+      SERVER, BED, ALARM_PORT, LIB_PORT, PIN = "10.20.0.10", {{bed}}, {{alarm}}, {{lib}}, "{{pin}}"
+      SAVE = "/var/lib/pump/state.json"
+      lock = threading.RLock()
+      state = {"rate": 125, "left": 750.0, "occluded": False, "library": "2026.1", "count": 0}
+      silent_until = 0
+      connected = False
+      pending = None  # an alarm message that the server has not answered yet
+      wake = threading.Event()
+
+      try:
+          with open(SAVE) as f:
+              state.update(json.load(f))
+      except (OSError, ValueError):
+          pass
+
+      def write(path, data):
+          with open(path + ".tmp", "w") as f:
+              json.dump(data, f)
+          os.replace(path + ".tmp", path)
+
+      def save():
+          write(SAVE, state)
+
+      def screen():
+          with lock:
+              left = int(round(state["left"]))
+              note = "Simulation - not for clinical use"
+              if not state["occluded"]:
+                  level, headline, rate = "ok", "Infusing", state["rate"]
+                  minutes = int(round(left * 60.0 / state["rate"]))
+                  remaining = "%d h %02d min" % divmod(minutes, 60)
+              else:
+                  level, headline, rate, remaining = "alarm", "Occlusion - infusion stopped", 0, "stopped"
+                  quiet = int(silent_until - time.monotonic())
+                  if quiet > 0:
+                      headline = "Occlusion - silenced"
+                      note = "Sound paused for %d min %02d s. %s" % (quiet // 60, quiet % 60, note)
+              write("/run/screen.json", {"level": level, "headline": headline, "fields": [
+                  ["Drug", "Sodium chloride 0.9%"], ["Rate", "%d mL/h" % rate], ["Volume left", "%d mL" % left],
+                  ["Infused", "%d mL" % (1000 - left)], ["Time left", remaining], ["Drug library", state["library"]],
+                  ["Server", "connected" if connected else "no connection"]], "note": note, "quiet": silent_until > time.monotonic()})
+
+      def message(kind, segments):
+          with lock:
+              state["count"] += 1
+              number = "M%04d" % state["count"]
+          head = ["MSH|^~\\&|NL200|BED%d|PUMPSRV|HOSP|%s||%s|%s|P|2.6" % (BED, time.strftime("%Y%m%d%H%M%S"), kind, number),
+                  "PID|||TEST0001||PATIENT^TEST", "PV1||I|MEDSURG^%d" % BED]
+          return "".join(s + "\r" for s in head + segments)
+
+      def reading():
+          with lock:
+              rate = 0 if state["occluded"] else state["rate"]
+              return message("ORU^R01", [
+                  "OBX|1|NM|157784^MDC_FLOW_FLUID_PUMP^MDC||%d|mL/h" % rate,
+                  "OBX|2|ST|PUMP_STATE^Pump state^L||%s" % ("stopped" if state["occluded"] else "infusing"),
+                  "OBX|3|NM|VOLUME_LEFT^Volume left^L||%d|mL" % round(state["left"])])
+
+      def alarm(active):
+          global pending
+          pending = message("ORU^R40", [
+              "OBX|1|ST|ALARM_TEXT^Alarm^L||Downstream occlusion",
+              "OBX|2|ST|ALARM_STATE^Alarm state^L||%s" % ("active" if active else "cleared")])
+          wake.set()
+
+      def send(port, text):
+          try:
+              with socket.create_connection((SERVER, port), timeout=2) as s:
+                  s.sendall(b"\x0b" + text.encode() + b"\x1c\x0d")
+                  data = b""
+                  while b"\x1c\x0d" not in data:
+                      part = s.recv(1000)
+                      if not part:
+                          break
+                      data += part
+                  return b"MSA|AA" in data
+          except OSError:
+              return False
+
+      def readings():
+          global connected
+          while True:
+              ok = send(2575, reading())
+              with lock:
+                  connected = ok
+              time.sleep(5)
+
+      def alarms():
+          global pending
+          while True:
+              wake.wait(5)
+              wake.clear()
+              text = pending
+              if text and send(ALARM_PORT, text):
+                  with lock:
+                      if pending is text:
+                          pending = None
+
+      def command(word):
+          global silent_until
+          with lock:
+              if word == "occlude":
+                  if state["occluded"]:
+                      return "The line is already blocked."
+                  state["occluded"], silent_until = True, 0
+                  alarm(True)
+              elif word == "silence":
+                  if not state["occluded"]:
+                      return "There is no alarm to silence."
+                  silent_until = time.monotonic() + 120
+              elif word == "clear":
+                  if not state["occluded"]:
+                      return "There is nothing to clear. The pump is infusing."
+                  state["occluded"], silent_until = False, 0
+                  alarm(False)
+              else:
+                  return "Use: pumpctl occlude, silence or clear"
+              save()
+              screen()
+          return "OK"
+
+      def control():
+          if os.path.exists("/run/pump.sock"):
+              os.unlink("/run/pump.sock")
+          server = socket.socket(socket.AF_UNIX)
+          server.bind("/run/pump.sock")
+          os.chmod("/run/pump.sock", 0o600)
+          server.listen()
+          while True:
+              conn, _ = server.accept()
+              try:
+                  conn.settimeout(2)
+                  conn.sendall((command(conn.recv(100).decode().strip()) + "\n").encode())
+              except (OSError, ValueError):
+                  pass
+              conn.close()
+
+      def library(conn, source):
+          conn.settimeout(5)
+          match = re.match(rb"LIBRARY (2026\.[0-9]{1,4})\r?\n", conn.recv(100))
+          if not match:
+              conn.sendall(b"ERROR the pump only takes versions like 2026.N\n")
+              return
+          with lock:
+              state["library"] = match.group(1).decode()
+              save()
+              screen()
+          conn.sendall(b"OK " + match.group(1) + b"\n")
+
+      def plain(data):
+          # Removes the option bytes that telnet programs send (they start with byte 255).
+          data = re.sub(rb"\xff\xfa.*?\xff\xf0", b"", data, flags=re.S)
+          data = re.sub(rb"\xff[\xfb-\xfe].|\xff[^\xff]", b"", data, flags=re.S)
+          return data.decode("ascii", "ignore").replace("\0", "").strip()
+
+      def menu(conn, source):
+          conn.settimeout(600)
+          waiting = b""
+
+          def say(text):
+              conn.sendall(text.encode())
+
+          def line():
+              nonlocal waiting
+              while True:
+                  found = re.search(rb"\r\n|\r\x00|\r|\n", waiting)
+                  if found:
+                      first, waiting = waiting[:found.start()], waiting[found.end():]
+                      return plain(first)
+                  part = conn.recv(200)
+                  if not part or len(waiting) > 1000:
+                      raise OSError("closed")
+                  waiting += part
+
+          say("Northlake NL-200 service menu (simulation)\r\n")
+          for attempt in range(3):
+              say("Service PIN: ")
+              if line() == PIN:
+                  break
+              say("Wrong PIN.\r\n")
+          else:
+              return
+          say("Commands: status, rate N (1-999), help, quit\r\n")
+          while True:
+              say("service> ")
+              words = line().split()
+              if not words:
+                  continue
+              if words == ["quit"]:
+                  say("Goodbye.\r\n")
+                  return
+              if words == ["help"]:
+                  say("Commands: status, rate N (1-999), help, quit\r\n")
+              elif words == ["status"]:
+                  with lock:
+                      say("Rate set to %d mL/h, %s, volume left %d mL\r\n" % (state["rate"], "stopped (occlusion)" if state["occluded"] else "infusing", round(state["left"])))
+              elif len(words) == 2 and words[0] == "rate" and words[1].isdigit() and 1 <= int(words[1]) <= 999:
+                  with lock:
+                      old, state["rate"] = state["rate"], int(words[1])
+                      save()
+                      screen()
+                      with open("/var/log/pump-service.log", "a") as f:
+                          f.write("%s from %s: rate changed from %d mL/h to %d mL/h\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), source, old, state["rate"]))
+                  say("Rate is now %d mL/h.\r\n" % int(words[1]))
+              else:
+                  say("Unknown command. Type help.\r\n")
+
+      def serve(port, handler):
+          server = socket.create_server(("0.0.0.0", port))
+
+          def one(conn, source):
+              try:
+                  handler(conn, source)
+              except OSError:
+                  pass
+              finally:
+                  conn.close()
+
+          while True:
+              conn, peer = server.accept()
+              threading.Thread(target=one, args=(conn, peer[0]), daemon=True).start()
+
+      if state["occluded"]:
+          alarm(True)
+      screen()
+      for target, args in ((control, ()), (serve, (LIB_PORT, library)), (serve, (23, menu)), (readings, ()), (alarms, ())):
+          threading.Thread(target=target, args=args, daemon=True).start()
+      last, ticks = time.monotonic(), 0
+      while True:
+          time.sleep(1)
+          now = time.monotonic()
+          passed, last, ticks = min(now - last, 5), now, ticks + 1
+          with lock:
+              if not state["occluded"]:
+                  state["left"] -= state["rate"] * passed / 3600
+                  if state["left"] < 100:
+                      state["left"] = 750.0  # a new bag, so that the lab never runs dry
+              if ticks % 30 == 0:
+                  save()
+              screen()
+      EOT
+      cat > /usr/local/bin/pumpctl <<'EOT'
+      #!/bin/sh
+      # The buttons on the pump: pumpctl occlude | silence | clear
+      reply=$(echo "$1" | nc -U -w 3 /run/pump.sock 2>/dev/null)
+      [ "$reply" = OK ] && exit 0
+      echo "${reply:-The pump program is not running.}"
+      exit 1
+      EOT
+      cat > /etc/init.d/pump <<'EOT'
+      #!/sbin/openrc-run
+      description="Infusion pump (lab simulation)"
+      command=/usr/local/sbin/pumpd
+      command_background=true
+      pidfile=/run/pump.pid
+      error_log=/var/log/pump.err
+      EOT
+      chmod 700 /usr/local/sbin/pumpd
+      chmod 755 /usr/local/bin/pumpctl /etc/init.d/pump
+      rc-update -q add pump default
+      rc-service pump start >/dev/null 2>&1
+      i=0
+      until [ -s /run/screen.json ] && [ -S /run/pump.sock ] && nc -z -w1 127.0.0.1 {{lib}} 2>/dev/null; do
+        i=$((i+1)); [ $i -lt 50 ] || { echo "The pump did not start."; cat /var/log/pump.err; exit 1; }
+        sleep 0.2
+      done
+panel:
+  - on: pump
+    title: Infusion pump, bed {{bed}}
+    read: cat /run/screen.json
+    buttons:
+      - { label: Block the line (test), run: pumpctl occlude }
+      - { label: Silence for 2 min, run: pumpctl silence }
+      - { label: Clear and restart, run: pumpctl clear }
+  - on: pumpserver
+    title: Infusion monitoring (pump server)
+    read: cat /run/screen.json
+intro: |
+  An **infusion pump** pushes fluid into a patient's vein at a set speed. The pump at bed
+  {{bed}} is old. A flaw in it is known, and no update is available from the maker. The hospital
+  still needs the pump. Your job is to learn what the pump does on the network, and then to
+  protect it without stopping the work that it must do.
+
+  The order for this patient (all of it is made up): **1000 mL at 125 mL/h**. `mL/h` means
+  milliliters in one hour.
+
+  ## The machines
+
+  - **pump**, `10.20.4.{{pumpip}}`: the infusion pump, on the device network. You cannot type on it,
+    but you see its screen.
+  - **gateway**, `10.20.4.1` and `10.20.0.1`: passes traffic between the two networks.
+  - **pumpserver**, `10.20.0.10`: the pump server, on the hospital network.
+  - **officepc**, `10.20.0.50`: an office computer, on the hospital network.
+
+  The **Devices** button shows and hides the two screens above the terminals: the pump at the
+  bedside, and the monitoring screen of the pump server. Tick **Sound for alarms** to hear the
+  pump's alarm.
+
+  ## Words you will need
+
+  - A **pump server** is a computer that receives data from the pumps and passes it on to
+    patient charts and to the phones of nurses.
+  - An **occlusion** is a blocked line (the tube). The pump stops and raises an alarm.
+  - A **drug library** is the list of drugs and limits that the pharmacy sends to pumps. It has
+    a version number.
+  - A **compensating control** is a safeguard that you use because the device itself cannot be
+    fixed.
+  - **Passive** listening means that you only read the traffic that is there. You send nothing
+    to the device.
+  - A **port** is a numbered door on a machine, for example 22 or 80.
+  - **TCP** is the usual way that two programs connect.
+  - A **firewall** is a list of rules that decides which network traffic is allowed.
+
+  ## How this pump behaves
+
+  - If the network fails, the pump keeps infusing. It still raises alarms at the bedside.
+  - An alarm can be silenced only at the bedside. **Silence** stops the sound for 2 minutes. The
+    alarm stays.
+  - An occlusion stops the infusion. It never starts again by itself.
+
+  **Warning:** All devices here are made up. Only test equipment that you own or have written
+  permission to test. Testing a medical device in use can be dangerous and against the law.
+
+  ## What is simplified
+
+  - One server stands in for several hospital systems.
+  - The alarms come straight from the pump, on their own port. In many hospitals the server
+    sends them on.
+  - The service menu of the pump uses plain text.
+  - The network is wired.
+  - The messages between pump and server use a simplified form of **HL7**, a standard format for
+    health data.
+
+  ## Before you start
+
+  - A **terminal** is a window where you type commands. The line before the cursor is the
+    **prompt**. Type a command after it and press Enter.
+  - Each machine has a tab. Click a tab to use that machine. Each machine has two terminals:
+    **Terminal 1** and **Terminal 2**. **Both** shows them side by side. If one terminal is busy
+    with a running program, use the other one.
+  - You are signed in as `student`. Put `sudo` before a command to run it as the administrator,
+    for example `sudo nft list ruleset`. It needs no password.
+  - Your **home folder** is `~`. `pwd` shows where you are. `ls` lists the files here. `cd NAME`
+    goes into the folder NAME, and `cd` alone comes back home. `cat FILE` prints a file.
+  - Save the output of a command in a file with `COMMAND > FILE`. Save text with
+    `echo TEXT > FILE`. `>` replaces what the file had, and `>>` adds at the end.
+  - The **File editor** button opens a file on the current machine. Type the path, click **Open**,
+    change the text, and click **Save**. Tick **Use sudo** for system files.
+  - `Ctrl+C` stops a command that is still running.
+  - A word in CAPITALS in an example, such as `FILE` or `ADDRESS`, is a placeholder. Replace it
+    with your own value.
+
+tasks:
+  - title: Listen to the pump
+    text: |
+      Find out where the pump sends its data, without sending anything to the pump. Work on
+      **gateway**.
+
+      A **port scan** tries to connect to many ports of a machine to see which ones answer.
+      **Never scan a medical device.** Active scans have made such devices restart or lock up.
+      Listen passively instead. All the pump's traffic passes through the gateway, so the gateway
+      can read it.
+
+      `tcpdump` prints the network packets that pass a network card. A **packet** is one small
+      piece of network traffic. The card `eth1` of the gateway is on the device network. This
+      example listens to another machine:
+
+      ```
+      sudo tcpdump -n -i eth1 host 192.168.5.10
+      ```
+
+      - `-n` shows addresses and ports as numbers.
+      - `-i eth1` chooses the card.
+      - `host ADDRESS` shows only the packets to or from that address.
+      - Add `-A` to also show the text inside the packets.
+
+      Stop it with `Ctrl+C`. The pump sends every 5 seconds, so wait a moment.
+
+      One line looks like this example (shortened):
+
+      ```
+      10:15:02.123456 IP 192.168.5.10.40112 > 192.168.8.20.8080: Flags [S], seq 1, length 0
+      ```
+
+      It reads: at this time, address `192.168.5.10` port `40112` sent to address `192.168.8.20`
+      port `8080`. The port is the number after the last dot of the address. A packet with
+      `Flags [S]` is the one that opens a connection: its sender asks to connect. `Flags [S.]`,
+      with a dot, is the answer to it.
+
+      With `-A`, you will see an HL7 message. It is made of short parts called **segments**. A dot
+      `.` marks the end of a segment. The segment `MSH` is the head of the message, `PID` names
+      the patient, and each `OBX` holds one measured value, between `|` signs. The first `OBX`
+      holds the rate, just before its unit `mL/h`.
+
+      Real captures like this can hold patient data. Store and share them with the same care as
+      a patient chart.
+
+      **Save your answer:** fill in the four boxes below.
+    hint: |
+      Run `sudo tcpdump -n -i eth1 host` with the pump's address from the list of machines at the top. Look
+      at a line with `Flags [S]`. Then run it again with `-A` and look for `mL/h`.
+    points: 2
+    questions:
+      - ask: To which IP address does the pump send its readings?
+        answer: 10.20.0.10
+      - ask: To which port number?
+        answer: "2575"
+      - ask: Which machine opens the connection?
+        choices: [The pump, The pump server, The office computer]
+        answer: The pump
+      - ask: Which infusion rate does the message report? Write the number only.
+        answer: ["125", "125 mL/h"]
+  - title: See the danger
+    text: |
+      Show that an ordinary office computer can change the pump's rate. Work on **officepc**, and
+      keep the Devices panel open.
+
+      **Telnet** is an old way to type commands on another machine. It has no encryption. The
+      command is `telnet` and the address, for example `telnet 192.168.5.10`.
+
+      The pump has a **service menu** for technicians on Telnet. It asks for a PIN, a secret
+      number. This PIN is the same in every pump of this model. It is printed in the maker's
+      service manual, which anybody can download. The manual says: **Service PIN {{pin}}**.
+
+      1. Connect to the pump with `telnet`.
+      2. Type the PIN and press Enter.
+      3. Type `status` to see the settings. `help` lists the commands.
+      4. Type `rate 150` to set the rate to 150 mL/h.
+      5. Look at both screens. Compare the pump with the order, and report it: here, you would
+         tell the nurse.
+      6. Set the rate back to `rate 125`.
+      7. Type `quit` to leave the menu.
+
+      **Careful:** do not leave the rate changed. The order is 125 mL/h.
+
+      **Save your answer:** answer the question below. The rate changes are checked on the pump.
+    hint: |
+      The pump's address is in the list of machines at the top. In the menu, the command is the word `rate`,
+      a space and a number.
+    points: 1
+    check:
+      on: pump
+      run: |
+        log=/var/log/pump-service.log
+        [ -f $log ] || { echo "Nobody has changed the pump's rate yet."; exit 1; }
+        awk '/from 10\.20\.0\.50:/ { if (/to 150 mL/) up=1; else if (up && /to 125 mL/) back=1 } END { exit !(back) }' $log || { echo "The pump has not yet been set to 150 and then back to 125 from officepc."; exit 1; }
+        grep -q '"rate": 125,' /var/lib/pump/state.json || { echo "The pump is not set to the ordered rate. Compare it with the order."; exit 1; }
+    questions:
+      - ask: Why could the office computer change the rate?
+        choices:
+          - It can reach the pump over the network, and the pump accepts anyone who knows a PIN from a public manual
+          - It guessed the password of the pump server
+          - The pump server sent the new rate for it
+          - Telnet lets any computer control any other computer without a PIN
+        answer: It can reach the pump over the network, and the pump accepts anyone who knows a PIN from a public manual
+  - title: Find the connections that are usually quiet
+    text: |
+      A firewall must allow everything that the pump needs, also the things that happen rarely.
+      Find the two connections that you did not see yet: the one for alarms, and the one for the
+      drug library.
+
+      You can tell `tcpdump` what to show. `and` joins conditions:
+
+      - `not port NUMBER` hides one port.
+      - `'tcp[tcpflags] == tcp-syn'` shows only the packets with `Flags [S]`, so you get one line for
+        each new connection. Type it with the quotes, exactly like this.
+
+      This example watches another machine and hides port 25:
+
+      ```
+      sudo tcpdump -n -i eth1 host 192.168.5.10 and not port 25 and 'tcp[tcpflags] == tcp-syn'
+      ```
+
+      1. On **gateway**, start `tcpdump` for the pump, and hide port 2575, the port of the
+         readings. Leave it running. The screen stays quiet.
+      2. In the Devices panel, press **Block the line (test)** on the pump. This is a safe test
+         of the alarm. Watch both screens and `tcpdump`.
+      3. Press **Clear and restart**.
+      4. On **pumpserver**, send a new drug library to the pump with `library-push 2026.2`. This
+         is what the pharmacy's system does from time to time.
+      5. Look at `tcpdump` again, then stop it with `Ctrl+C`.
+
+      Read in each line who sends it, and to which port. The alarm gives two lines: one when it
+      starts, and one when it is cleared.
+
+      **Save your answer:** fill in the boxes below.
+    hint: |
+      The filter is `host ADDRESS and not port 2575 and 'tcp[tcpflags] == tcp-syn'`, with the pump's address. In a `Flags [S]`
+      line, the address before `>` opens the connection, and the port is the last number of the
+      address after `>`.
+    points: 3
+    check:
+      - on: pump
+        run: |
+          grep -q '"library": "2026.1"' /var/lib/pump/state.json && { echo "The pump has not received a new drug library yet."; exit 1; }
+          exit 0
+      - on: pumpserver
+        run: |
+          [ -s /var/log/alarms.log ] || { echo "The pump server has not received an alarm yet. Test the alarm with the button on the pump."; exit 1; }
+    questions:
+      - ask: To which port does the pump send its alarms?
+        answer: "{{alarm}}"
+      - ask: On which port of the pump does the drug library arrive?
+        answer: "{{lib}}"
+      - ask: Who opens the drug library connection?
+        choices: [The pump, The pump server, The office computer]
+        answer: The pump server
+      - ask: Why is a list of connections that you made on a quiet day not enough for a firewall? Write two lines.
+        lines: 2
+  - title: Isolate the pump
+    text: |
+      On **gateway**, write firewall rules so that only the three connections that the pump needs
+      can pass between the two networks. Everything else to or from the pump is dropped.
+
+      The three connections are the ones you found: readings, alarms and drug library. Each rule
+      names who opens the connection, to whom, and on which port.
+
+      **First, keep a way back.** Save the rules that run now:
+
+      ```
+      sudo nft list ruleset > ~/before.nft
+      ```
+
+      Do this only before you load your own rules. Later it would replace the old copy with the
+      new rules.
+
+      If something goes wrong, remove all rules and load the old ones again:
+
+      ```
+      sudo nft flush ruleset
+      sudo nft -f ~/before.nft
+      ```
+
+      **Forward and input.** An `nftables` file holds a **table**, which holds a **chain**: a list
+      of rules that is read from top to bottom. An `input` chain filters traffic to the machine
+      itself. A `forward` chain filters traffic that passes **through** the machine. The pump's
+      traffic passes through the gateway, so you need a `forward` chain. `policy drop` means that
+      traffic that no rule accepts is dropped.
+
+      This example is for other machines and ports:
+
+      ```
+      flush ruleset
+      table inet filter {
+          chain forward {
+              type filter hook forward priority 0; policy drop;
+              ct state established,related accept
+              ip saddr 192.168.5.10 ip daddr 192.168.8.20 tcp dport 8080 accept
+              ip saddr 192.168.8.20 ip daddr 192.168.5.10 tcp dport { 25, 110 } accept
+          }
+      }
+      ```
+
+      - `flush ruleset` removes the old rules first.
+      - `ct state established,related accept` accepts the replies on connections that were
+        already allowed.
+      - `ip saddr ADDRESS` is where the connection comes from (the machine that opens it).
+      - `ip daddr ADDRESS` is where it goes.
+      - `tcp dport PORT accept` accepts one port. `{ 25, 110 }` means port 25 or port 110.
+
+      Do this:
+
+      1. Make `~/before.nft` as shown above.
+      2. Write your own rules in `~/pump.nft` (use the File editor).
+      3. Load them with `sudo nft -f ~/pump.nft`.
+      4. Watch both screens for 20 seconds. The monitoring screen must keep receiving readings. If
+         it shows a problem, load `~/before.nft` as shown above, and correct your file.
+         **A calm screen is not proof.** If your rules forget the alarm port, the pump sounds at the
+         bedside, but the monitoring screen still says "Receiving readings". You test the alarm in the
+         next task.
+      5. Make the rules stay after a restart. The file `/etc/nftables.nft` is loaded when the
+         gateway starts. `cp FROM TO` copies a file:
+
+         ```
+         sudo cp ~/pump.nft /etc/nftables.nft
+         ```
+
+      These rules cannot lock you out of the gateway's terminal, because they filter only
+      traffic that passes through.
+
+      **Save your answer:** `~/before.nft`, `~/pump.nft` and `/etc/nftables.nft` on **gateway**.
+      The check tries the connections from the other machines.
+    hint: |
+      You need the `ct state` line and accept rules for three connections. Two are opened by the
+      pump and go to the pump server. One is opened by the pump server and goes to the pump. Use
+      the port numbers from your notes. After a change, load the file and copy it again.
+      If you saved `~/before.nft` too late, open it in the File editor. In the `forward` chain,
+      change `drop` to `accept` and delete the accept lines.
+    points: 4
+    check:
+      - on: pump
+        run: |
+          try() { nc -z -w2 "$1" "$2" >/dev/null 2>&1; }
+          try 10.20.0.10 2575 & a=$!
+          try 10.20.0.10 {{alarm}} & b=$!
+          try 10.20.0.10 22 & c=$!
+          try 10.20.0.50 22 & d=$!
+          wait $a || { echo "The pump cannot send its readings to the pump server."; exit 1; }
+          wait $b || { echo "The pump cannot send its alarms to the pump server."; exit 1; }
+          if wait $c; then echo "The pump can still open connections to the pump server that it does not need."; exit 1; fi
+          if wait $d; then echo "The pump can still open connections to the office computer."; exit 1; fi
+      - on: pumpserver
+        run: |
+          try() { nc -z -w2 10.20.4.{{pumpip}} "$1" >/dev/null 2>&1; }
+          try {{lib}} & a=$!
+          try 23 & b=$!
+          wait $a || { echo "The pump server cannot send the drug library to the pump."; exit 1; }
+          if wait $b; then echo "The pump server can still open the pump's service menu."; exit 1; fi
+      - on: officepc
+        run: |
+          try() { nc -z -w2 10.20.4.{{pumpip}} "$1" >/dev/null 2>&1; }
+          try 23 & a=$!
+          try {{lib}} & b=$!
+          if wait $a; then echo "The office computer can still open the pump's service menu."; exit 1; fi
+          if wait $b; then echo "The office computer can still send a drug library to the pump."; exit 1; fi
+      - on: gateway
+        run: |
+          old=/home/student/before.nft
+          [ -s $old ] && grep -q 'hook forward' $old || { echo "There is no saved copy of the old rules in ~/before.nft."; exit 1; }
+          grep -q 'hook forward.*policy drop' $old && { echo "~/before.nft holds the new rules, so it is no way back. It must hold the old rules."; exit 1; }
+          ns=chk$$
+          trap 'ip netns del $ns 2>/dev/null' EXIT
+          ip netns add $ns || { echo "The check could not start."; exit 1; }
+          boot=$(ip netns exec $ns sh -c 'nft -c -f /etc/nftables.nft && nft -f /etc/nftables.nft && nft -s list ruleset' 2>/dev/null) || { echo "/etc/nftables.nft has a mistake and would not load at the next start."; exit 1; }
+          echo "$boot" | grep -q 'hook forward.*policy drop' || { echo "The rules that load at the next start do not drop other traffic yet."; exit 1; }
+          [ "$boot" = "$(nft -s list ruleset)" ] || { echo "The rules in /etc/nftables.nft are not the same as the rules running now."; exit 1; }
+  - title: Prove that it still works
+    text: |
+      A safeguard is not finished until you show that the pump still does its work, and that the
+      attack no longer works. Go through this list in this order:
+
+      1. On **pumpserver**, run `library-push 2026.3`. It must report success.
+      2. In the Devices panel, press **Block the line (test)**. The alarm must reach the
+         monitoring screen.
+      3. Press **Clear and restart**. The pump must infuse again at 125 mL/h.
+      4. On **officepc**, try `telnet` to the pump. It must get no answer. After a few seconds,
+         stop it with `Ctrl+C`.
+
+      If a step fails, go back to your rules on **gateway**. Load them and copy them again after
+      each change.
+
+      **Save your answer:** nothing to write. The check reads the pump and the pump server.
+    hint: |
+      If `library-push` or the alarm fails, check the address and port in that rule. The alarm
+      must arrive after your `library-push 2026.3`, so follow the order of the list.
+    points: 3
+    check:
+      - on: pump
+        run: |
+          s=/var/lib/pump/state.json
+          grep -q '"library": "2026.3"' $s || { echo "The pump does not have drug library 2026.3 yet."; exit 1; }
+          grep -q '"occluded": false' $s || { echo "The pump is still stopped with an alarm."; exit 1; }
+          grep -q '"rate": 125,' $s || { echo "The pump is not set to the ordered rate. Compare it with the order."; exit 1; }
+      - on: pumpserver
+        run: |
+          push=$(awk '$2 == "2026.3" { print $1; exit }' /var/log/library-push.log)
+          [ -n "$push" ] || { echo "library-push 2026.3 has not succeeded yet."; exit 1; }
+          awk -v t="$push" '$1 >= t { found=1 } END { exit !found }' /var/log/alarms.log || { echo "No test alarm has arrived since you sent library 2026.3."; exit 1; }
+      - on: officepc
+        run: |
+          nc -z -w2 10.20.4.{{pumpip}} 23 >/dev/null 2>&1 && { echo "The office computer can still open the pump's service menu."; exit 1; }
+          exit 0
+  - title: Hand it over
+    text: |
+      Tell other people what you did, and what risk is left.
+
+      The pump still has its flaw. You did not fix it. You limited which computers can reach it.
+      The risk that stays after a safeguard is called **residual risk**. For example, a computer
+      that is still allowed to talk to the pump could be taken over by an attacker.
+
+      One person cannot decide this alone. **Clinical engineering** (the people who look after
+      medical devices), IT security, nursing and the maker all take part. A change on a network
+      with medical devices needs an agreed time and a way back.
+
+      **Save your answer:** fill in the boxes below. Write short, plain sentences.
+    hint: |
+      Think about which connections your rules still allow, and from which computer. For the
+      note, think of a nurse who does not know what a firewall is.
+    points: 2
+    questions:
+      - ask: Which computer could still be used to attack the pump through your rules?
+        choices: [The office computer, The pump server, No computer at all]
+        answer: The pump server
+      - ask: What is this kind of safeguard called?
+        choices: [A patch, A compensating control, A passive scan, A drug library]
+        answer: A compensating control
+      - ask: "Write a note to the nurse manager in four lines: what changed, what to watch, whom to call, and how it can be undone."
+        lines: 4
+      - ask: What risk is left, and who should decide whether to accept it? Write three lines.
+        lines: 3

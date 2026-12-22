@@ -65,10 +65,15 @@ export function prepareLab(data, id, seed = "") {
         vlan: cards.length > 1 ? 101 + i : 0,
       };
     });
-    return { name, label: m.label ?? name, gateway: m.gateway, dns: m.dns, forward: !!m.forward, windows: !!m.windows, setup: m.setup ?? "", nics };
+    return { name, label: m.label ?? name, gateway: m.gateway, dns: m.dns, forward: !!m.forward, windows: !!m.windows, terminal: m.terminal !== false, setup: m.setup ?? "", nics };
   });
   lab.networks = networks;
   const names = new Set(lab.machines.map((m) => m.name));
+  if (lab.machines.every((m) => !m.terminal)) throw new Error(`Lab ${id} needs a machine with a terminal`);
+  for (const s of lab.panel ?? []) {
+    if (!names.has(s.on)) throw new Error(`The panel of ${id} shows unknown machine "${s.on}"`);
+    if (!s.title || !s.read) throw new Error(`Each screen in the panel of ${id} needs a title and "read"`);
+  }
   lab.tasks = lab.tasks.map((t, i) => {
     const checks = [t.check].flat().filter(Boolean);
     const questions = (t.questions ?? []).map((q) => (typeof q === "string" ? { ask: q } : q));

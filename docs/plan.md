@@ -686,6 +686,17 @@ computing: large scans, RSA key generation, password cracking at scale, and long
       it after a new image). Debian labs gain only from the early start, because most of their time
       goes into their own setup scripts.
 
+16. **Medical devices: first lab done on December 22.** `infusion-pump` (Security): isolate an old pump
+    without stopping its readings, alarms or drug library updates. It brought the **Devices** panel
+    and machines without a terminal (see [Writing labs](writing-labs.md)), which can also show a
+    monitor, a thermostat or a door lock.
+    - **Checked against public sources, but only through search summaries:** pumps talk to a pump
+      server, not to a nurse's station; servers also open connections to pumps; IHE sends alarms
+      as a separate message; scanning has upset medical devices. Known simplifications are
+      listed in the lab. Still wanted: someone who works with these devices reads it.
+    - **Ideas for next labs:** read a patient message (HL7), tampered readings, access to devices,
+      an incident on the ward. With two easy opening labs they could be a course of their own.
+
 ### Still to do by hand
 
 All three images were published from the Windows computer on December 18. These need a person:

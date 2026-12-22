@@ -131,12 +131,27 @@ export class Session extends EventTarget {
     return judgeAnswers(task, answers);
   }
 
+  // Looks at a machine for the device panel. Resolves to null while the machines are being saved,
+  // so that no command is cut off half way in the saved copy.
+  #polls = new Set();
+  #saving = false;
+  async poll(machine, script) {
+    const m = this.machines.get(machine);
+    if (this.#saving || m.status !== "ready") return null;
+    const job = m.agent.run(script, 5);
+    this.#polls.add(job);
+    try { return await job; } finally { this.#polls.delete(job); }
+  }
+
   async save() {
     const list = [...this.machines.values()];
+    this.#saving = true;
+    await Promise.all(this.#polls);
     await Promise.all(list.map((m) => m.vm.stop()));
     try {
       return Object.fromEntries(await Promise.all(list.map(async (m) => [m.name, await m.vm.save()])));
     } finally {
+      this.#saving = false;
       await Promise.all(list.map((m) => m.vm.run()));
     }
   }

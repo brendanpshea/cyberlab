@@ -61,6 +61,7 @@
     - Audit accounts, keys and secrets for more access than they need.
     - Find and fix SQL injection, command injection, cross-site scripting and weak session handling.
     - Carry out and spot an ARP spoofing attack, and write rules that detect attacks with Suricata.
+    - Isolate a medical device that cannot be updated, and prove that it still does its work.
     - Build a timeline of an incident, contain it, recover deleted files and restore from backup.
   labs:
     - scan-and-firewall
@@ -72,6 +73,7 @@
     - web-sessions
     - xss
     - arp-spoofing
+    - infusion-pump
     - intrusion-detection
     - incident-response
     - forensics

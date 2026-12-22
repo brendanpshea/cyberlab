@@ -6,6 +6,7 @@ import { createTerminal, PORTS } from "./terminals.js";
 import { createPacketViewer } from "./packet-viewer.js";
 import { createEditor } from "./editor.js";
 import { createBrowser } from "./browser.js";
+import { createPanel } from "./panel.js";
 import { historyScript, makeReport, parseHistory } from "./report.js";
 import * as store from "./store.js";
 import * as transfer from "./transfer.js";
@@ -192,6 +193,7 @@ function runLab(app, lab, student, image, saved, early) {
   let current;
 
   for (const machine of session.machines.values()) {
+    if (!machine.terminal) continue; // a device: students see it in the panel only
     const terminals = PORTS.map((port) => createTerminal(session, machine.name, port));
     const cover = h("div.cover", { role: "status" }, "Starting…");
     const pane = h("div.pane", { hidden: true }, h("div.pair", {}, terminals.map((t) => t.element)), cover);
@@ -200,7 +202,7 @@ function runLab(app, lab, student, image, saved, early) {
     tab.onkeydown = (event) => {
       if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
       const all = [...tabs.children], next = all[(all.indexOf(tab) + (event.key === "ArrowLeft" ? -1 : 1) + all.length) % all.length];
-      show(session.lab.machines[all.indexOf(next)].name, false);
+      show([...views.keys()][all.indexOf(next)], false);
       next.focus();
     };
     tabs.append(tab);
@@ -229,9 +231,10 @@ function runLab(app, lab, student, image, saved, early) {
     });
   }
 
-  session.addEventListener("terminal", ({ detail }) => views.get(detail.machine).terminals[PORTS.indexOf(detail.port)].write(detail.data));
+  session.addEventListener("terminal", ({ detail }) => views.get(detail.machine)?.terminals[PORTS.indexOf(detail.port)].write(detail.data));
   const showStatus = (detail) => {
     const view = views.get(detail.machine);
+    if (!view) return showReady();
     view.tab.dataset.status = detail.status;
     showReady();
     view.cover.textContent = { configuring: "Setting up the lab…", restarting: "Restarting…", off: "This machine is turned off. Choose Restart machine to turn it on.", failed: "This machine stopped working. Choose Start over to try again." }[detail.status] ?? "Starting…";
@@ -286,6 +289,17 @@ function runLab(app, lab, student, image, saved, early) {
     },
   }, "Web browser");
   if (browserButton) browserButton.setAttribute("aria-pressed", false);
+
+  // --- devices: labs with a "panel" show the screens of their devices
+  const panel = lab.panel && createPanel(session, lab.panel);
+  const panelButton = panel && h("button", {
+    onclick: () => {
+      panel.element.hidden = !panel.element.hidden;
+      panelButton.setAttribute("aria-pressed", !panel.element.hidden);
+      show(current);
+    },
+  }, "Devices");
+  if (panelButton) panelButton.setAttribute("aria-pressed", true);
 
   // --- network traffic
   const trafficElement = h("div.traffic", { hidden: true });
@@ -510,8 +524,8 @@ function runLab(app, lab, student, image, saved, early) {
       h("h2.sr", {}, "Tasks"), h("ol.tasks", {}, cards.map((c) => c.card))),
     divider,
     h("section.work", { "aria-label": "Machines" },
-      h("div.workbar", {}, tabs, h("span.space"), layouts, editorButton, browserButton, cablesButton, trafficButton, h("button", { onclick: powerCycle }, "Restart machine")),
-      cablesElement, editorElement, browserElement, panes, trafficElement));
+      h("div.workbar", {}, tabs, h("span.space"), layouts, panelButton, editorButton, browserButton, cablesButton, trafficButton, h("button", { onclick: powerCycle }, "Restart machine")),
+      panel?.element, cablesElement, editorElement, browserElement, panes, trafficElement));
 
   divider.onpointerdown = (event) => {
     divider.setPointerCapture(event.pointerId);
@@ -522,7 +536,8 @@ function runLab(app, lab, student, image, saved, early) {
   app.replaceChildren(page);
   showProgress();
   showReady();
-  show(lab.machines[0].name);
+  show([...views.keys()][0]);
+  panel?.start();
   if (early) {
     // What happened before this page listened
     for (const m of session.machines.values()) showStatus({ machine: m.name, status: m.status });

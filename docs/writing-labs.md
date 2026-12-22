@@ -74,6 +74,30 @@ A task with questions passes when its checks pass, every checked answer is right
 answer is filled in. Answers go into the report, and the report reader marks written ones "read
 this", so the teacher can take points back. The answers are in the public lab file, like the checks.
 
+**Devices:** a lab can show the screens of devices, such as a pump or a door lock, in a panel above
+the terminals. Give the device a machine with `terminal: false`, so students cannot type on it, and
+list its screen. A normal machine can have a screen too.
+
+```yaml
+machines:
+  lock:
+    ip: 10.0.0.20/24
+    terminal: false           # no tab: a device, not a computer the student sits at
+    setup: |                  # starts a program that keeps /run/screen.json up to date
+panel:
+  - on: lock
+    title: Front door
+    read: cat /run/screen.json    # runs as root about once a second and prints the screen
+    buttons:                      # optional; each runs a command as root on that machine
+      - { label: Press the bell, run: echo bell > /run/button }
+```
+
+A screen is one JSON object: `{"level": "ok", "headline": "Locked", "fields": [["Battery", "80%"]],
+"note": "Last opened 09:14"}`. `level` is `ok`, `warning`, `alarm` or `off` and sets the colour, so
+say the same in the headline. `"quiet": true` stops the sound of an alarm that was silenced. Write the file elsewhere and `mv` it into place, so that it is never
+read half written. The page does not use the lab network for this, so it never shows in a capture. Do
+not redraw what has not changed: a screen reader reads out each new headline.
+
 **Windows commands:** a machine with `windows: true` (Alpine machines only) gives the student
 the Windows network commands, which print this machine's real state in the Windows layout:
 

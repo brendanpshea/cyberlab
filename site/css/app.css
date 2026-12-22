@@ -116,6 +116,18 @@ summary { cursor: pointer; color: var(--link); }
 .question .options { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; } .choice { cursor: pointer; } .choice input { width: auto; margin: 0 4px 0 0; }
 .cables { display: flex; flex-wrap: wrap; gap: 6px 18px; padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--line); font-size: 14px; color: var(--text); }
 .cables .muted { flex-basis: 100%; } .cable { font-family: var(--mono); cursor: pointer; } .cable input { width: auto; }
+.devices { flex: none; max-height: 45%; overflow: auto; padding: 10px 12px; border-bottom: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+.screens { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 6px; }
+.device { flex: 1 1 260px; min-width: 0; padding: 10px 14px; border: 1px solid var(--line); border-left: 6px solid var(--accent); border-radius: 8px; background: #0b0f13; color: var(--text); }
+.device h2 { margin: 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+.device .headline { margin: 4px 0 8px; font-size: 19px; font-weight: 600; min-height: 1.5em; }
+.device dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 6px 14px; margin: 0; }
+.device dt { font-size: 12px; color: var(--muted); } .device dd { margin: 0; font: 15px var(--mono); overflow-wrap: anywhere; }
+.device .devicenote { margin: 8px 0; color: var(--muted); } .device .devicenote:empty { display: none; }
+.device .row { flex-wrap: wrap; gap: 8px; margin: 0 0 10px; } .device button { background: transparent; color: var(--text); border-color: var(--line); }
+.device[data-level="warning"] { border-color: #d9b13b; } .device[data-level="warning"] .headline { color: #f0cb5b; }
+.device[data-level="alarm"] { border-color: #e0604c; } .device[data-level="alarm"] .headline { margin-left: -6px; padding: 2px 8px; border-radius: 4px; background: #b3301c; color: #fff; }
+.device[data-level="off"] { border-color: var(--line); } .device[data-level="off"] .headline { color: var(--muted); }
 .problems { border-left: 3px solid var(--bad); padding: 4px 12px; margin-bottom: 16px; font-size: 14px; overflow-wrap: anywhere; }
 
 .work { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--bg); color: var(--text); }

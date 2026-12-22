@@ -1,0 +1,31 @@
+- - { answers: [10.20.0.10, "2575", The pump, "125"] }
+- - on: officepc
+    run: |
+      printf '{{pin}}\r\nstatus\r\nrate 150\r\nrate 125\r\nquit\r\n' | nc -w 3 10.20.4.{{pumpip}} 23
+  - { answers: ["It can reach the pump over the network, and the pump accepts anyone who knows a PIN from a public manual"] }
+- - { on: pump, as: root, run: "pumpctl occlude; sleep 6; pumpctl clear; sleep 2" }
+  - { on: pumpserver, run: "library-push 2026.2" }
+  - { answers: ["{{alarm}}", "{{lib}}", The pump server, "Alarms and new libraries are rare. A quiet day does not show them."] }
+- - on: gateway
+    run: |
+      sudo nft list ruleset > ~/before.nft
+      cat > ~/pump.nft <<'EOT'
+      flush ruleset
+      table inet filter {
+          chain forward {
+              type filter hook forward priority 0; policy drop;
+              ct state established,related accept
+              ip saddr 10.20.4.{{pumpip}} ip daddr 10.20.0.10 tcp dport { 2575, {{alarm}} } accept
+              ip saddr 10.20.0.10 ip daddr 10.20.4.{{pumpip}} tcp dport {{lib}} accept
+          }
+      }
+      EOT
+      sudo nft -f ~/pump.nft
+      sudo cp ~/pump.nft /etc/nftables.nft
+- - { on: pumpserver, run: "library-push 2026.3" }
+  - { on: pump, as: root, run: "pumpctl occlude; sleep 6; pumpctl clear; sleep 6" }
+- - answers:
+      - The pump server
+      - A compensating control
+      - "The gateway now lets only the pump server talk with the pump. Watch for No data from the pump and for missing alarms, and listen at the bedside. Call IT security or clinical engineering. The old rules are saved and can be loaded again."
+      - "The pump still has its flaw and the pump server can still reach it. Clinical engineering, IT security, nursing and the maker review it. The hospital's risk owner decides whether to accept it."

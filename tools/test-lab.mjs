@@ -8,6 +8,7 @@ import * as yaml from "js-yaml";
 import { chooseEngine } from "./engine.mjs";
 import { fill, prepareLab } from "../site/js/lab.js";
 import { Session } from "../site/js/session.js";
+import { parseScreen } from "../site/js/panel.js";
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 const args = process.argv.slice(2);
@@ -48,6 +49,10 @@ for (const name of names) {
   session.addEventListener("problem", (e) => bad(`${e.detail.machine}: ${e.detail.message}`));
   await session.start();
   console.log(`  ready after ${seconds()}, values ${JSON.stringify(lab.vars)}`);
+  for (const s of lab.panel ?? []) {
+    const r = await session.poll(s.on, s.read);
+    if (r?.code !== 0 || !parseScreen(r.output)) bad(`the panel cannot show "${s.title}": ${r?.output.trim()}`);
+  }
   if (shell) {
     const r = await session.machines.get(shell[0]).agent.run(shell[1], 60);
     console.log(r.output + `[exit ${r.code}]`);
