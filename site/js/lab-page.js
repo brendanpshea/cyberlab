@@ -33,9 +33,37 @@ export async function showLab(app, id, data) {
     onchange: () => localStorage.setItem("cyberlab/screen-reader", reader.checked ? "1" : "0") });
   const message = h("p.message", { role: "status" });
 
+  // If this browser knows the student's name, and there are no saved machines to continue, new
+  // machines are set up while the form is still open. runLab takes them over, or they are thrown away.
+  let early = null; // {student, lab, session, use(), born, timer}
+  const EARLY_LIFE = 10 * 60 * 1000; // waiting machines still cost memory
+  function dropEarly() {
+    early?.session.destroy();
+    clearTimeout(early?.timer);
+    early = null;
+  }
+  async function startEarly(student, stillWanted) {
+    const image = await loadImage(data.image).catch(() => null);
+    if (!image || early || !stillWanted()) return;
+    const lab = prepareLab(data, id, student);
+    const session = new Session(lab, (machine, emit) => browserVm(image, undefined, emit));
+    let use;
+    const wanted = new Promise((resolve) => { use = resolve; });
+    early = { student, lab, session, use, born: Date.now(), timer: setTimeout(dropEarly, EARLY_LIFE) };
+    session.start({ wanted });
+  }
+  // The early machines, if they are this student's and nothing went wrong with them.
+  function takeEarly(student) {
+    if (early && (early.student !== student || early.session.problems.length || Date.now() - early.born > EARLY_LIFE)) dropEarly();
+    const taken = early;
+    clearTimeout(taken?.timer);
+    early = null;
+    return taken;
+  }
+
   // stale: the saved machines are from an older image, so only the progress can be kept.
   let stale = false;
-  let refreshes = 0;
+  let refreshes = 0, submitted = false;
   const refresh = async () => {
     const mine = ++refreshes;
     const saved = !stale && name.value.trim() && await store.findMachines(id, name.value).catch(() => null);
@@ -48,6 +76,9 @@ export async function showLab(app, id, data) {
         ? [h("button.primary", { type: "submit", value: "keep", disabled: !!TOO_OLD }, "Keep my progress, start new machines"), startOver,
           h("span.muted", {}, `${done} task${done === 1 ? "" : "s"} done. The machines start fresh, so work inside them is gone.`)]
         : [startOver]));
+    const student = name.value.trim();
+    if (early && (saved || early.student !== student)) dropEarly();
+    if (student && !saved && student === store.getStudent()) startEarly(student, () => mine === refreshes && !submitted);
   };
   name.oninput = () => { stale = false; refresh(); };
 
@@ -88,6 +119,7 @@ export async function showLab(app, id, data) {
         if (begun && !confirm(`Start over? This erases the saved machines and the progress of ${name.value.trim()} in this lab.`)) return refresh();
       }
       store.setStudent(name.value);
+      submitted = true;
       for (const b of choices.querySelectorAll("button")) b.disabled = true;
       try {
         message.replaceChildren("Downloading the machine image… ", progressText);
@@ -109,9 +141,12 @@ export async function showLab(app, id, data) {
           await store.clearMachines(id, name.value);
           store.clearProgress(id, name.value);
         }
-        runLab(app, prepareLab(data, id, name.value), name.value.trim(), image, saved);
+        if (resume) dropEarly();
+        const ready = takeEarly(name.value.trim());
+        runLab(app, ready?.lab ?? prepareLab(data, id, name.value), name.value.trim(), image, saved, ready);
       } catch (error) {
         console.error(error);
+        submitted = false;
         message.textContent = error.message;
         for (const b of choices.querySelectorAll("button")) b.disabled = false;
         if (stale) message.textContent = error.message; // refresh made new buttons
@@ -134,10 +169,11 @@ export async function showLab(app, id, data) {
   await refresh();
 }
 
-function runLab(app, lab, student, image, saved) {
+// early: machines that showLab has already started for this student
+function runLab(app, lab, student, image, saved, early) {
   const progress = matchProgress(lab, store.loadProgress(lab.id, student) ?? { session: crypto.randomUUID(), started: Date.now(), tasks: [] });
   store.saveProgress(lab.id, student, progress);
-  const session = new Session(lab, (machine, emit) => browserVm(image, saved?.[machine.name], emit));
+  const session = early?.session ?? new Session(lab, (machine, emit) => browserVm(image, saved?.[machine.name], emit));
   window.cyberlab = session; // handy in the browser console
 
   const status = h("span.muted", { role: "status" });
@@ -194,7 +230,7 @@ function runLab(app, lab, student, image, saved) {
   }
 
   session.addEventListener("terminal", ({ detail }) => views.get(detail.machine).terminals[PORTS.indexOf(detail.port)].write(detail.data));
-  session.addEventListener("status", ({ detail }) => {
+  const showStatus = (detail) => {
     const view = views.get(detail.machine);
     view.tab.dataset.status = detail.status;
     showReady();
@@ -205,12 +241,14 @@ function runLab(app, lab, student, image, saved) {
     view.resumed = true;
     // Do not take the cursor away from someone who is reading or typing an answer.
     if (detail.machine === current) show(current, [document.body, null].includes(document.activeElement));
-  });
-  session.addEventListener("problem", ({ detail }) => {
+  };
+  session.addEventListener("status", ({ detail }) => showStatus(detail));
+  const showProblem = (detail) => {
     console.error(detail);
     problems.hidden = false;
     problems.append(h("p", {}, `${detail.machine}: ${detail.message}`));
-  });
+  };
+  session.addEventListener("problem", ({ detail }) => showProblem(detail));
 
   session.addEventListener("download-failed", () => say("Part of a machine could not be downloaded, so it may be stuck. Trying again… Check your internet connection."));
 
@@ -485,5 +523,10 @@ function runLab(app, lab, student, image, saved) {
   showProgress();
   showReady();
   show(lab.machines[0].name);
-  session.start({ resumed: !!saved });
+  if (early) {
+    // What happened before this page listened
+    for (const m of session.machines.values()) showStatus({ machine: m.name, status: m.status });
+    session.problems.forEach(showProblem);
+    early.use();
+  } else session.start({ resumed: !!saved });
 }

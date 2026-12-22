@@ -1,6 +1,6 @@
 import * as yaml from "../vendor/js-yaml.mjs";
 import { h } from "./dom.js";
-import { TOO_OLD } from "./browser-vm.js";
+import { fetchImage, TOO_OLD } from "./browser-vm.js";
 import { getStudent, loadProgress, setStudent } from "./store.js";
 
 const app = document.getElementById("app");
@@ -142,6 +142,10 @@ async function showCourse(id) {
       h("p.code", {}, course.code ?? ""), h("h1", {}, course.title), h("p", {}, course.about ?? "")),
     h("h2.sr", {}, "Labs"), h("ol.labs", {}, labs.map(row)),
     footer());
+  // Someone who opens a course is likely to open a lab, so get the machines most of its labs use.
+  const uses = (image) => labs.filter((l) => (l.image ?? "alpine") === image).length;
+  const [likely] = [...new Set(labs.map((l) => l.image ?? "alpine"))].sort((a, b) => uses(b) - uses(a));
+  if (likely) fetchImage(likely).catch(() => {});
 }
 
 try {

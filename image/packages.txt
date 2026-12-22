@@ -5,7 +5,7 @@ mandoc man-pages coreutils-doc findutils-doc grep-doc sed-doc tar-doc shadow-doc
 util-linux-doc procps-ng-doc iproute2-doc openssh-doc nftables-doc nmap-doc tcpdump-doc acl-doc
 iproute2 iputils bind-tools dnsmasq nginx openssh curl netcat-openbsd tcpdump nmap nmap-scripts
 nftables iptables traceroute mtr socat tmux openssl gnupg python3 jq strace lsof busybox-extras bc mandoc-apropos hydra arp-scan
-lvm2 mdadm parted sfdisk cryptsetup quota-tools dosfstools e2fsprogs-extra lsblk git
+lvm2 mdadm parted sfdisk cryptsetup quota-tools dosfstools e2fsprogs-extra lsblk git perl
 frr rsyslog logrotate net-snmp net-snmp-tools iperf3 wireguard-tools nmap-nping
 php84 php84-pdo_sqlite php84-sqlite3 sqlite suricata sleuthkit testdisk
 podman

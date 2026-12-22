@@ -63,6 +63,13 @@ tasks:
         lines: 4              # size of the box
 ```
 
+**When setup runs:** often before the student presses **Start lab**. If the browser knows the
+student's name and has no saved machines for the lab, the page sets up new machines while its form is
+still open, and keeps them for up to 10 minutes. So do not count time from the setup: something that
+must happen once, soon after the student starts, does not work. Repeat it instead (`while sleep 20`).
+Setup is also most of the waiting: `bash` loops and starting `python3` are slow here (0.1 ms for one
+step of a loop, 0.2 to 0.4 s for Python), while `awk` and `ip -batch` are quick.
+
 A task with questions passes when its checks pass, every checked answer is right, and every written
 answer is filled in. Answers go into the report, and the report reader marks written ones "read
 this", so the teacher can take points back. The answers are in the public lab file, like the checks.

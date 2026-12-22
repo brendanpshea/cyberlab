@@ -702,11 +702,21 @@ computing: large scans, RSA key generation, password cracking at scale, and long
       Writing keys for the other 12 showed two checks that could refuse right work, now fixed: test
       listeners left open for 20 seconds (`scan-and-firewall`), and a missing `traceroute` answer
       (`subnets-and-routing`).
-    - **Faster starts:** machines no longer wait for the test for duplicate IPv6 addresses (1 to 3 seconds
-      on Alpine), and the page fetches the disk pieces that every lab needs together
-      (`tools/first-pieces.mjs`, run it after a new image). With 25 Mbit/s and 40 ms delay,
-      `first-network` is ready in 11 s on a first visit (was 14) and 2.3 s later (was 3.6). Debian
-      labs gain little.
+    - **Faster starts** (25 Mbit/s and 40 ms delay, `first-network`, from the click to ready):
+
+      | | Before | Now |
+      |---|---|---|
+      | First visit, clicking at once | 13.9 s | 8.2 s |
+      | Later visit, clicking at once | 3.6 s | 1.0 s |
+      | Later visit, or after the course page, with 5 s on the lab's first page | 2.3 s or more | 0.1 s |
+
+      What does it: the page sets up the machines while its form is still open, if the browser knows
+      the student's name and has no saved machines (`startEarly` in `lab-page.js`; thrown away after
+      10 minutes or for another name). A course page downloads the machine image. The first addresses
+      are set with one `ip -batch` instead of `ifup`, and the random seed with Perl instead of Python.
+      The page fetches the disk pieces that every lab needs together (`tools/first-pieces.mjs`: run
+      it after a new image). Debian labs gain only from the early start, because most of their time
+      goes into their own setup scripts.
 
 ### Still to do by hand
 

@@ -130,6 +130,28 @@ export function judgeAnswers(task, answers = []) {
   return { passed: true, message: "" };
 }
 
+// Brings the cards up with their first addresses, like "ifup -a", which needs most of a second on
+// Alpine. It leaves the same addresses, routes and state file, so ifup and ifdown work afterwards.
+// Debian's ifup is quick, and a card that asks a DHCP server needs the real one.
+function bringUp(lab, machine) {
+  if (lab.image !== "alpine" || machine.nics.some((n) => n.address === "dhcp")) return "ifup -a";
+  const first = machine.nics.find((n) => n.address !== "none");
+  const commands = machine.nics.flatMap((nic) => [
+    `link set ${nic.name} up`,
+    nic.address !== "none" && `addr add ${nic.address} dev ${nic.name}`,
+    machine.gateway && nic === first && `route add default via ${machine.gateway} dev ${nic.name} metric 1 onlink`,
+  ].filter(Boolean));
+  return [
+    `ip -batch - <<'LAB_EOF' || exit 1\n${commands.join("\n")}\nLAB_EOF`,
+    ...machine.nics.map((nic) => `echo "${nic.name}=${nic.name} 1 explicit" >> /run/ifstate`),
+  ].join("\n");
+}
+
+// Stirs new random bytes into a machine that was restored from the shared snapshot, so that no two
+// make the same keys. The image's labseed does the same in Python, which
+// takes ten times as long, so it is only for an image without perl.
+const SEED = `if command -v perl >/dev/null; then perl -e 'read STDIN, $d, 512; open F, ">/dev/urandom" or die; ioctl(F, 0x40085203, pack("ii", 8 * length $d, length $d) . $d) or die; ioctl(F, 0x5207, 0)'; else labseed; fi`; // RNDADDENTROPY, RNDRESEEDCRNG
+
 // The script that turns a freshly restored snapshot into one particular lab machine.
 export function configureScript(lab, machine) {
   const entropy = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(64))));
@@ -155,7 +177,7 @@ export function configureScript(lab, machine) {
   const file = (path, lines) => `cat > ${path} <<'LAB_EOF'\n${lines.join("\n")}\nLAB_EOF`;
   return [
     `date -s @${Math.floor(Date.now() / 1000)} >/dev/null`,
-    `echo ${entropy} | base64 -d | labseed`,
+    `echo ${entropy} | base64 -d | { ${SEED}; } || exit 1`,
     `echo ${machine.name} > /etc/hostname; hostname ${machine.name}`,
     file("/etc/labnet.conf", machine.nics.map((n) => `${n.name} ${n.mac} ${n.vlan}`)),
     file("/etc/network/interfaces", interfaces),
@@ -167,6 +189,6 @@ export function configureScript(lab, machine) {
     // The network programs wait until a new IPv6 address has proved to be unique, about a second
     // for each card. Addresses in a lab are unique by design, so skip that test.
     "for f in /proc/sys/net/ipv6/conf/*/dad_transmits; do [ ! -e $f ] || echo 0 > $f; done",
-    "ifup -a",
+    bringUp(lab, machine),
   ].join("\n");
 }

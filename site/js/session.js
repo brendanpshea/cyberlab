@@ -9,6 +9,7 @@ export class Session extends EventTarget {
   constructor(lab, startVm) {
     super();
     this.lab = lab;
+    this.problems = []; // what went wrong while starting, also before the page listened
     this.switch = new Switch(lab.hubs);
     this.machines = new Map();
     this.links = {}; // "machine eth1": false for each unplugged cable
@@ -25,11 +26,12 @@ export class Session extends EventTarget {
   }
 
   #emit(type, detail) { this.dispatchEvent(new CustomEvent(type, { detail })); }
+  #trouble(detail) { this.problems.push(detail); this.#emit("problem", detail); }
   #status(m, status) { m.status = status; this.#emit("status", { machine: m.name, status }); }
 
   #receive(m, message) {
     if (message.type === "ready") m.loaded();
-    else if (message.type === "error") { this.#status(m, "failed"); this.#emit("problem", { machine: m.name, message: message.message }); }
+    else if (message.type === "error") { this.#status(m, "failed"); this.#trouble({ machine: m.name, message: message.message }); }
     else if (message.type === "off") this.#status(m, "off");
     else if (message.type === "download-failed") this.#emit("download-failed", { machine: m.name });
     else if (message.type === "frame") this.switch.receive(m.name, message.data);
@@ -39,7 +41,8 @@ export class Session extends EventTarget {
   }
 
   // resumed: the machines come from saved work, so leave their configuration alone
-  async start({ resumed = false } = {}) {
+  // wanted: a promise. The machines are set up at once, but nobody can use them until it resolves.
+  async start({ resumed = false, wanted } = {}) {
     await Promise.all([...this.machines.values()].map(async (m) => {
       await m.ready;
       await m.vm.run();
@@ -64,7 +67,12 @@ export class Session extends EventTarget {
         if (result.code !== 0) this.#problem(m, "lab setup", result);
       }
     }
+    const setUp = Date.now();
+    await wanted;
     await Promise.all([...this.machines.values()].map(async (m) => {
+      if (m.status === "failed" || m.status === "off") return;
+      // A computer that slept meanwhile leaves the clock behind.
+      if (Date.now() - setUp > 5000) await m.agent.run(`date -s @${Math.floor(Date.now() / 1000)}`);
       this.#status(m, "ready");
       // Fresh logins pick up the new hostname, groups and files.
       if (m.vm.login) await m.vm.login();
@@ -73,7 +81,7 @@ export class Session extends EventTarget {
   }
 
   #problem(m, step, { code, output }) {
-    this.#emit("problem", { machine: m.name, message: `${step} failed (exit ${code}): ${output.trim()}` });
+    this.#trouble({ machine: m.name, message: `${step} failed (exit ${code}): ${output.trim()}` });
   }
 
   // Turns one machine off and on again. What is on its disk is kept.
@@ -83,7 +91,7 @@ export class Session extends EventTarget {
     this.#status(m, "restarting");
     try { await m.vm.restart(); } catch (error) {
       this.#status(m, "failed");
-      this.#emit("problem", { machine: name, message: error.message });
+      this.#trouble({ machine: name, message: error.message });
       return;
     }
     this.#status(m, "ready");

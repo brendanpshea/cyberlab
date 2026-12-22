@@ -26,16 +26,43 @@ async function download(url, onProgress) {
 export const TOO_OLD = typeof WebAssembly.Suspending === "function" && typeof DecompressionStream === "function" ? null
   : "This browser is too old to run the lab machines. Update it, or use a current one: Chrome or Edge 137, Firefox 153, Safari 27, or newer.";
 
+// What an image consists of: {version, base, disk, big, pieces}. big: the files that every machine
+// needs. pieces: those of the disk that every lab reads as it starts (tools/first-pieces.mjs).
+async function contents(name) {
+  const response = await fetch(new URL(`../vm/${name === "alpine" ? "unkernel" : `unkernel-${name}`}.json`, import.meta.url), { cache: "no-cache" });
+  if (!response.ok) throw new Error(`The ${name} machine image is missing (site/vm).`);
+  const { version, first = {} } = await response.json();
+  const base = new URL(`../vm/${version}/`, import.meta.url).href;
+  const disk = await fetch(`${base}disk.json`).then((r) => { if (!r.ok) throw new Error(`Could not download the machine image (${r.status})`); return r.json(); });
+  return {
+    version, base, disk,
+    // A small base system is one file, shared by all machines; a big one is read in pieces.
+    big: ["engine/unkernel.wasm", "state.bin", ...(disk.basePieces ? [] : [disk.base ?? "alpine.erofs"])],
+    pieces: Object.entries(first).flatMap(([folder, list]) => list.map((i) => `${folder}/${i}.bin`)),
+  };
+}
+
+// Stores files of an image, a few at a time. A failure does not matter: they are fetched again when needed.
+function storeFiles({ version, base }, list, workers) {
+  const queue = [...list];
+  const work = async () => { for (let file; (file = queue.shift());) await kept(version, base + file); };
+  return Promise.all(Array.from({ length: workers }, () => work().catch(() => {})));
+}
+
+// Downloads an image into the browser's store without opening it, for a lab that may be opened soon.
+export async function fetchImage(name) {
+  if (TOO_OLD || !globalThis.caches || navigator.connection?.saveData) return;
+  const image = await contents(name);
+  await storeFiles(image, [...image.big, ...image.pieces], 6);
+}
+
 // name: "alpine" (site/vm/unkernel.json) or another system (site/vm/unkernel-NAME.json).
 // onProgress(bytesLoaded, bytesTotal or 0)
 export function loadImage(name = "alpine", onProgress) {
   if (!files.has(name)) files.set(name, (async () => {
     if (TOO_OLD) throw new Error(TOO_OLD);
-    const response = await fetch(new URL(`../vm/${name === "alpine" ? "unkernel" : `unkernel-${name}`}.json`, import.meta.url), { cache: "no-cache" });
-    if (!response.ok) throw new Error(`The ${name} machine image is missing (site/vm).`);
-    const { version, first = {} } = await response.json();
-    const base = new URL(`../vm/${version}/`, import.meta.url).href;
-    const disk = await fetch(`${base}disk.json`).then((r) => { if (!r.ok) throw new Error(`Could not download the machine image (${r.status})`); return r.json(); });
+    const image = await contents(name);
+    const { version, base, disk } = image;
     // Each file is downloaded once and kept by the browser (keep.js), also for the next visit.
     // The progress is that of all the files together; the total is 0 while one is unknown.
     const parts = new Map(); // address -> [loaded, total]
@@ -45,17 +72,14 @@ export function loadImage(name = "alpine", onProgress) {
       onProgress?.(all.reduce((sum, p) => sum + p[0], 0), all.every((p) => p[1]) ? all.reduce((sum, p) => sum + p[1], 0) : 0);
     }));
     const get = (file) => kept(version, base + file, withProgress);
-    // The pieces that every lab reads as it starts (tools/first-pieces.mjs). A machine asks for one at
-    // a time, so fetch them together before it does. A machine that needs one sooner shares the download.
-    const queue = Object.entries(first).flatMap(([folder, pieces]) => pieces.map((i) => `${base}${folder}/${i}.bin`));
-    const early = async () => { for (let url; (url = queue.shift());) await kept(version, url); };
-    for (let n = 0; n < 8; n++) early().catch(() => {}); // the machine fetches what is missing, and reports a failure
+    // A machine asks for one piece at a time, so fetch the first ones together before it does. A machine
+    // that needs one sooner shares the download.
+    storeFiles(image, image.pieces, 8);
     const [kernel, state, distro] = await Promise.all([
       // The kernel is compiled once and shared by every machine; the disk is fetched piece by piece.
       get("engine/unkernel.wasm").then((r) => r.arrayBuffer()).then((b) => WebAssembly.compile(b)),
       get("state.bin").then((r) => new Response(r.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()),
-      // A small base system is one file, shared by all machines; a big one is read in pieces.
-      disk.basePieces ? null : get(disk.base ?? "alpine.erofs").then((r) => r.blob()),
+      image.big[2] ? get(image.big[2]).then((r) => r.blob()) : null,
     ]);
     // One current version per system is kept; files of older versions are forgotten.
     let current = {};
