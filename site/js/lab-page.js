@@ -7,6 +7,7 @@ import { commandBoxes } from "./commands.js";
 import { historyScript, makeReport, parseHistory } from "./report.js";
 import * as store from "./store.js";
 import * as transfer from "./transfer.js";
+import { follow, getAccount, sync } from "./sync.js";
 
 const clock = (time) => new Date(time).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
 
@@ -25,7 +26,8 @@ export async function showLab(app, id, data) {
   }).catch(() => {});
 
   const preview = prepareLab(data, id, store.getStudent());
-  const name = h("input", { id: "student", value: store.getStudent(), required: true, autocomplete: "name", maxLength: 80 });
+  const account = getAccount();
+  const name = h("input", { id: "student", value: store.getStudent(), readOnly: !!account, required: true, autocomplete: "name", maxLength: 80 });
   const choices = h("div.choices");
   const reader = h("input", { type: "checkbox", checked: localStorage.getItem("cyberlab/screen-reader") === "1",
     onchange: () => localStorage.setItem("cyberlab/screen-reader", reader.checked ? "1" : "0") });
@@ -105,11 +107,41 @@ export async function showLab(app, id, data) {
       }
     } });
 
+  // A student with an account may have done tasks on another computer.
+  const accountLink = `account.html?back=${encodeURIComponent(`?${new URLSearchParams([...new URLSearchParams(location.search)].filter(([key]) => key === "course" || key === "lab"))}`)}`;
+  const accountNote = h("p.muted", {}, ...(account
+    ? ["Signed in: your progress is kept in ", h("a", { href: accountLink }, "your account"), "."]
+    : [h("a", { href: accountLink }, "Sign in with Google"), " to keep your progress on every computer you use. You do not have to."]));
+  let syncing = null;
+  if (account) {
+    syncing = Promise.race([sync(id), new Promise((_, reject) => setTimeout(() => reject(new Error("The account did not answer.")), 8000))])
+      .then(async ({ changed, signedOut }) => {
+        if (signedOut) {
+          name.readOnly = false;
+          accountNote.replaceChildren("You were signed out. ", h("a", { href: accountLink }, "Sign in again"), " to keep your progress in your account.");
+        } else if (changed && !submitted) await refresh();
+        return changed;
+      })
+      .catch((error) => {
+        console.error(error);
+        accountNote.replaceChildren("Your ", h("a", { href: accountLink }, "account"), " cannot be reached now. You can still work: your progress is kept in this browser and sent later.");
+        return false;
+      })
+      .finally(() => { syncing = null; });
+  }
+
   const form = h("form", {
     onsubmit: async (event) => {
       event.preventDefault();
       const resume = event.submitter?.value === "resume", keep = event.submitter?.value === "keep";
       if (TOO_OLD) return;
+      if (syncing) {
+        message.textContent = "Getting your progress from your account…";
+        const changed = await syncing;
+        message.textContent = "";
+        // The buttons are other ones now.
+        if (changed) { message.textContent = "Your account had newer progress. Choose how to go on."; return; }
+      }
       if (!resume && !keep) {
         // Looked up again here: the buttons may still be those for a name typed a moment ago.
         const old = store.loadProgress(id, name.value);
@@ -153,6 +185,7 @@ export async function showLab(app, id, data) {
   },
     h("label", { htmlFor: "student" }, "Your name"), name,
     h("p.muted", {}, "It goes on your lab report, and some values in the lab depend on it. Use the same name each time."),
+    accountNote,
     h("label.option", {}, reader, " I use a screen reader: make the terminals read out what they print"),
     TOO_OLD && h("p.oldbrowser", { role: "alert" }, TOO_OLD),
     choices, message,
@@ -169,7 +202,7 @@ export async function showLab(app, id, data) {
 
 // early: machines that showLab has already started for this student
 function runLab(app, lab, student, image, saved, early) {
-  const progress = matchProgress(lab, store.loadProgress(lab.id, student) ?? { session: crypto.randomUUID(), started: Date.now(), tasks: [] });
+  const progress = matchProgress(lab, store.loadProgress(lab.id, student) ?? store.newProgress(lab.id, student));
   store.saveProgress(lab.id, student, progress);
   const session = early?.session ?? new Session(lab, (machine, emit) => browserVm(image, saved?.[machine.name], emit));
   window.cyberlab = session; // handy in the browser console
@@ -191,6 +224,11 @@ function runLab(app, lab, student, image, saved, early) {
   session.addEventListener("problem", ({ detail }) => showProblem(detail));
 
   session.addEventListener("download-failed", () => say("Part of a machine could not be downloaded, so it may be stuck. Trying again… Check your internet connection."));
+
+  follow(lab.id, {
+    onTrouble: () => say("Your account cannot be reached. Your work is still kept in this browser."),
+    onBack: () => say("Your account is up to date again."),
+  });
 
   // --- cables: labs with "cables: true" let the student unplug a machine's network card
   progress.links ??= {};
@@ -288,7 +326,7 @@ function runLab(app, lab, student, image, saved, early) {
     const state = progress.tasks[i];
     if (!state.passed) state.attempts++;
     const isNew = result.passed && !state.passed;
-    if (isNew) state.passed = Date.now();
+    if (isNew) Object.assign(state, { passed: Date.now(), device: store.deviceId() });
     store.saveProgress(lab.id, student, progress);
     feedback.classList.add(result.passed ? "good" : "bad");
     feedback.textContent = result.passed ? "Done." : (result.message || "Not yet.") + (state.passed ? " (You already earned these points.)" : "");

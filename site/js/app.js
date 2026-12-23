@@ -2,6 +2,7 @@ import * as yaml from "../vendor/js-yaml.mjs";
 import { h } from "./dom.js";
 import { fetchImage, TOO_OLD } from "./browser-vm.js";
 import { getStudent, loadProgress, setStudent } from "./store.js";
+import { getAccount, sync } from "./sync.js";
 
 const app = document.getElementById("app");
 export const readYaml = async (name) => {
@@ -51,6 +52,8 @@ function terminalPicture() {
     h("div.screenpass", {}, "✓ Task 2: Reach the server"));
 }
 
+const accountLink = () => h("a.signin", { href: `account.html${location.search ? `?back=${encodeURIComponent(location.search)}` : ""}` }, getAccount() ? `Signed in as ${getAccount().name}` : "Sign in");
+
 // A small file with the progress of every lab: a backup, and a way to another computer.
 function backup() {
   const message = h("span.muted", { role: "status" });
@@ -77,7 +80,7 @@ function backup() {
     message.textContent = "Backup downloaded.";
   };
   return h("section.backup", { "aria-label": "Your progress" }, h("h2.label", {}, "Your progress"),
-    h("p", {}, "Your progress is kept in this browser only. A backup file holds which tasks you finished in every lab. To move the machines of one lab as well, use Export inside that lab."),
+    h("p", {}, getAccount() ? "Your progress is kept in your account and in this browser." : ["Your progress is kept in this browser only. ", h("a", { href: "account.html" }, "Sign in with Google"), " to have it on every computer you use."], " A backup file holds which tasks you finished in every lab. To move the machines of one lab as well, use Export inside that lab."),
     h("p", {}, h("button", { onclick: save }, "Back up my progress"), " ", h("button", { onclick: () => file.click() }, "Restore from a backup"), file, " ", message));
 }
 
@@ -98,7 +101,7 @@ async function showHome() {
   };
   const step = (number, title, text) => h("li", {}, h("span.number", {}, number), h("h3", {}, title), h("p", {}, text));
   app.replaceChildren(h("main.front", {},
-    h("header.hero", {}, h("div.inner", {},
+    h("header.hero", {}, accountLink(), h("div.inner", {},
       h("div.pitch", {},
         h("p.brand", {}, "CyberLab"),
         h("h1", {}, "Learn Linux, networks and security on real machines."),
@@ -141,7 +144,7 @@ async function showCourse(id) {
   const minutes = labs.reduce((sum, l) => sum + (Number(l.minutes) || 0), 0);
   const tone = DRAWINGS[course.id] ? course.id : "other";
   app.replaceChildren(h(`main.front.coursepage.${tone}`, {},
-    h("header.coursehead", {}, h("div.inner", {},
+    h("header.coursehead", {}, accountLink(), h("div.inner", {},
       h("a.back", { href: "./" }, "← All courses"),
       h("div.titlerow", {}, drawing(course.id),
         h("div", {}, h("h1", {}, course.title), h("p.about", {}, course.about ?? ""))),
@@ -169,8 +172,12 @@ try {
   if (lab && /^[\w-]+$/.test(lab)) {
     const { showLab } = await import("./lab-page.js");
     await showLab(app, lab, await readYaml(lab));
-  } else if (course) await showCourse(course);
-  else await showHome();
+  } else {
+    const show = () => (course ? showCourse(course) : showHome());
+    await show();
+    // Shown at once with what this browser knows, and again if the account knows more.
+    if (getAccount()) sync().then(({ changed }) => changed && show()).catch(console.error);
+  }
 } catch (error) {
   console.error(error);
   app.replaceChildren(h("main.home", {}, h("h1", {}, "Something went wrong"), h("p", {}, error.message), h("p", {}, h("a", { href: "./" }, "Back to the courses"))));

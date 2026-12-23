@@ -8,8 +8,34 @@ export const setStudent = (name) => localStorage.setItem("cyberlab/student", nam
 export function loadProgress(lab, name) {
   try { return JSON.parse(localStorage.getItem(progressKey(lab, name))); } catch { return null; }
 }
-export const saveProgress = (lab, name, progress) => localStorage.setItem(progressKey(lab, name), JSON.stringify(progress));
-export const clearProgress = (lab, name) => localStorage.removeItem(progressKey(lab, name));
+export const putProgress = (lab, name, progress) => localStorage.setItem(progressKey(lab, name), JSON.stringify(progress));
+let tell = null;
+// told(lab, name) is called after each save. The student's account uses it (sync.js).
+export const whenSaved = (told) => { tell = told; };
+export function saveProgress(lab, name, progress) {
+  progress.changed = Date.now();
+  putProgress(lab, name, progress);
+  tell?.(lab, name);
+}
+
+// Runs of a lab that the student replaced with "Start over", so that a copy in the account does
+// not bring them back.
+const replacedKey = (lab, name) => `cyberlab/replaced/${lab}/${studentKey(name)}`;
+export function replacedRuns(lab, name) {
+  try { return JSON.parse(localStorage.getItem(replacedKey(lab, name))) ?? []; } catch { return []; }
+}
+export function clearProgress(lab, name) {
+  const old = loadProgress(lab, name);
+  if (old?.session) localStorage.setItem(replacedKey(lab, name), JSON.stringify([...replacedRuns(lab, name), old.session].slice(-20)));
+  localStorage.removeItem(progressKey(lab, name));
+}
+export const newProgress = (lab, name) => ({ session: crypto.randomUUID(), started: Date.now(), replaced: replacedRuns(lab, name), tasks: [] });
+// Tells apart the browsers in which a student's tasks were passed.
+export function deviceId() {
+  const key = "cyberlab/device";
+  if (!localStorage.getItem(key)) localStorage.setItem(key, crypto.randomUUID().slice(0, 8));
+  return localStorage.getItem(key);
+}
 // {lab: progress} for every lab this student has started in this browser.
 export function allProgress(name) {
   const labs = {};
@@ -46,6 +72,13 @@ export async function saveMachines(lab, name, version, states) {
 export const putMachines = (lab, name, saved) => store("readwrite", (s) => s.put(saved, progressKey(lab, name)));
 export const findMachines = (lab, name) => store("readonly", (s) => s.get(progressKey(lab, name)));
 export const clearMachines = (lab, name) => store("readwrite", (s) => s.delete(progressKey(lab, name)));
+// Removes all of a student's work from this browser.
+export async function removeStudent(name) {
+  const mine = new RegExp(`^cyberlab/(progress|replaced)/[\\w-]+/`);
+  const isMine = (key) => mine.test(key) && key.replace(mine, "") === studentKey(name);
+  for (const key of Object.keys(localStorage)) if (isMine(key)) localStorage.removeItem(key);
+  for (const key of await store("readonly", (s) => s.getAllKeys())) if (isMine(key)) await store("readwrite", (s) => s.delete(key));
+}
 export async function unpackMachines(saved) {
   const out = {};
   for (const [machine, blob] of Object.entries(saved.states)) out[machine] = await through(blob, new DecompressionStream("gzip")).arrayBuffer();

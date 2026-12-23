@@ -37,9 +37,15 @@ The checks run on the student's computer, so reports are evidence and not proof.
 shared sessions are flagged, and each report lists the commands that were typed, but someone who
 studies the code could forge one. For work that counts heavily, watch students finish in class.
 
+## Accounts
+
+Students may sign in with Google to have their finished tasks and answers on every computer. The setup,
+the database rules and what is stored are in [docs/accounts.md](docs/accounts.md).
+
 ## Moving work to another computer
 
-A student's work is kept in the browser it was done in. Two files move it:
+Without an account, a student's work is kept in the browser it was done in. The machines always
+are. Two files move it:
 
 - **Export**, in a lab's top bar, downloads one `.cyberlab` file with the progress and the saved
   machines of that lab (about 6 MB for one machine). On the other computer, open the same lab and
@@ -51,7 +57,7 @@ A student's work is kept in the browser it was done in. Two files move it:
 A file only opens under the name it was made with, and a changed file is refused. Saved machines
 only open on the same machine image and engine; otherwise the lab page offers **Keep my progress,
 start new machines**. A report made after an import says so, and `grade.html` shows it as a note.
-The code is `site/js/transfer.js`; a server could later store the same two things.
+The code is `site/js/transfer.js`.
 
 ## Publish on GitHub Pages
 

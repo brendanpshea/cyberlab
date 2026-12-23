@@ -1,0 +1,33 @@
+// Who may read and write what in the database. Publish after each change: see docs/accounts.md.
+// Everything not allowed here is refused.
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Signed in with Google, and only for their own documents
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid
+        && request.auth.token.firebase.sign_in_provider == 'google.com';
+    }
+
+    // users/{uid}: the name on lab reports, which some values in the labs depend on
+    match /users/{uid} {
+      allow get, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['name', 'updated'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 80
+        && request.resource.data.updated == request.time;
+
+      // users/{uid}/labs/{lab}: finished tasks and written answers, as JSON text (site/js/sync.js)
+      match /labs/{lab} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid)
+          && lab.matches('^[a-z0-9-]{1,40}$')
+          && request.resource.data.keys().hasOnly(['progress', 'done', 'updated'])
+          && request.resource.data.progress is string && request.resource.data.progress.size() <= 200000
+          && request.resource.data.done is int && request.resource.data.done >= 0 && request.resource.data.done <= 100
+          && request.resource.data.updated == request.time;
+      }
+    }
+  }
+}

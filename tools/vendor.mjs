@@ -18,4 +18,8 @@ for (const [from, to] of Object.entries(files)) {
   if (to.endsWith(".mjs")) fs.writeFileSync(target, fs.readFileSync(path.join(root, from), "utf8").replace(/\n?\/\/# sourceMappingURL=.*\s*$/, "\n"));
   else fs.copyFileSync(path.join(root, from), target);
 }
+// Firebase comes as many modules, so it is bundled.
+const { build } = await import("esbuild");
+await build({ entryPoints: [path.join(root, "tools/firebase-entry.js")], bundle: true, minify: true, format: "esm", target: "es2022", legalComments: "none", outfile: path.join(root, "site/vendor/firebase.mjs") });
+fs.writeFileSync(path.join(root, "site/vendor/firebase.LICENSE"), "Firebase JavaScript SDK, https://github.com/firebase/firebase-js-sdk\nCopyright Google LLC. Licensed under the Apache License, Version 2.0: http://www.apache.org/licenses/LICENSE-2.0\n");
 console.log(`Copied ${Object.keys(files).length} files to site/vendor`);

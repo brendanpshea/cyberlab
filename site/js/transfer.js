@@ -2,7 +2,7 @@
 //   One lab (.cyberlab): the progress and the saved machines, so the lab continues where it stopped.
 //   All labs (.json): the progress only, as a backup. It is small.
 // A file is signed like a report (report.js): that catches edits, but it is not proof.
-// A backend could store the same two things: the header is a record, the machines are files.
+// Students who sign in have their progress in their account as well (sync.js), but not the machines.
 import { sign } from "./report.js";
 import * as store from "./store.js";
 
@@ -71,7 +71,10 @@ export async function importLab(file, lab, student, mayReplace) {
   if (student.trim() && !sameStudent(student, body.student)) throw new Error(`This file belongs to ${body.student}. A lab can only be continued under the same name.`);
   const here = { done: passed(store.loadProgress(lab, body.student)), saved: (await store.findMachines(lab, body.student).catch(() => null))?.time ?? null };
   if ((here.done || here.saved) && !await mayReplace({ student: body.student, here, file: { done: passed(body.progress), saved: body.saved } })) return null;
-  store.saveProgress(lab, body.student, { ...body.progress, imported: Date.now() });
+  // The file takes the place of the work here, in the student's account too.
+  const old = store.loadProgress(lab, body.student);
+  const replaced = [...(body.progress.replaced ?? []), ...(old && old.session !== body.progress.session ? [old.session] : [])];
+  store.saveProgress(lab, body.student, { ...body.progress, replaced, imported: Date.now() });
   if (body.machines.length) {
     // Copied, so that the stored machines do not depend on the chosen file staying where it is.
     for (const name of Object.keys(states)) states[name] = new Blob([await states[name].arrayBuffer()]);

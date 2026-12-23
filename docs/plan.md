@@ -704,6 +704,10 @@ computing: large scans, RSA key generation, password cracking at scale, and long
     ([how it works](writing-labs.md#the-lab-page)). Labs were reworded to match.
     Left: watch two or three real students use it.
 
+18. **Accounts.** Built on December 23: optional sign-in with Google keeps finished tasks and answers
+    in Firestore ([how it works, setup, rules](accounts.md)). Only for the student; a view for
+    teachers is not built. It would need a way to say who teaches whom, and rules for that.
+
 ### Still to do by hand
 
 All three images were published from the Windows computer on December 18. These need a person:

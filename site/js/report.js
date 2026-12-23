@@ -14,6 +14,8 @@ export async function makeReport({ student, lab, progress, commands }) {
   const body = {
     student, lab: lab.id, title: lab.title, session: progress.session, values: lab.vars,
     started: progress.started, finished: Date.now(),
+    // In how many browsers tasks were passed: the commands are only those of this one.
+    browsers: new Set(progress.tasks.map((t) => t.device).filter(Boolean)).size || 1,
     // Set when the progress came from a file made on another computer (transfer.js).
     ...(progress.imported && { imported: progress.imported }),
     tasks: lab.tasks.map((task, i) => ({

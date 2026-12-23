@@ -19,6 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: node tools/test-packets.mjs
+      - run: node tools/test-sync.mjs
       # The images are the same for months, so keep them between runs.
       - uses: actions/cache@v4
         with:

@@ -4,3 +4,6 @@ build/
 # Machine images are stored in GitHub releases; see tools/image.mjs.
 site/vm/*/
 
+
+# Firebase emulator
+*-debug.log
