@@ -5,14 +5,14 @@ import { getStudent, loadProgress, setStudent } from "./store.js";
 import { getAccount, sync } from "./sync.js";
 
 const app = document.getElementById("app");
-export const readYaml = async (name) => {
+export const readYaml = async (name, folder = "labs") => {
   let response;
   for (const wait of [1000, 3000, 0]) { // the host is sometimes unavailable for a moment
-    response = await fetch(`labs/${name}.yaml`, { cache: "no-cache" });
+    response = await fetch(`${folder}/${name}.yaml`, { cache: "no-cache" });
     if (response.status < 500 || !wait) break;
     await new Promise((resolve) => setTimeout(resolve, wait));
   }
-  if (response.status === 404) throw new Error(`There is no lab called "${name}".`);
+  if (response.status === 404) throw new Error(folder === "labs" ? `There is no lab called "${name}".` : "The steps of your finished tasks could not be found, so nothing was changed. Try again later, or choose Start over.");
   if (!response.ok) throw new Error("The site is not responding right now. Wait a minute, then reload this page.");
   return yaml.load(await response.text());
 };
@@ -22,7 +22,8 @@ const entry = (item) => (typeof item === "string" ? { lab: item } : item);
 const labHref = (course, id) => `?course=${encodeURIComponent(course)}&lab=${encodeURIComponent(id)}`;
 const tasksDone = (id, student) => (student ? loadProgress(id, student)?.tasks.filter((t) => t.passed).length ?? 0 : 0);
 const page = (...children) => app.replaceChildren(h("main.home", {}, children));
-const footer = () => h("footer", {}, h("a", { href: "grade.html" }, "For teachers: read lab reports"));
+const footer = () => h("footer", {}, h("a", { href: "grade.html" }, "For teachers: read lab reports"), " · ", h("a", { href: "privacy.html" }, "Privacy"),
+  h("p", {}, "CyberLab is made and maintained by Brendan Shea."));
 
 // Drawings are fixed text from this file, never from a lab or a student.
 const DRAWINGS = {
@@ -171,7 +172,7 @@ try {
   const lab = query.get("lab"), course = query.get("course");
   if (lab && /^[\w-]+$/.test(lab)) {
     const { showLab } = await import("./lab-page.js");
-    await showLab(app, lab, await readYaml(lab));
+    await showLab(app, lab, await readYaml(lab), readYaml);
   } else {
     const show = () => (course ? showCourse(course) : showHome());
     await show();

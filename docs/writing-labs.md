@@ -155,28 +155,6 @@ Unticking one cuts that card off the switch: the machine still thinks its link i
 cable cut further along, so routing protocols notice only when their timers run out. Which cables
 are unplugged is kept with the student's progress.
 
-**Catch-up steps** (for long labs): with `catchup` on every task, a student can go on at the next
-task on new machines, for example on another computer or after breaking one. The site then does the
-tasks that the student has already passed, before the terminals open.
-
-```yaml
-tasks:
-  - title: Trust the CA
-    text: ...
-    check: ...
-    catchup:                 # [] when the task leaves nothing on the machines
-      - on: client           # runs as student, like a step of an answer key; may have as: root, timeout: 120
-        run: curl -sS -o ca.crt http://ca/ca.crt
-```
-
-- The steps of a task may only need earlier tasks that its check also needs. Students can pass
-  tasks out of order.
-- The student gets example answers, not their own files, and the page says so. Reports name the
-  tasks that the site did again.
-- The answer key can use the same steps: `- { catchup: 3 }`. The lab tester starts new machines after
-  each number of finished tasks, and checks that these pass and that the next task still works.
-- `https-certificates` is the first lab with them.
-
 ## The lab page
 
 Name the buttons as they are on the page. The code is `site/js/workspace.js`.
@@ -187,7 +165,7 @@ Name the buttons as they are on the page. The code is `site/js/workspace.js`.
   machines, not terminal numbers, when the two are different machines.
 - **Edit file** and **Web browser** open beside the terminal, for its machine. **Close editor**
   brings back what was there.
-- The **More** menu has Network traffic, a restart for each machine, Export, **Catch me up** (labs with catch-up steps) and Start over. Set
+- The **More** menu has Network traffic, a restart for each machine, Export, **Catch me up** and Start over. Set
   `traffic: true` when the lab text sends students to the traffic viewer.
 - Each command box has a **Copy** button. Nothing on the page types or runs a command.
   Start a block with ```` ```text ```` when it is a drawing or what a program prints: no button then.
@@ -296,6 +274,24 @@ node tools/test-lab.mjs NAME --seed "another student"
 node tools/test-lab.mjs NAME --shell client "ip addr"     # look inside a machine after setup
 node tools/test-lab.mjs --all                             # every lab in index.yaml
 ```
+
+### Catching up
+
+A student can go on at the next task on new machines, on another computer or after breaking one
+("Continue at task 5 on new machines", or **Catch me up** in the More menu). The site then runs the
+steps of the finished tasks from the answer key. So every lab has this as soon as its key works;
+there is nothing to add to the lab. The page says that these are our example answers, and the
+report names the tasks that were done again.
+
+The lab tester also starts new machines after each number of finished tasks. These tasks must pass,
+and the next one must still be open and work. Leave this part out with `--quick` while you write.
+Publishing stops if a lab has no key, or a key with the wrong number of tasks (`tools/test-keys.mjs`).
+
+- The student waits while the steps run, so avoid long pauses in a key. A step that only shows or
+  tries something, and leaves nothing on the machines, can have `catchup: false`: the tester runs
+  it, catching up skips it.
+- A task may only need the earlier tasks that its check also needs. Students can pass tasks out of
+  order.
 
 The test needs Node 24.20 or newer.
 

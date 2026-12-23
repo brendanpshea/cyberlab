@@ -3,6 +3,8 @@
 Linux, networking and security labs on real virtual machines that run inside the browser.
 There is no server: the site is a folder of static files.
 
+Created and maintained by Brendan Shea.
+
 - Each machine is Alpine Linux on [unkernel](https://github.com/pithings/unkernel), Linux compiled
   to WebAssembly, in its own web worker. Debian labs run on it too.
   It needs Chrome or Edge 137, Firefox 153, Safari 27, or newer. An older browser shows a note
@@ -74,7 +76,7 @@ Push to a GitHub repository, then choose **Settings > Pages > Source: GitHub Act
 | `site/vendor/` | Libraries copied by `npm run vendor` |
 | `image/` | Recipe for the machine image |
 | `tools/` | Local server, lab tester, image tools |
-| `solutions/` | Answer keys for the lab tester. Public, like the checks. |
+| `solutions/` | Answer keys. The lab tester and **Catch me up** run them. Public, like the checks. |
 
 ## Change the machines
 

@@ -41,7 +41,7 @@ function googleLogo() {
   return box;
 }
 
-const stored = () => h("p.muted", {}, "Your account keeps the name you choose here, which tasks you finished, and your written answers, so that you can go on at another computer. It does not keep the lab machines: to move those, use Export inside a lab. Other students cannot see any of it; the people who run this site can. Google also gives this site your name and email address.");
+const stored = () => h("p.muted", {}, "Your account keeps the name you choose here, which tasks you finished, and your written answers, so that you can go on at another computer. It does not keep the lab machines: to move those, use Export inside a lab. Other students cannot see any of it; Brendan Shea, who runs this site, can. Google also gives this site your name and email address. You can delete the account at any time. ", h("a", { href: "privacy.html" }, "Privacy"));
 
 function showSignedOut() {
   show("Sign in",
@@ -88,7 +88,7 @@ function showName(user) {
 async function showAccount(user) {
   const { name } = getAccount();
   const state = h("p", { role: "status" }, "Bringing your progress up to date…");
-  const clear = h("input", { type: "checkbox" });
+  const clear = h("input", { type: "checkbox" }), clearToo = h("input", { type: "checkbox" });
   const leave = async () => {
     if (clear.checked) await store.removeStudent(name);
     forgetAccount();
@@ -108,22 +108,30 @@ async function showAccount(user) {
         }
         await leave();
       }) }, "Sign out"))),
-    h("section", {}, h("h2", {}, "Delete the account"),
-      h("p.muted", {}, "This erases your name, finished tasks and answers from the account. Work in this browser stays."),
+    h("section", { id: "delete" }, h("h2", {}, "Delete the account"),
+      h("p.muted", {}, "This erases your name, finished tasks, answers and sign-in from this site. Your Google account is not touched, and you can still do every lab without signing in."),
+      h("label.option", {}, clearToo, " Also remove my work from this browser, with the saved machines."),
       h("p", {}, h("button", { type: "button", onclick: () => {
         if (!confirm("Delete your CyberLab account and everything stored in it? This cannot be undone.")) return;
         act(async () => {
           // Google must confirm who this is before an account can be deleted.
-          await reauthenticateWithPopup(user, provider(), browserPopupRedirectResolver);
+          // It accepts a sign-in of the last 5 minutes.
+          if (Date.now() - Date.parse(user.metadata.lastSignInTime) > 4 * 60000) {
+            say("Choose your account once more in the Google window, to confirm.");
+            await reauthenticateWithPopup(user, provider(), browserPopupRedirectResolver);
+          }
+          say("Deleting…");
           for (const lab of (await getDocs(collection(db, "users", user.uid, "labs"))).docs) await deleteDoc(lab.ref);
           await deleteDoc(doc(db, "users", user.uid));
           await deleteUser(user);
+          if (clearToo.checked) await store.removeStudent(name);
           forgetAccount();
           showSignedOut();
           say("Your account was deleted.");
         });
       } }, "Delete my account"))),
     stored());
+  if (location.hash === "#delete") document.getElementById("delete").scrollIntoView();
   try {
     const { signedOut } = await sync();
     if (signedOut) return showSignedOut();

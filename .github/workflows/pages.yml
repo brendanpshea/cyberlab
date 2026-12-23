@@ -20,6 +20,9 @@ jobs:
       - uses: actions/checkout@v4
       - run: node tools/test-packets.mjs
       - run: node tools/test-sync.mjs
+      - run: node tools/test-keys.mjs
+      # Labs use the answer keys to do finished tasks again on new machines ("Catch me up").
+      - run: cp -r solutions site/solutions
       # The images are the same for months, so keep them between runs.
       - uses: actions/cache@v4
         with:

@@ -38,6 +38,26 @@ To try sign-in on your own computer, run `npm start` and open `http://localhost:
   plan. **Export** inside a lab moves them.
 - Analytics is not used.
 - **Delete my account** on the account page erases the documents and the sign-in.
+- `site/privacy.html` tells students all this. Keep it true when you change what is stored.
+
+## Deleting unused accounts
+
+The privacy page promises that accounts nobody has used for 12 months are deleted.
+`tools/clean-accounts.mjs` does it, and also removes data whose account is gone. The workflow
+**Delete unused accounts** runs it on the 4th of each month, once it has a key:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/iam-admin/serviceaccounts?project=cyber-lab-open),
+   create a service account called `clean-accounts` with only two roles: **Firebase Authentication
+   Admin** and **Cloud Datastore User**.
+2. Open it, choose **Keys > Add key > Create new key > JSON**. A file is downloaded.
+3. In GitHub, open the repository's **Settings > Secrets and variables > Actions > New repository
+   secret**. The name is `FIREBASE_SERVICE_ACCOUNT`, the value is everything in that file.
+4. Delete the downloaded file. Whoever has it can read and erase every account.
+5. In **Actions > Delete unused accounts**, choose **Run workflow** once to see that it works. It
+   prints only numbers, because these logs are public.
+
+GitHub turns off scheduled workflows after 60 days without a change in the repository, and sends an
+email. Turn it on again in **Actions**.
 
 ## How it works
 

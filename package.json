@@ -1,6 +1,7 @@
 {
   "name": "cyberlab",
   "private": true,
+  "author": "Brendan Shea",
   "repository": "github:brendanpshea/cyberlab",
   "type": "module",
   "scripts": {

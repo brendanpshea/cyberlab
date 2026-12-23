@@ -7,3 +7,4 @@ site/vm/*/
 
 # Firebase emulator
 *-debug.log
+site/solutions/

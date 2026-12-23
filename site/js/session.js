@@ -42,7 +42,7 @@ export class Session extends EventTarget {
 
   // resumed: the machines come from saved work, so leave their configuration alone
   // wanted: a promise. The machines are set up at once, but nobody can use them until it resolves.
-  // It may resolve to a list of task numbers (from 0): those tasks are then done on the machines first.
+  // It may resolve to a list of finished tasks, [{task: 0, steps}]: their steps are then run first.
   async start({ resumed = false, wanted } = {}) {
     await Promise.all([...this.machines.values()].map(async (m) => {
       await m.ready;
@@ -85,13 +85,21 @@ export class Session extends EventTarget {
     }));
   }
 
+  // tasks: [{task: 0, steps}], in order
   async #catchUp(tasks) {
-    for (const m of this.machines.values()) if (m.status === "configuring") this.#status(m, "catching-up");
-    for (const i of tasks) {
-      for (const step of this.lab.tasks[i].catchup ?? []) {
-        const result = await this.runStep(step);
-        if (result.code !== 0) this.#problem(this.machines.get(step.on), `doing task ${i + 1} again`, result);
+    let doubt = tasks.some(({ task }, i) => task !== i); // a later task may build on one that is not done
+    for (const [i, { steps }] of tasks.entries()) {
+      this.catchingUp = { at: i + 1, of: tasks.length };
+      for (const m of this.machines.values()) if (["configuring", "catching-up"].includes(m.status)) this.#status(m, "catching-up");
+      for (const step of steps) {
+        if (step.run) doubt = (await this.runStep(step)).code !== 0 || doubt;
+        else this.setLink(...(step.unplug ?? step.plug).split(" "), !step.unplug);
       }
+    }
+    // Not every command that ends with an error did harm, so ask the checks.
+    if (doubt) for (const { task } of tasks) {
+      const { passed, message, on } = await this.#runChecks(task);
+      if (!passed) this.#trouble({ machine: on, message: `Task ${task + 1} could not be done again here: ${message} You keep its points. If a later task needs it, do its steps again.` });
     }
   }
 
@@ -139,17 +147,21 @@ export class Session extends EventTarget {
   // Resolves to {passed, message}. A failing check may print a line to guide the student.
   // answers: the student's answers to the task's written questions, if it has any.
   async checkTask(index, answers = []) {
-    const task = this.lab.tasks[index];
-    for (const check of task.check) {
+    const result = await this.#runChecks(index);
+    return result.passed ? judgeAnswers(this.lab.tasks[index], answers) : result;
+  }
+
+  async #runChecks(index) {
+    for (const check of this.lab.tasks[index].check) {
       const result = await this.machines.get(check.on).agent.run(check.run, check.timeout ?? 20);
       if (result.code !== 0) {
         const message = result.code === 124
           ? (result.noReply ? result.output : "The check took too long.")
           : result.output.trim().split("\n").pop();
-        return { passed: false, message };
+        return { passed: false, message, on: check.on };
       }
     }
-    return judgeAnswers(task, answers);
+    return { passed: true, message: "" };
   }
 
   // Looks at a machine for the device panel. Resolves to null while the machines are being saved,

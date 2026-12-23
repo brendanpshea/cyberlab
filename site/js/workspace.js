@@ -15,7 +15,7 @@ const TERMINALS = ["t1", "t2"];
 const NAMES = { t1: "Terminal 1", t2: "Terminal 2" };
 const isTerminal = (side) => TERMINALS.includes(side.view);
 const COVER = {
-  configuring: "Setting up the lab…", "catching-up": "Doing your finished tasks again on these new machines…", restarting: "Restarting…",
+  configuring: "Setting up the lab…", restarting: "Restarting…",
   failed: "This machine stopped working. Choose Start over in the More menu to try again.",
 };
 
@@ -344,7 +344,8 @@ export function createWorkspace(session, lab, { page, guide, cables, buttons, re
     for (const i of [0, 1]) {
       const side = sides[i], now = side && status(side.machine);
       covers[i].hidden = !side || !isTerminal(side) || now === "ready";
-      if (!covers[i].hidden) covers[i].textContent = now === "off" ? `This machine is turned off. Choose Restart ${machineOf(side.machine).label} in the More menu to turn it on.` : COVER[now] ?? "Starting…";
+      if (!covers[i].hidden) covers[i].textContent = now === "off" ? `This machine is turned off. Choose Restart ${machineOf(side.machine).label} in the More menu to turn it on.`
+        : now === "catching-up" ? `Doing your finished tasks again on these new machines… (${session.catchingUp.at} of ${session.catchingUp.of})` : COVER[now] ?? "Starting…";
     }
   }
   const drawActive = () => frames.forEach((f, i) => f.classList.toggle("on", i === active));

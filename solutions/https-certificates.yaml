@@ -1,9 +1,73 @@
-# Answer key for https-certificates. The commands are the catch-up steps in the lab file.
-- - catchup: 1
-- - catchup: 2
-- - catchup: 3
-- - catchup: 4
+# Answer key for https-certificates.
+- - on: client
+    run: |
+      curl -sS -o ca.crt http://ca/ca.crt
+      openssl x509 -in ca.crt -noout -fingerprint -sha256
+  - on: ca
+    run: openssl x509 -in /etc/ca/ca.crt -noout -fingerprint -sha256
+  - on: client
+    run: |
+      cat ca.crt | sudo tee -a /etc/ssl/certs/ca-certificates.crt >/dev/null
+      curl -sS https://{{good}}.lab/
+- - on: client
+    run: |
+      openssl s_client -connect {{good}}.lab:443 -servername {{good}}.lab </dev/null 2>/dev/null | openssl x509 -noout -text
+      printf '%s\n' "CyberLab Training CA" "{{days}} days" "{{alias}}.{{good}}.lab" > certinfo.txt
+- - on: client
+    run: |
+      : > diagnosis.txt
+      for s in {{a}} {{b}} {{c}}; do
+        e=$(curl -sS https://$s.lab/ 2>&1 >/dev/null)
+        echo "$e"
+        case "$e" in
+          *"subject name matches"*) echo "$s.lab name" ;;
+          *expired*) echo "$s.lab expired" ;;
+          *) echo "$s.lab issuer" ;;
+        esac >> diagnosis.txt
+      done
+      cat diagnosis.txt
+- - on: web
+    timeout: 120
+    run: |
+      # the site with the wrong name is the one whose certificate subject is old-NAME.lab
+      for s in {{a}} {{b}} {{c}}; do
+        sudo openssl x509 -in /etc/ssl/lab/$s.crt -noout -subject | grep -q "old-$s" && n=$s
+      done
+      sudo openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout /etc/ssl/lab/$n.key -subj "/CN=$n.lab" -out site.csr
+      curl -sS --data-binary @site.csr http://10.0.0.30/cgi-bin/sign | sudo tee /etc/ssl/lab/$n.crt
+      sudo rc-service nginx reload
+      sleep 3   # nginx takes a moment to use the new files
   - answers:
       - The CA signs it, and everybody who trusts this CA would accept the attacker's server as the real site.
-- - catchup: 5
-- - catchup: 6
+- - on: web
+    timeout: 120
+    run: |
+      # the expired site is the one whose certificate no longer passes -checkend
+      for s in {{a}} {{b}} {{c}}; do
+        sudo openssl x509 -in /etc/ssl/lab/$s.crt -noout -checkend 0 >/dev/null || n=$s
+      done
+      cat > renew-cert <<EOS
+      #!/bin/sh
+      export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+      set -e
+      d=/etc/ssl/lab
+      openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout \$d/$n.key.new -subj "/CN=$n.lab" -out /tmp/$n.csr
+      curl -sSf --data-binary @/tmp/$n.csr http://ca/cgi-bin/sign > \$d/$n.crt.new
+      mv \$d/$n.key.new \$d/$n.key
+      mv \$d/$n.crt.new \$d/$n.crt
+      rm /tmp/$n.csr
+      rc-service nginx reload
+      EOS
+      sudo cp renew-cert /usr/local/bin/renew-cert
+      sudo chmod +x /usr/local/bin/renew-cert
+      sudo /usr/local/bin/renew-cert
+      sleep 3
+      # the same result as adding the line in "crontab -e"
+      { sudo crontab -l; echo "30 3 * * * /usr/local/bin/renew-cert"; } | sudo crontab -
+      sudo crontab -l
+- - on: web
+    run: |
+      sudo sed -i '/listen 80;/,/}/ s|^\( *\)root .*|\1return 301 https://$host$request_uri;|' /etc/nginx/http.d/{{good}}.conf
+      sudo rc-service nginx reload
+      sleep 3   # nginx takes a moment to use the new files
+      sleep 2

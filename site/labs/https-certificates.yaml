@@ -272,11 +272,6 @@ tasks:
         if su - student -c "curl -q -m 15 -sS https://$ss.lab/" >/dev/null 2>&1; then
           echo "curl now accepts the self-signed site too. Trust only the CA, and do not turn off checks."; exit 1
         fi
-    catchup:
-      - on: client
-        run: |
-          curl -sS -o ca.crt http://ca/ca.crt
-          cat ca.crt | sudo tee -a /etc/ssl/certs/ca-certificates.crt >/dev/null
   - title: Read a certificate
     text: |
       A certificate is just a small file with facts in it. Look at the certificate that **web** sends
@@ -323,10 +318,6 @@ tasks:
         grep -q 'cyberlab training ca' <<<"$t" || { echo "certinfo.txt does not have the name of the issuer yet."; exit 1; }
         grep -Eq '(^|[^0-9]){{days}}([^0-9]|$)' <<<"$t" || { echo "certinfo.txt does not have the right number of valid days yet."; exit 1; }
         grep -Eq '(^|[^a-z0-9.-]){{alias}}\.{{good}}\.lab([^a-z0-9.-]|$)' <<<"$t" || { echo "certinfo.txt does not have the extra name from the certificate yet."; exit 1; }
-    catchup:
-      - on: client
-        run: |
-          printf '%s\n' "CyberLab Training CA" "{{days}} days" "{{alias}}.{{good}}.lab" > certinfo.txt
   - title: Diagnose three broken sites
     text: |
       The other three sites, `{{a}}.lab`, `{{b}}.lab` and `{{c}}.lab`, each have exactly **one**
@@ -380,20 +371,6 @@ tasks:
           grep -Eq "$other" <<<"$l" && { echo "The line for $n.lab names more than one problem. Each site has just one."; exit 1; }
         done
         exit 0
-    catchup:
-      - on: client
-        run: |
-          : > diagnosis.txt
-          for s in {{a}} {{b}} {{c}}; do
-            e=$(curl -sS https://$s.lab/ 2>&1 >/dev/null)
-            echo "$e"
-            case "$e" in
-              *"subject name matches"*) echo "$s.lab name" ;;
-              *expired*) echo "$s.lab expired" ;;
-              *) echo "$s.lab issuer" ;;
-            esac >> diagnosis.txt
-          done
-          cat diagnosis.txt
   - title: Get a correct certificate for the wrong-name site
     text: |
       Fix the site whose certificate has the **wrong name**, so that `curl https://NAME/` from
@@ -461,18 +438,6 @@ tasks:
         for i in 0 1 2; do [ ${p:$i:1} = 1 ] && wn=${names[$i]}; done
         out=$(su - student -c "curl -q -m 15 -sS https://$wn.lab/" 2>&1) || { echo "https://$wn.lab/ still gives a certificate error. Task 1 must be done, and the new certificate must be installed and nginx reloaded."; exit 1; }
         grep -q "Welcome to $wn.lab" <<<"$out" || { echo "https://$wn.lab/ did not return the page of the site."; exit 1; }
-    catchup:
-      - on: web
-        timeout: 120
-        run: |
-          # the site with the wrong name is the one whose certificate subject is old-NAME.lab
-          for s in {{a}} {{b}} {{c}}; do
-            sudo openssl x509 -in /etc/ssl/lab/$s.crt -noout -subject | grep -q "old-$s" && n=$s
-          done
-          sudo openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout /etc/ssl/lab/$n.key -subj "/CN=$n.lab" -out site.csr
-          curl -sS --data-binary @site.csr http://10.0.0.30/cgi-bin/sign | sudo tee /etc/ssl/lab/$n.crt
-          sudo rc-service nginx reload
-          sleep 3   # nginx takes a moment to use the new files
   - title: Renew a certificate automatically
     text: |
       The site whose certificate has **expired** is a problem that comes back every time someone
@@ -555,33 +520,6 @@ tasks:
           out=$(cd /root && env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin HOME=/root SHELL=/bin/sh timeout 40 $s 2>&1 </dev/null) || { echo "renew-cert ends with an error: $(tail -1 <<<"$out")"; exit 1; }
           for i in 1 2 3 4 5; do now=$(shown); [ -n "$now" ] && [ "$now" != "$before" ] && exit 0; sleep 1; done
           echo "renew-cert runs, but $ex.lab still shows the same certificate afterwards. The script must make a new key and request, get a certificate, install both and reload nginx."; exit 1
-    catchup:
-      - on: web
-        timeout: 120
-        run: |
-          # the expired site is the one whose certificate no longer passes -checkend
-          for s in {{a}} {{b}} {{c}}; do
-            sudo openssl x509 -in /etc/ssl/lab/$s.crt -noout -checkend 0 >/dev/null || n=$s
-          done
-          cat > renew-cert <<EOS
-          #!/bin/sh
-          export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-          set -e
-          d=/etc/ssl/lab
-          openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -keyout \$d/$n.key.new -subj "/CN=$n.lab" -out /tmp/$n.csr
-          curl -sSf --data-binary @/tmp/$n.csr http://ca/cgi-bin/sign > \$d/$n.crt.new
-          mv \$d/$n.key.new \$d/$n.key
-          mv \$d/$n.crt.new \$d/$n.crt
-          rm /tmp/$n.csr
-          rc-service nginx reload
-          EOS
-          sudo cp renew-cert /usr/local/bin/renew-cert
-          sudo chmod +x /usr/local/bin/renew-cert
-          sudo /usr/local/bin/renew-cert
-          sleep 3
-          # the same result as adding the line in "crontab -e"
-          { sudo crontab -l; echo "30 3 * * * /usr/local/bin/renew-cert"; } | sudo crontab -
-          sudo crontab -l
   - title: "Extra: send HTTP visitors to HTTPS"
     text: |
       A site should not answer in plain text when HTTPS is available. On **web**, change the settings
@@ -610,9 +548,3 @@ tasks:
         s=$(head -1 <<<"$h" | awk '{print $2}')
         case "$s" in 301) ;; 302|303|307|308) echo "http://{{good}}.lab/ redirects with status $s. Use 301, a permanent redirect."; exit 1;; *) echo "http://{{good}}.lab/ does not redirect yet (status: ${s:-none})."; exit 1;; esac
         grep -iq '^location: *https://{{good}}\.lab' <<<"$h" || { echo "The Location header does not point to https://{{good}}.lab/."; exit 1; }
-    catchup:
-      - on: web
-        run: |
-          sudo sed -i '/listen 80;/,/}/ s|^\( *\)root .*|\1return 301 https://$host$request_uri;|' /etc/nginx/http.d/{{good}}.conf
-          sudo rc-service nginx reload
-          sleep 3   # nginx takes a moment to use the new files

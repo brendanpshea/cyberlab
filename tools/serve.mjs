@@ -13,6 +13,8 @@ http.createServer((request, response) => {
   const url = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
   let file = path.join(site, url);
   if (file !== site && !file.startsWith(site + path.sep)) { response.writeHead(403).end(); return; }
+  // When the site is published, the answer keys are copied into it (.github/workflows/pages.yml).
+  if (/^\/solutions\/[\w-]+\.yaml$/.test(url)) file = path.join(site, "..", url);
   if (url.endsWith("/")) file = path.join(file, "index.html");
   fs.readFile(file, (error, data) => {
     if (error) { response.writeHead(404).end("Not found"); return; }

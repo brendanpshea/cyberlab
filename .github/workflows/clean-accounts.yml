@@ -1,0 +1,20 @@
+# Deletes accounts that nobody has used for 12 months, once a month. See docs/accounts.md.
+name: Delete unused accounts
+on:
+  schedule:
+    - cron: "23 9 4 * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  clean:
+    runs-on: ubuntu-latest
+    env:
+      FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+    steps:
+      - if: env.FIREBASE_SERVICE_ACCOUNT == ''
+        run: echo "::warning::Nothing was checked. Add the secret FIREBASE_SERVICE_ACCOUNT (docs/accounts.md)."
+      - if: env.FIREBASE_SERVICE_ACCOUNT != ''
+        uses: actions/checkout@v4
+      - if: env.FIREBASE_SERVICE_ACCOUNT != ''
+        run: node tools/clean-accounts.mjs --delete
