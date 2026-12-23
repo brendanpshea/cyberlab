@@ -7,6 +7,7 @@ import { createPacketViewer } from "./packet-viewer.js";
 import { createEditor } from "./editor.js";
 import { createBrowser } from "./browser.js";
 import { createPanel } from "./panel.js";
+import { commandBoxes } from "./commands.js";
 import { historyScript, makeReport, parseHistory } from "./report.js";
 import * as store from "./store.js";
 import * as transfer from "./transfer.js";
@@ -534,6 +535,10 @@ function runLab(app, lab, student, image, saved, early) {
   };
 
   app.replaceChildren(page);
+  commandBoxes(page.querySelector(".guide"), {
+    say,
+    focusTerminal: () => views.get(current).terminals.find((t) => !t.element.hidden)?.focus(),
+  });
   showProgress();
   showReady();
   show([...views.keys()][0]);

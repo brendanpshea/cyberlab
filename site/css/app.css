@@ -20,6 +20,9 @@ code { font: .9em var(--mono); background: #eaf0f0; padding: 1px 5px; border-rad
 pre { background: #eaf0f0; padding: 10px 12px; border-radius: 6px; overflow-x: auto; white-space: pre-wrap; }
 /* Long commands wrap, so the end of a line is never hidden in the narrow instructions panel. */
 pre code { padding: 0; background: none; overflow-wrap: anywhere; }
+/* A command with its Copy button */
+.command { position: relative; margin: 1em 0; } .command pre { margin: 0; padding-right: 68px; min-height: 42px; cursor: pointer; }
+.command .copy { position: absolute; top: 6px; right: 6px; padding: 2px 9px; font-size: 13px; }
 .markdown > :first-child { margin-top: 0; } .markdown > :last-child { margin-bottom: 0; }
 .markdown table { border-collapse: collapse; } .markdown :is(td, th) { border: 1px solid var(--rule); padding: 3px 8px; text-align: left; }
 .muted, .facts { color: var(--soft); font-size: 14px; }
@@ -144,7 +147,9 @@ summary { cursor: pointer; color: var(--link); }
 .pair { display: flex; gap: 1px; height: 100%; background: var(--line); }
 .work summary { color: var(--accent); }
 .terminal { flex: 1; min-width: 0; padding: 8px 4px 4px 10px; background: var(--bg); overflow: hidden; }
-.cover { position: absolute; inset: 0; display: grid; place-items: center; background: var(--bg); color: var(--muted); }
+/* Typing only works in the terminal that has the cursor. */
+.terminal { position: relative; } .terminal:not(:focus-within)::after { content: "Click here to type"; position: absolute; right: 14px; bottom: 10px; z-index: 5; padding: 3px 10px; border-radius: 6px; background: #222b35; color: var(--text); font-size: 13px; pointer-events: none; }
+.cover { z-index: 6; position: absolute; inset: 0; display: grid; place-items: center; background: var(--bg); color: var(--muted); }
 .terminal :is(.xterm, .xterm-viewport, .xterm-scrollable-element) { background-color: var(--bg) !important; }
 .editing { flex: none; height: 50%; min-height: 220px; border-bottom: 1px solid var(--line); overflow: hidden; }
 .editor { display: flex; flex-direction: column; height: 100%; margin: 0; }
