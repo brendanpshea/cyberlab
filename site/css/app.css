@@ -48,7 +48,8 @@ pre code { padding: 0; background: none; overflow-wrap: anywhere; }
 .hero { background: var(--bg); color: var(--text); background-image: radial-gradient(circle at 85% 0%, #1d3a36 0, transparent 55%), linear-gradient(#ffffff08 1px, transparent 1px), linear-gradient(90deg, #ffffff08 1px, transparent 1px); background-size: auto, 32px 32px, 32px 32px; }
 .hero .inner { max-width: 1080px; margin: 0 auto; padding: 56px 24px 64px; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .9fr); gap: 48px; align-items: center; }
 .hero, .coursehead { position: relative; } .signin { position: absolute; top: 14px; right: 24px; z-index: 1; max-width: 60vw; padding: 5px 12px; border: 1px solid var(--line); border-radius: 6px; background: #0f1419cc; color: var(--text); font-size: 14px; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .signin:hover { border-color: var(--accent); }
-.account { max-width: 640px; } .account h1 { margin: 20px 0 12px; } button.big { font-size: 16px; padding: 9px 18px; } input[readonly] { background: #eef2f3; }
+.account { max-width: 640px; } .account h1 { margin: 20px 0 12px; } .google { display: inline-flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; border: 1px solid #747775; border-radius: 4px; background: #fff; color: #1f1f1f; font: 500 14px/20px Roboto, Arial, sans-serif; letter-spacing: .25px; } .google:hover:not(:disabled) { background: #f8faff; border-color: #747775; } .googlelogo, .googlelogo svg { display: block; width: 20px; height: 20px; }
+button.big { font-size: 16px; padding: 9px 18px; } input[readonly] { background: #eef2f3; }
 .brand { margin: 0 0 18px; font: 600 15px var(--mono); color: var(--accent); }
 .brand::before { content: "> "; opacity: .6; }
 .hero h1 { font-size: clamp(28px, 4.2vw, 42px); letter-spacing: -.015em; color: #fff; text-wrap: balance; }
