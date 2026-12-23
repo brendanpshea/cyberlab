@@ -105,7 +105,7 @@ tasks:
 
       Each line has six fields separated by spaces:
 
-      ```
+      ```text
       WHAT  WHERE  TYPE  OPTIONS  DUMP  PASS
       UUID=1234-abcd  /mnt/other  ext4  defaults  0  2
       ```
@@ -117,7 +117,7 @@ tasks:
       - `0` means "no old-style dump backup". The last number is the order of file system checks at
         boot: `2` for everything except the root file system.
 
-      Edit the file with the **File editor** button (tick "Use sudo") and add your line at the end.
+      Edit the file with the **Edit file** button (tick "Use sudo") and add your line at the end.
       Then run `sudo mount -a`. It mounts everything listed in `fstab` that is not mounted yet, and
       it prints an error if a line is wrong. If the file system is still mounted from the last
       task, run `sudo umount /srv/{{name}}` first, so that `mount -a` really tests your line.

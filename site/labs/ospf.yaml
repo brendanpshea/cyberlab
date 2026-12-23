@@ -32,10 +32,10 @@ intro: |
 
   This lab has three routers joined in a triangle, and a PC behind the first one:
 
-  ```
+  ```text
                       r2
                      /  \
-   pc --- r1 -------      ------- r3 --- (network lan3)
+   pc --- r1 -------      ------- r3 --- lan3
               \_______________/
   ```
 
@@ -51,9 +51,10 @@ intro: |
   The PC uses r1 as its default route.
 
   **Your setup.** You are signed in as `student` and can use `sudo` without a password. Each machine
-  has the terminals Terminal 1 and Terminal 2. A word in CAPITALS in a command is a placeholder:
-  replace it with your own value. Change a file with the **File editor** button (tick **Use sudo** for
-  system files). `ip -br addr` lists the cards of a machine with their addresses, one per line.
+  has a tab, and **Second view** shows two terminals: two machines, or one machine twice. A word in
+  CAPITALS in a command is a placeholder: replace it with your own value. Change a file with the
+  **Edit file** button (tick **Use sudo** for system files). `ip -br addr` lists the cards of a
+  machine with their addresses, one per line.
 
   **The software.** The routers run **FRR**, a routing program. It runs as a service, and its command
   line is `vtysh` (for example `sudo vtysh -c 'show ip ospf neighbor'`). OSPF is slow to settle, as on
@@ -85,7 +86,7 @@ tasks:
 
       Use the router ID `{{n}}.0.0.1` for **r1**, and list all three of its networks (use `ip -br addr`
       to see them; each address ends in `/24`, so the network is the first three numbers and `.0/24`).
-      Both files are system files, so tick **Use sudo** in the File editor. Then run
+      Both files are system files, so tick **Use sudo** in the editor. Then run
       `sudo vtysh -c 'show ip ospf'`: the first lines show the router ID.
     hint: "`/etc/frr/frr.conf` on r1 has the lines `router ospf`, ` ospf router-id {{n}}.0.0.1` and one ` network ... area 0` line for each of `10.{{n}}.1.0/24`, `10.{{n}}.12.0/24` and `10.{{n}}.13.0/24`."
     check:

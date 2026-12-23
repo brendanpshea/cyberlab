@@ -109,7 +109,7 @@ intro: |
 
   **Your setup.** Open the **pc** tab. Windows commands print to the screen. Save the output with
   `COMMAND > FILE`, for example `ipconfig > myfile.txt`, which works in Windows too. To save text
-  that you type, use `echo TEXT > FILE`, or the **File editor** button (type the file name, click
+  that you type, use `echo TEXT > FILE`, or the **Edit file** button (type the file name, click
   **Open**, write, click **Save**). Files go in the home folder `/home/student`, which is where a
   new terminal starts. A word in CAPITALS in a command is a placeholder: replace it with your own
   value. `Ctrl+C` stops a running command.
@@ -135,8 +135,8 @@ tasks:
 
       The MAC may be written with dashes or colons, in capitals or small letters.
 
-      **Save your answer:** create `pc-info.txt` on **pc** with the four lines, using the **File
-      editor** or `echo` (use `>>` instead of `>` to add a line to a file).
+      **Save your answer:** create `pc-info.txt` on **pc** with the four lines, using the **Edit
+      file** button or `echo` (use `>>` instead of `>` to add a line to a file).
     hint: "`ipconfig /all` shows all four values. The address is **IPv4 Address**, the mask is **Subnet Mask**, the gateway is **Default Gateway** and the MAC is **Physical Address**. Do not copy the `(Preferred)` after the address."
     check:
       on: pc
@@ -159,7 +159,7 @@ tasks:
 
       1. Ping the gateway `192.168.{{a}}.1` and the server `172.16.{{b}}.{{s}}`. A good reply looks like:
 
-         ```
+         ```text
          Reply from 172.16.9.9: bytes=32 time=1ms TTL=63
          ```
       2. Look at **TTL** (time to live). The sender sets it to a start value (often 64, 128 or 255).

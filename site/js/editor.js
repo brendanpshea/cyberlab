@@ -15,9 +15,9 @@ export function createEditor(session, machine) {
   const saveButton = h("button.primary", { type: "button", disabled: true, onclick: () => save() }, "Save");
   // Back to the folder the open file is in, to choose another file.
   const closeButton = h("button", { type: "button", hidden: true, title: "Close this file and show its folder",
-    onclick: () => open(file.path.replace(/\/[^/]*$/, "") || "/") }, "Close file");
+    onclick: () => open(file.path.replace(/\/[^/]*$/, "") || "/") }, "Show folder");
   const status = h("span.note", { role: "status" });
-  const text = h("textarea", { spellcheck: false, wrap: "off", hidden: true, "aria-label": "File contents" });
+  const text = h("textarea", { spellcheck: false, wrap: "soft", hidden: true, "aria-label": "File contents" });
   const list = h("ul.entries", { hidden: true });
   const where = h("span.where");
 

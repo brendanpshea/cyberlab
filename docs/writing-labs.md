@@ -35,6 +35,7 @@ machines:                     # 1 to 4 machines, shown as tabs in this order
 
 hosts: false                  # optional: do not put the machines' names in /etc/hosts
 hubs: [lan]                   # optional: this network shows every frame to every machine
+traffic: true                 # optional: Network traffic gets its own button at the top (otherwise it is in the More menu)
 cables: true                  # optional: a Cables button lets the student unplug any network card
 browser: true                 # optional: a Web browser button (see "Web browser" below)
 # a machine may have  windows: true  for Windows-style network commands (see "Windows commands")
@@ -123,7 +124,7 @@ student reaches the Linux form with the full path, for example `/bin/ping`. The 
 `site/js/windows-tools.js`.
 
 **Web browser:** with `browser: true` the lab shows a **Web browser** button. It opens a small
-browser panel above the terminals, one per machine, for the machine whose tab is selected. Each
+browser beside the terminal, one per machine, for that terminal's machine. Each
 page is fetched with `curl` as `student` **inside that machine**, so the request is real lab
 traffic: it uses the machine's routes, DNS, hosts file and trusted certificates, and it shows up
 in Network traffic and in the server's log. The panel has an address bar, Back, Forward and Reload, a badge ("Not
@@ -147,12 +148,32 @@ Content-Security-Policy, CORS, SameSite) are not enforced. A page is cut after a
 There are no file uploads, frames inside
 pages, or HTTP sign-in boxes. Checks cannot see what the student did in the browser, except
 through what it leaves behind (the server's log, the cookie file), so keep asking for a command
-or a saved file where you need proof. Teach the button in the intro, as you would the File editor.
+or a saved file where you need proof. Teach the button in the intro, as you would **Edit file**.
 
 **Cables:** with `cables: true` the lab shows a **Cables** button with one box per network card.
 Unticking one cuts that card off the switch: the machine still thinks its link is up, as with a
 cable cut further along, so routing protocols notice only when their timers run out. Which cables
 are unplugged is kept with the student's progress.
+
+## The lab page
+
+Name the buttons as they are on the page. The code is `site/js/workspace.js`.
+
+- One terminal, with a tab for each machine above it. Each machine has its own colour.
+- **Second view** shows two terminals side by side, with a list above each to choose the machine.
+  With the same machine on both sides they are called **Terminal 1** and **Terminal 2**. Name
+  machines, not terminal numbers, when the two are different machines.
+- **Edit file** and **Web browser** open beside the terminal, for its machine. **Close editor**
+  brings back what was there.
+- The **More** menu has Network traffic, a restart for each machine, Export and Start over. Set
+  `traffic: true` when the lab text sends students to the traffic viewer.
+- Each command box has a **Copy** button. Nothing on the page types or runs a command.
+  Start a block with ```` ```text ```` when it is a drawing or what a program prints: no button then.
+- Windows up to 860 pixels wide (phones, or a laptop zoomed to 200%) show one part at a time, with
+  the tabs Instructions and Terminal. There is no Second view there: **Terminal 1** and
+  **Terminal 2** are buttons above the terminal.
+- A yellow dot marks a machine or terminal that is out of sight and still runs a program.
+- Keys: F6 and Shift+F6 go around the parts of the page, F8 goes to the next machine.
 
 ## What the directions must do
 
@@ -166,16 +187,16 @@ Networking and Security have not taken the Linux course.
   example that is not the answer (another file, another value). Explain each option you use. Leave
   the thinking (which value, which file, which rule) to the student.
 - **The first lab of each course has a "Before you start" part** in its intro: the terminal and its
-  prompt, the machine tabs and Terminal 1 / Terminal 2 / Both, `sudo`, the home folder, `cd`, `ls`,
-  `cat`, `echo TEXT > FILE` and `>>`, the File editor button, `Ctrl+C`, and placeholders. Later labs
+  prompt, that you click in it before typing, the machine tabs and **Second view**, `sudo`, the home folder, `cd`, `ls`,
+  `cat`, `echo TEXT > FILE` and `>>`, the **Edit file** button, `Ctrl+C`, and placeholders. Later labs
   give a one-clause reminder at first use.
-- **Editing files:** point to the File editor button (with "Use sudo" for system files). If you
+- **Editing files:** point to the **Edit file** button (with "Use sudo" for system files). If you
   mention `nano`, give its keys (`Ctrl+O` then Enter saves, `Ctrl+X` leaves). Never leave a student
   in `vi`: for cron, use `sudo EDITOR=nano crontab -e`.
 - **Define each technical term** in one plain sentence at first use in the course.
 - **Placeholders are in CAPITALS**, and never look like a value the student could take for their own.
 - **Lockout risks** (a firewall, turning off password logins): the task text itself says to test a
-  new login in Terminal 2 before closing the one that works.
+  new login from another machine (with **Second view**) while the one that works stays open.
 - **Say exactly** which machine, which folder, which file name, and the format of an answer file.
 - Use short, plain sentences. Many readers use English as a second language.
 - **Use layout, not dense paragraphs.** Start a task with one or two sentences that say what to
@@ -223,8 +244,8 @@ to avoid, and `tools/try-packages.mjs` has a working example of each.
 Images built after December 18 also have `podman` for real containers. It is slow to start and has
 no container network of its own, so read the Podman section of `docs/plan.md` before using it.
 
-Students can edit files in a terminal (`nano`, `vim`) or with the **File editor** button on the lab
-page, which opens a file on the current machine in a text box. It acts as `student` and has a
+Students can edit files in a terminal (`nano`, `vim`) or with the **Edit file** button on the lab
+page, which opens a file on that machine in a text box beside the terminal. It acts as `student` and has a
 "Use sudo" switch, so tasks about permissions still mean something. Write tasks so that either way
 works: say which file to change, not which editor to use.
 

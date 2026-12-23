@@ -68,14 +68,14 @@ intro: |
     outsider can do.
 
   **Warning:** Hardening can lock you out of your own server. When a task changes how you sign in,
-  keep Terminal 1 open on **server**, open Terminal 2 on **admin** and test the new login there. Close
-  the first one only when the test works.
+  keep the terminal on **server** open. Click **Second view**, choose **admin** on the other side and
+  test the new login there. Close the terminal on **server** only when the test works.
 
   **Before you start:**
 
   - You are signed in as `student` on both machines, and can use `sudo` (run one command as the
     administrator, `root`) without a password. The password of `student` is `student`.
-  - Edit files with the **File editor** button (tick **Use sudo** for system files), or with `nano`
+  - Edit files with the **Edit file** button (tick **Use sudo** for system files), or with `nano`
     (`Ctrl+O` then Enter saves, `Ctrl+X` leaves).
   - A word in CAPITALS in an example, such as `NAME`, is a placeholder: replace it with your own value.
   - Services restart in a few seconds and `ufw enable` can take up to 15. Wait for the prompt to come back.
@@ -90,7 +90,7 @@ tasks:
       setting is one line `name = value`, and a line that starts with `#` is a comment (ignored). For
       example, `minlen = 8` would make 8 the shortest password.
 
-      1. Open `/etc/security/pwquality.conf` with the **File editor** and **Use sudo**.
+      1. Open `/etc/security/pwquality.conf` with **Edit file** and **Use sudo**.
       2. Find the line for `minlen`, remove its `#` and set the new number. Or add a new line at the
          end.
       3. Save the file.
@@ -242,9 +242,9 @@ tasks:
       because administrators use `sudo`. Lock it with `sudo passwd -l root`: then no password works
       for `root`, and `sudo` still does. `sudo passwd -S root` shows `L` when it is locked.
 
-      **Warning:** a mistake can lock you out. Keep Terminal 1 on **server** open. In Terminal 2 on
-      **admin**, run `ssh student@10.0.0.10`: it must still sign in with your key. Close Terminal 1
-      only after that works.
+      **Warning:** a mistake can lock you out. Keep the terminal on **server** open. Click **Second
+      view**, choose **admin** on the other side and run `ssh student@10.0.0.10` there: it must still
+      sign in with your key. Close the terminal on **server** only after that works.
     questions:
       - ask: Why is it safer to refuse sign-in as `root` directly, even with a strong password?
         lines: 3
@@ -287,7 +287,8 @@ tasks:
         connection, `-v` prints the result and `-w3` waits at most 3 seconds.
 
       **Warning:** add the SSH rule before you run `sudo ufw enable`, or the firewall will cut your
-      own connection. Test from Terminal 2 on **admin** before you close Terminal 1.
+      own connection. Keep the terminal on **server** open, and use **Second view** to test from
+      **admin**, before you close the terminal on **server**.
     questions:
       - ask: Why is "deny everything, then allow what is needed" safer than "allow everything, then block bad ports"?
         lines: 3

@@ -2,6 +2,7 @@ title: DHCP and DNS
 course: Networking
 level: Intermediate
 minutes: 40
+traffic: true
 summary: Turn a Linux server into a DHCP and DNS server, hand out addresses and names, and reserve an address for one client.
 vars:
   n: { min: 20, max: 99 }
@@ -42,14 +43,15 @@ intro: |
 
   **Editing system files.** You are signed in as `student` and can use `sudo` without a password.
 
-  - With the **File editor** button: type the path of the file, click **Open**, change the text, tick
+  - With the **Edit file** button: type the path of the file, click **Open**, change the text, tick
     **Use sudo**, and click **Save**.
   - Or use `sudo nano FILE` in a terminal. In `nano`, Ctrl+O then Enter saves, and Ctrl+X leaves.
 
   `Ctrl+C` stops a running command. A word in CAPITALS in an example is a placeholder: replace it
   with your own value.
 
-  The **Network traffic** viewer shows the packets that machines send. Keep it open while you work.
+  The **Network traffic** button at the top of the page opens a viewer of the packets that machines
+  send. Keep it open while you work.
 tasks:
   - title: Run a DHCP server
     text: |
@@ -148,7 +150,7 @@ tasks:
       `/etc/resolv.conf`. Normally DHCP fills in this file, but on these clients that is switched off,
       so you set it yourself.
 
-      On **pc1**, edit `/etc/resolv.conf` (File editor with **Use sudo**, or `sudo nano`) and add this
+      On **pc1**, edit `/etc/resolv.conf` (**Edit file** with **Use sudo**, or `sudo nano`) and add this
       line, with the address of your DNS server. Leave the other lines as they are.
 
       ```

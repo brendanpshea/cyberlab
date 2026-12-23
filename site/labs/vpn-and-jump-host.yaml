@@ -50,9 +50,9 @@ intro: |
   across the internet, so the two private networks act as one.
 
   **Your setup.** You are signed in as `student` (password `student`) and can use `sudo` without a
-  password. Each machine has the terminals Terminal 1 and Terminal 2. A word in CAPITALS in a command is a
-  placeholder: replace it with your own value. Names of machines are not known to the network: use
-  addresses.
+  password. Each machine has a tab, and **Second view** shows two terminals: two machines, or one
+  machine twice. A word in CAPITALS in a command is a placeholder: replace it with your own value.
+  Names of machines are not known to the network: use addresses.
 tasks:
   - title: Reach the file server through the jump host
     text: |
@@ -72,7 +72,7 @@ tasks:
 
       **If ssh says** `channel 0: open failed: administratively prohibited`, the jump host refuses to
       pass connections on. A jump host must allow **TCP forwarding**. On **gwb**, open
-      `/etc/ssh/sshd_config` with the **File editor** (tick **Use sudo**), change the line
+      `/etc/ssh/sshd_config` with **Edit file** (tick **Use sudo**), change the line
       `AllowTcpForwarding no` to `AllowTcpForwarding yes`, save, and run `sudo rc-service sshd restart`.
       Your login stays open. Then try the `ssh -J` command again.
 
@@ -217,9 +217,9 @@ tasks:
     text: |
       `tcpdump` shows the packets that pass a network card. On **gwa**, run
       `sudo tcpdump -n -i eth1 udp` (`eth1` is the card on the internet, `udp` shows only UDP
-      packets, `-n` shows numbers, not names). At the same time, in Terminal 2 of **pca**, run
-      `ping -c 5 10.{{n}}.2.20`. The ping goes through the tunnel, so tcpdump shows something other
-      than ICMP packets. Stop tcpdump with `Ctrl+C`.
+      packets, `-n` shows numbers, not names). Click **Second view** and choose **pca** on the other
+      side. While tcpdump runs, run `ping -c 5 10.{{n}}.2.20` there. The ping goes through the
+      tunnel, so tcpdump shows something other than ICMP packets. Stop tcpdump with `Ctrl+C`.
     questions:
       - ask: Which UDP port do the tunnel packets use?
         answer: "{{wgport}}"

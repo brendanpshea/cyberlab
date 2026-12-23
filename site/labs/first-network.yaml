@@ -15,17 +15,17 @@ intro: |
   ## Before you start
 
   - A **terminal** is a window where you type commands. The line before the cursor is the
-    **prompt**. Type a command after it and press Enter.
-  - Each machine has a tab. Click a tab to use that machine. Each machine has two terminals:
-    **Terminal 1** and **Terminal 2**. **Both** shows them side by side. If one terminal is busy
-    with a running program, use the other one.
+    **prompt**. Click in the terminal (the black area) before you type. Press Enter after each command.
+  - Each machine has a tab. Click a tab to use that machine. **Second view** shows two terminals
+    side by side: choose a machine for each side, or the same machine twice. If one terminal is
+    busy with a running program, use the other one.
   - You are signed in as `student`. Put `sudo` before a command to run it as the administrator,
     for example `sudo ip link set eth0 up`. It needs no password.
   - Your **home folder** is `~`. `pwd` shows where you are. `ls` lists the files here. `cd NAME`
     goes into the folder NAME, and `cd` alone comes back home. `cat FILE` prints a file.
   - Save text in a file with `echo TEXT > FILE`. This replaces what the file had. `echo TEXT >> FILE`
     adds a line at the end instead. For example, `echo hi > a.txt` makes the file `a.txt`.
-  - The **File editor** button opens a file on the current machine. Type the path, click **Open**,
+  - The **Edit file** button opens the editor beside the terminal. Type the path, click **Open**,
     change the text, and click **Save**. Tick **Use sudo** for system files.
   - `Ctrl+C` stops a command that is still running.
   - A word in CAPITALS in an example, such as `FILE` or `NAME`, is a placeholder. Replace it with
@@ -76,8 +76,8 @@ tasks:
       3. `echo hello > index.html` makes the file `index.html` with the word `hello` in it.
       4. `httpd -f -v -p 8080` starts a small web server for the current folder. `-p 8080` sets the
          port, `-v` prints a line for each visitor, and `-f` keeps it running in the terminal. The
-         terminal stays busy. That is correct, so leave it running. If you need the server again, use
-         Terminal 2.
+         terminal stays busy. That is correct, so leave it running. If you need the server again, click
+         **Second view**, choose **server** on both sides and use Terminal 2.
 
       Then click the **client** tab and run `curl http://10.0.0.10:8080/`. `curl` fetches a web page and
       prints it. The address has the form `http://ADDRESS:PORT/`. You should see `hello`.

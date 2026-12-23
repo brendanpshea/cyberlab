@@ -105,9 +105,9 @@ intro: |
   without the owner's permission is illegal, even as "only a test".
 
   **Before you start:** you are signed in as `student` on every machine, with passwordless `sudo`.
-  As in earlier Security labs, `curl` fetches a web address from the command line, and the **File
-  editor** button opens a file in a text box (tick **Use sudo** to edit `/srv/app`, which belongs
-  to root). The **Web browser** button opens a small browser for the machine whose tab is selected;
+  As in earlier Security labs, `curl` fetches a web address from the command line, and the **Edit
+  file** button opens a file in a text box (tick **Use sudo** to edit `/srv/app`, which belongs
+  to root). The **Web browser** button above a terminal opens a small browser for its machine;
   it runs as `student` on that machine, so it is "that machine's browser". Visiting a page there
   also works with forms: type a name and password and click **Sign in**.
 
@@ -117,7 +117,7 @@ tasks:
     text: |
       Sign in as yourself two ways, and look at the cookie the server sends.
 
-      1. On **client**, open the **Web browser** button, go to
+      1. On **client**, click the **Web browser** button, go to
          `http://10.0.0.10:{{port}}/login.php`, and sign in with name `{{user}}` and password
          `{{pw}}`. You should land on `members.php` and see your note.
       2. On **client**, do the same with `curl`, keeping the cookie in a **cookie jar** (a file
@@ -224,7 +224,7 @@ tasks:
       name.
 
       The site already has an empty `sessions` table in `/srv/app/app.db`, with three
-      columns: `sid`, `user` and `created` (the time of the sign-in, as a number). Edit `/srv/app/login.php` and `/srv/app/members.php` on **web** (File editor, with
+      columns: `sid`, `user` and `created` (the time of the sign-in, as a number). Edit `/srv/app/login.php` and `/srv/app/members.php` on **web** (**Edit file**, with
       "Use sudo") so that:
 
       - On a successful sign-in, `login.php` makes a random ID with `bin2hex(random_bytes(16))`

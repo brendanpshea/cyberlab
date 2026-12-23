@@ -450,6 +450,7 @@ machines:
         i=$((i+1)); [ $i -lt 50 ] || { echo "The pump did not start."; cat /var/log/pump.err; exit 1; }
         sleep 0.2
       done
+screens: Pump screens
 panel:
   - on: pump
     title: Infusion pump, bed {{bed}}
@@ -478,9 +479,9 @@ intro: |
   - **pumpserver**, `10.20.0.10`: the pump server, on the hospital network.
   - **officepc**, `10.20.0.50`: an office computer, on the hospital network.
 
-  The **Devices** button shows and hides the two screens above the terminals: the pump at the
-  bedside, and the monitoring screen of the pump server. Tick **Sound for alarms** to hear the
-  pump's alarm.
+  Two screens are above the terminals: the pump at the bedside, and the monitoring screen of the
+  pump server. **Hide screens** folds them away and **Show screens** brings them back. Tick
+  **Sound for alarms** to hear the pump's alarm.
 
   ## Words you will need
 
@@ -521,16 +522,16 @@ intro: |
 
   - A **terminal** is a window where you type commands. The line before the cursor is the
     **prompt**. Type a command after it and press Enter.
-  - Each machine has a tab. Click a tab to use that machine. Each machine has two terminals:
-    **Terminal 1** and **Terminal 2**. **Both** shows them side by side. If one terminal is busy
-    with a running program, use the other one.
+  - Each machine has a tab. Click a tab to use that machine. **Second view** shows two terminals
+    side by side: choose a machine for each side, or the same machine twice. If one terminal is
+    busy with a running program, use the other one.
   - You are signed in as `student`. Put `sudo` before a command to run it as the administrator,
     for example `sudo nft list ruleset`. It needs no password.
   - Your **home folder** is `~`. `pwd` shows where you are. `ls` lists the files here. `cd NAME`
     goes into the folder NAME, and `cd` alone comes back home. `cat FILE` prints a file.
   - Save the output of a command in a file with `COMMAND > FILE`. Save text with
     `echo TEXT > FILE`. `>` replaces what the file had, and `>>` adds at the end.
-  - The **File editor** button opens a file on the current machine. Type the path, click **Open**,
+  - The **Edit file** button opens the editor beside the terminal. Type the path, click **Open**,
     change the text, and click **Save**. Tick **Use sudo** for system files.
   - `Ctrl+C` stops a command that is still running.
   - A word in CAPITALS in an example, such as `FILE` or `ADDRESS`, is a placeholder. Replace it
@@ -564,7 +565,7 @@ tasks:
 
       One line looks like this example (shortened):
 
-      ```
+      ```text
       10:15:02.123456 IP 192.168.5.10.40112 > 192.168.8.20.8080: Flags [S], seq 1, length 0
       ```
 
@@ -599,7 +600,7 @@ tasks:
   - title: See the danger
     text: |
       Show that an ordinary office computer can change the pump's rate. Work on **officepc**, and
-      keep the Devices panel open.
+      keep the pump screens open.
 
       **Telnet** is an old way to type commands on another machine. It has no encryption. The
       command is `telnet` and the address, for example `telnet 192.168.5.10`.
@@ -659,7 +660,7 @@ tasks:
 
       1. On **gateway**, start `tcpdump` for the pump, and hide port 2575, the port of the
          readings. Leave it running. The screen stays quiet.
-      2. In the Devices panel, press **Block the line (test)** on the pump. This is a safe test
+      2. On the pump screens, press **Block the line (test)** on the pump. This is a safe test
          of the alarm. Watch both screens and `tcpdump`.
       3. Press **Clear and restart**.
       4. On **pumpserver**, send a new drug library to the pump with `library-push 2026.2`. This
@@ -747,7 +748,7 @@ tasks:
       Do this:
 
       1. Make `~/before.nft` as shown above.
-      2. Write your own rules in `~/pump.nft` (use the File editor).
+      2. Write your own rules in `~/pump.nft` (with **Edit file**).
       3. Load them with `sudo nft -f ~/pump.nft`.
       4. Watch both screens for 20 seconds. The monitoring screen must keep receiving readings. If
          it shows a problem, load `~/before.nft` as shown above, and correct your file.
@@ -770,7 +771,7 @@ tasks:
       You need the `ct state` line and accept rules for three connections. Two are opened by the
       pump and go to the pump server. One is opened by the pump server and goes to the pump. Use
       the port numbers from your notes. After a change, load the file and copy it again.
-      If you saved `~/before.nft` too late, open it in the File editor. In the `forward` chain,
+      If you saved `~/before.nft` too late, open it with **Edit file**. In the `forward` chain,
       change `drop` to `accept` and delete the accept lines.
     points: 4
     check:
@@ -816,7 +817,7 @@ tasks:
       attack no longer works. Go through this list in this order:
 
       1. On **pumpserver**, run `library-push 2026.3`. It must report success.
-      2. In the Devices panel, press **Block the line (test)**. The alarm must reach the
+      2. On the pump screens, press **Block the line (test)**. The alarm must reach the
          monitoring screen.
       3. Press **Clear and restart**. The pump must infuse again at 125 mL/h.
       4. On **officepc**, try `telnet` to the pump. It must get no answer. After a few seconds,

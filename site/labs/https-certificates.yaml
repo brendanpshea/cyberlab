@@ -191,7 +191,7 @@ intro: |
 
   The sites are `{{good}}.lab`, `{{a}}.lab`, `{{b}}.lab` and `{{c}}.lab`. On **client** the names
   already point to **web**. You are signed in as `student` everywhere and can use `sudo`. Each machine
-  has the terminals Terminal 1 and Terminal 2.
+  has a tab, and **Second view** shows two terminals: two machines, or one machine twice.
 
   **Warning:** never turn off certificate checks (`curl -k`) to "fix" a problem: that removes the
   whole point of HTTPS.
@@ -199,10 +199,10 @@ intro: |
   Reminders:
 
   - Save text in a file with `echo TEXT > FILE` (`>>` adds a line at the end).
-  - To edit a file, click the **File editor** button, type the path, click **Open**, change the text
+  - To edit a file, click the **Edit file** button, type the path, click **Open**, change the text
     and click **Save** (tick **Use sudo** for system files).
   - A word in CAPITALS in an example is a placeholder: replace it with your own value.
-  - The **Web browser** button opens a small browser that runs on the machine whose tab is selected.
+  - The **Web browser** button above a terminal opens a small browser that runs on its machine.
     Type an address such as `https://{{good}}.lab/` and press Enter. It shows what a person would
     see: the page, a "Not secure" or "Secure" badge, or a certificate warning. Click the badge to
     read the certificate. The tasks are checked from your `curl` and `openssl` work, so use the
@@ -307,7 +307,7 @@ tasks:
       prints the certificate. Look at the lines *Issuer*, *Not Before*, *Not After* and
       *X509v3 Subject Alternative Name*. The Subject Alternative Name lists two names: one is
       `{{good}}.lab` itself, and the other is the extra name. Count the days from *Not Before* to *Not After*.
-      Then save the three lines with the **File editor** button (path `certinfo.txt`), or with `echo`.
+      Then save the three lines with the **Edit file** button (path `certinfo.txt`), or with `echo`.
     points: 2
     check:
       on: client
@@ -345,7 +345,7 @@ tasks:
       example.lab name
       ```
 
-      Use the File editor (path `diagnosis.txt`), or add the lines one by one with
+      Use **Edit file** (path `diagnosis.txt`), or add the lines one by one with
       `echo "SITE WORD" >> diagnosis.txt`.
     hint: |
       Run `curl https://{{a}}.lab/`, then the same for `{{b}}.lab` and `{{c}}.lab`, and match each message
@@ -466,7 +466,7 @@ tasks:
         sudo /usr/local/bin/renew-cert
         ```
 
-        First create the file with the **File editor** (path `renew-cert` in your home folder). Then
+        First create the file with **Edit file** (path `renew-cert` in your home folder). Then
         the first command installs it, the second makes it executable (runnable), and the third runs
         it.
       - **cron** is the service that runs commands on a schedule. The **crontab** is its list. Each
@@ -527,7 +527,7 @@ tasks:
       status 301) to the same address starting with `https://`. A redirect tells the browser "go to
       this other address".
 
-      1. Open `/etc/nginx/http.d/{{good}}.conf` with the **File editor** (tick **Use sudo**). A
+      1. Open `/etc/nginx/http.d/{{good}}.conf` with **Edit file** (tick **Use sudo**). A
          `server { ... }` block is the settings of one site. The first block has `listen 80;` (plain
          HTTP).
       2. In that block, the `root` line says where the page files are. Replace it with a `return`

@@ -2,6 +2,7 @@ title: Follow one web request through the layers
 course: Networking
 level: Beginner
 minutes: 35
+traffic: true
 summary: Make one web request and find, layer by layer, what really went over the wire.
 vars:
   c: { min: 20, max: 99 }
@@ -59,8 +60,8 @@ intro: |
   | **Transport** | **Ports**: numbers that say which program gets the data. Also the TCP handshake |
   | **Application** | **DNS**: turns a name into an IP address. **HTTP**: the web request itself |
 
-  **The Network traffic viewer.** It is on this page and shows every frame (one message on the
-  wire) that the machines send.
+  **The Network traffic viewer.** Open it with the **Network traffic** button at the top of the
+  page. It shows every frame (one message on the wire) that the machines send.
 
   - Click a packet to see its layers one by one.
   - The filter box understands words such as `arp`, `dns`, `tcp`, `http`, and also `ip:10.0.0.5`
@@ -75,8 +76,8 @@ intro: |
 
   - `-i eth0` means "listen on the card eth0".
   - `-n` means "show numbers, not names".
-  - Stop it with `Ctrl+C`. It keeps running, so start it in Terminal 2 and make your request in
-    Terminal 1.
+  - Stop it with `Ctrl+C`. It keeps running, so click **Second view**, choose **client** on both
+    sides, start it in Terminal 2 and make your request in Terminal 1.
 
   **Your setup.** You are signed in as `student` on both machines and can use `sudo` without a
   password.
@@ -89,7 +90,7 @@ intro: |
   echo TEXT > ~/answers/FILE.txt
   ```
 
-  Or open the file with the **File editor** button.
+  Or open the file with the **Edit file** button.
 tasks:
   - title: Make one web request
     text: |

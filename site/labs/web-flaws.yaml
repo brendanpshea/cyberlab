@@ -59,13 +59,13 @@ intro: |
   **Before you start:**
 
   - You are signed in as `student` on every machine and can use `sudo` without a password.
-  - Each machine has a tab and two terminals, **Terminal 1** and **Terminal 2**.
-  - To save text in a file, use `echo TEXT > FILE` or the **File editor** button. On **web**, the
-    site is in `/srv/app` and belongs to root, so switch on "Use sudo" in the File editor to edit it.
+  - Each machine has a tab. **Second view** shows two terminals: two machines, or one machine twice.
+  - To save text in a file, use `echo TEXT > FILE` or the **Edit file** button. On **web**, the
+    site is in `/srv/app` and belongs to root, so switch on "Use sudo" in the editor to edit it.
   - A word in CAPITALS in an example is a placeholder: replace it with your own value.
   - `curl` is a program that fetches a web address and prints the answer. The PHP server reads the
     files again on every request, so a saved change takes effect at once.
-  - The **Web browser** button opens a small browser that runs on the machine whose tab is selected.
+  - The **Web browser** button above a terminal opens a small browser that runs on its machine.
     On **attacker**, type an address such as `http://10.0.0.10:{{port}}/index.php?name=guest` and
     press Enter to see the page as a visitor would. You can type an attack straight into the
     address; the browser encodes spaces and quotes for you. The tasks still ask for `curl` commands

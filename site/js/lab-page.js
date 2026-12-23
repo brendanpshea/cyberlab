@@ -2,11 +2,7 @@ import { h, markdown } from "./dom.js";
 import { isMultiple, matchProgress, prepareLab } from "./lab.js";
 import { Session } from "./session.js";
 import { browserVm, loadImage, TOO_OLD } from "./browser-vm.js";
-import { createTerminal, PORTS } from "./terminals.js";
-import { createPacketViewer } from "./packet-viewer.js";
-import { createEditor } from "./editor.js";
-import { createBrowser } from "./browser.js";
-import { createPanel } from "./panel.js";
+import { createWorkspace } from "./workspace.js";
 import { commandBoxes } from "./commands.js";
 import { historyScript, makeReport, parseHistory } from "./report.js";
 import * as store from "./store.js";
@@ -186,150 +182,20 @@ function runLab(app, lab, student, image, saved, early) {
     if (!lasting) statusTimer = setTimeout(() => { status.textContent = ""; }, 6000);
   };
 
-  // --- machines
-  const panes = h("div.panes");
-  const tabs = h("div.tabs", { role: "tablist", "aria-label": "Machines" });
-  const layouts = h("div.layouts", { role: "group", "aria-label": "Terminals shown" });
-  const views = new Map();
-  let current;
-
-  for (const machine of session.machines.values()) {
-    if (!machine.terminal) continue; // a device: students see it in the panel only
-    const terminals = PORTS.map((port) => createTerminal(session, machine.name, port));
-    const cover = h("div.cover", { role: "status" }, "Starting…");
-    const pane = h("div.pane", { hidden: true }, h("div.pair", {}, terminals.map((t) => t.element)), cover);
-    const tab = h("button.tab", { role: "tab", onclick: () => show(machine.name) }, h("span.dot"), machine.label);
-    views.set(machine.name, { terminals, pane, tab, cover, layout: "1" });
-    tab.onkeydown = (event) => {
-      if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-      const all = [...tabs.children], next = all[(all.indexOf(tab) + (event.key === "ArrowLeft" ? -1 : 1) + all.length) % all.length];
-      show([...views.keys()][all.indexOf(next)], false);
-      next.focus();
-    };
-    tabs.append(tab);
-    panes.append(pane);
-  }
-  const layoutButtons = [["1", "Terminal 1"], ["2", "Terminal 2"], ["both", "Both"]].map(([value, label]) =>
-    h("button", { value, onclick: () => { views.get(current).layout = value; show(current); } }, label));
-  layouts.append(...layoutButtons);
-
-  // focus: put the cursor in the machine's terminal
-  function show(name, focus = true) {
-    current = name;
-    for (const [other, v] of views) {
-      v.pane.hidden = other !== name;
-      v.tab.setAttribute("aria-selected", other === name);
-    }
-    const view = views.get(name);
-    if (!editorElement.hidden) showEditor();
-    if (!browserElement.hidden) showBrowser();
-    for (const b of layoutButtons) b.setAttribute("aria-pressed", b.value === view.layout);
-    view.terminals.forEach((t, i) => { t.element.hidden = view.layout !== "both" && view.layout !== String(i + 1); });
-    requestAnimationFrame(() => {
-      const visible = view.terminals.filter((t) => !t.element.hidden);
-      visible.forEach((t) => t.fit());
-      if (focus) visible[0].focus();
-    });
-  }
-
-  session.addEventListener("terminal", ({ detail }) => views.get(detail.machine)?.terminals[PORTS.indexOf(detail.port)].write(detail.data));
-  const showStatus = (detail) => {
-    const view = views.get(detail.machine);
-    if (!view) return showReady();
-    view.tab.dataset.status = detail.status;
-    showReady();
-    view.cover.textContent = { configuring: "Setting up the lab…", restarting: "Restarting…", off: "This machine is turned off. Choose Restart machine to turn it on.", failed: "This machine stopped working. Choose Start over to try again." }[detail.status] ?? "Starting…";
-    view.cover.hidden = detail.status === "ready";
-    if (detail.status !== "ready") return;
-    if (saved && !view.resumed) view.terminals.forEach((t) => t.write("\x1b[2mYour saved machine is running again. Press Enter.\x1b[0m\r\n"));
-    view.resumed = true;
-    // Do not take the cursor away from someone who is reading or typing an answer.
-    if (detail.machine === current) show(current, [document.body, null].includes(document.activeElement));
-  };
-  session.addEventListener("status", ({ detail }) => showStatus(detail));
   const showProblem = (detail) => {
     console.error(detail);
     problems.hidden = false;
     problems.append(h("p", {}, `${detail.machine}: ${detail.message}`));
   };
+  session.addEventListener("status", ({ detail }) => { workspace.showStatus(detail.machine); showReady(); });
   session.addEventListener("problem", ({ detail }) => showProblem(detail));
 
   session.addEventListener("download-failed", () => say("Part of a machine could not be downloaded, so it may be stuck. Trying again… Check your internet connection."));
 
-  // --- file editor: one for each machine, made when first used
-  const editorElement = h("div.editing", { hidden: true });
-  function showEditor() {
-    const view = views.get(current);
-    view.editor ??= createEditor(session, current);
-    editorElement.replaceChildren(view.editor.element);
-    view.editor.show();
-  }
-  const editorButton = h("button", {
-    onclick: () => {
-      editorElement.hidden = !editorElement.hidden;
-      editorButton.setAttribute("aria-pressed", !editorElement.hidden);
-      if (editorElement.hidden) show(current); else showEditor();
-    },
-  }, "File editor");
-  editorButton.setAttribute("aria-pressed", false);
-
-  // --- web browser: labs with "browser: true" get a window that shows pages as a user of the
-  // current machine would see them. One for each machine, made when first used.
-  const browserElement = h("div.browsing", { hidden: true });
-  function showBrowser() {
-    const view = views.get(current);
-    view.browser ??= createBrowser(session, current);
-    browserElement.replaceChildren(view.browser.element);
-    view.browser.show();
-  }
-  const browserButton = lab.browser && h("button", {
-    onclick: () => {
-      browserElement.hidden = !browserElement.hidden;
-      browserButton.setAttribute("aria-pressed", !browserElement.hidden);
-      if (browserElement.hidden) show(current); else showBrowser();
-    },
-  }, "Web browser");
-  if (browserButton) browserButton.setAttribute("aria-pressed", false);
-
-  // --- devices: labs with a "panel" show the screens of their devices
-  const panel = lab.panel && createPanel(session, lab.panel);
-  const panelButton = panel && h("button", {
-    onclick: () => {
-      panel.element.hidden = !panel.element.hidden;
-      panelButton.setAttribute("aria-pressed", !panel.element.hidden);
-      show(current);
-    },
-  }, "Devices");
-  if (panelButton) panelButton.setAttribute("aria-pressed", true);
-
-  // --- network traffic
-  const trafficElement = h("div.traffic", { hidden: true });
-  const viewerElement = h("div");
-  trafficElement.append(viewerElement);
-  const viewer = createPacketViewer(viewerElement);
-  viewer.setNetworks(lab.networks);
-  viewer.hide();
-  session.switch.tap((event) => viewer.add(event));
-  const trafficButton = h("button", {
-    onclick: () => {
-      trafficElement.hidden = !trafficElement.hidden;
-      trafficButton.setAttribute("aria-pressed", !trafficElement.hidden);
-      trafficElement.hidden ? viewer.hide() : viewer.show();
-    },
-  }, "Network traffic");
-  trafficButton.setAttribute("aria-pressed", false);
-
   // --- cables: labs with "cables: true" let the student unplug a machine's network card
   progress.links ??= {};
-  const cablesElement = h("div.cables", { hidden: true, role: "group", "aria-label": "Cables" });
-  const cablesButton = lab.cables && h("button", {
-    onclick: () => {
-      cablesElement.hidden = !cablesElement.hidden;
-      cablesButton.setAttribute("aria-pressed", !cablesElement.hidden);
-    },
-  }, "Cables");
+  const cablesElement = lab.cables ? h("div.cables", { hidden: true, role: "group", "aria-label": "Cables" }) : null;
   if (lab.cables) {
-    cablesButton.setAttribute("aria-pressed", false);
     cablesElement.append(h("span.muted", {}, "Untick a card to unplug its cable. The machine is not told; traffic just stops."),
       ...lab.machines.flatMap((m) => m.nics.map((n) => {
         const box = h("input", {
@@ -497,11 +363,6 @@ function runLab(app, lab, student, image, saved, early) {
     await store.clearMachines(lab.id, student);
     location.reload();
   }
-  async function powerCycle() {
-    if (!confirm(`Turn ${current} off and on again?`)) return;
-    await session.restart(current);
-  }
-
   const divider = h("div.divider", { role: "separator", tabIndex: 0, "aria-orientation": "vertical", "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": 30, "aria-label": "Width of the instructions. Left and Right arrow keys change it." });
   divider.onkeydown = (event) => {
     if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
@@ -510,23 +371,30 @@ function runLab(app, lab, student, image, saved, early) {
     const width = Math.min(Math.max(now, 260), innerWidth - 400);
     page.style.setProperty("--guide", `${width}px`);
     divider.setAttribute("aria-valuenow", Math.round(width / innerWidth * 100));
-    for (const t of views.get(current).terminals) t.fit();
+    workspace.fit();
   };
   const saveButton = h("button", { onclick: save }, "Save");
-  const exportButton = h("button", { onclick: exportLab, title: "Save to a file, to continue on another computer" }, "Export");
+  const exportButton = h("button", { onclick: exportLab, title: "Save to a file, to continue on another computer" }, "Export to a file");
   const reportButton = h("button.primary", { onclick: report }, "Download report");
-  const page = h("main.lab", {},
+  const startOverButton = h("button", { onclick: startOver }, "Start over");
+  const guide = h("section.guide", { "aria-label": "Instructions" }, problems, markdown(lab.intro),
+    h("details.map", {}, h("summary", {}, "Machines and addresses at the start"),
+      h("table", {}, lab.machines.flatMap((m) => m.nics.map((n) =>
+        h("tr", {}, h("th", {}, m.label), h("td", {}, n.name), h("td", {}, n.address === "none" ? "no address" : n.address), lab.networks.length > 1 && h("td", {}, n.network)))))),
+    h("h2.sr", {}, "Tasks"), h("ol.tasks", {}, cards.map((c) => c.card)));
+  const page = h("main.lab");
+  const workspace = createWorkspace(session, lab, {
+    page, guide, cables: cablesElement, resumed: !!saved, say,
+    buttons: { save: saveButton, report: reportButton, others: [exportButton, startOverButton] },
+  });
+  const tools = workspace.buttons;
+  // Small windows keep Save and Download report in the More menu; the page puts them back when it grows.
+  const own = h("div.own", {}, saveButton, reportButton);
+  matchMedia("(max-width: 860px)").addEventListener("change", ({ matches }) => { if (!matches) own.append(saveButton, reportButton); });
+  page.append(
     h("header.bar", {}, h("a", { href: "./" }, "CyberLab"), h("h1", {}, lab.title), score, status, h("span.space"),
-      saveButton, exportButton, h("button", { onclick: startOver }, "Start over"), reportButton),
-    h("section.guide", { "aria-label": "Instructions" }, problems, markdown(lab.intro),
-      h("details.map", {}, h("summary", {}, "Machines and addresses at the start"),
-        h("table", {}, lab.machines.flatMap((m) => m.nics.map((n) =>
-          h("tr", {}, h("th", {}, m.label), h("td", {}, n.name), h("td", {}, n.address === "none" ? "no address" : n.address), lab.networks.length > 1 && h("td", {}, n.network)))))),
-      h("h2.sr", {}, "Tasks"), h("ol.tasks", {}, cards.map((c) => c.card))),
-    divider,
-    h("section.work", { "aria-label": "Machines" },
-      h("div.workbar", {}, tabs, h("span.space"), layouts, panelButton, editorButton, browserButton, cablesButton, trafficButton, h("button", { onclick: powerCycle }, "Restart machine")),
-      panel?.element, cablesElement, editorElement, browserElement, panes, trafficElement));
+      h("div.views", {}, tools.second, tools.traffic, tools.cables), tools.more, h("div.views", {}, tools.guide), own),
+    workspace.partTabs, guide, divider, workspace.element);
 
   divider.onpointerdown = (event) => {
     divider.setPointerCapture(event.pointerId);
@@ -535,17 +403,13 @@ function runLab(app, lab, student, image, saved, early) {
   };
 
   app.replaceChildren(page);
-  commandBoxes(page.querySelector(".guide"), {
-    say,
-    focusTerminal: () => views.get(current).terminals.find((t) => !t.element.hidden)?.focus(),
-  });
+  commandBoxes(guide, { say, focusTerminal: workspace.focusTerminal });
   showProgress();
   showReady();
-  show([...views.keys()][0]);
-  panel?.start();
+  workspace.start();
   if (early) {
     // What happened before this page listened
-    for (const m of session.machines.values()) showStatus({ machine: m.name, status: m.status });
+    for (const m of session.machines.values()) workspace.showStatus(m.name);
     session.problems.forEach(showProblem);
     early.use();
   } else session.start({ resumed: !!saved });

@@ -1,5 +1,5 @@
 // The command boxes in the instructions. Beginners click them and expect something to happen, so
-// each box has a Copy button, and a click on a command puts the cursor back in the terminal. A
+// each box has a Copy button, and a click on a command puts the cursor back where the student types. A
 // command is never typed or run for the student.
 import { h } from "./dom.js";
 
@@ -8,6 +8,7 @@ export let copied = "";
 
 export function commandBoxes(guide, { focusTerminal, say }) {
   for (const box of guide.querySelectorAll(".markdown pre")) {
+    if (box.querySelector(".language-text")) continue; // a drawing, or what a program prints
     const button = h("button.copy", {
       type: "button", title: "Copy this text",
       onclick: async () => {
@@ -16,7 +17,7 @@ export function commandBoxes(guide, { focusTerminal, say }) {
           await navigator.clipboard.writeText(text);
           copied = text;
           button.textContent = "Copied";
-          say("Copied. Paste it in the terminal with Ctrl+V, then press Enter.");
+          say(matchMedia("(pointer: coarse)").matches ? "Copied. Press Paste under the terminal." : "Copied. Paste it with Ctrl+V.");
           setTimeout(() => { button.textContent = "Copy"; }, 2000);
         } catch {
           say("The browser did not allow copying. Select the text and copy it yourself.");

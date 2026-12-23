@@ -70,7 +70,7 @@ intro: |
 
   - You are signed in as `student` and can use `sudo` (run one command as the administrator,
     `root`) without a password. Changing services needs `sudo`.
-  - Edit files with the **File editor** button (tick **Use sudo** for system files), or with `nano`
+  - Edit files with the **Edit file** button (tick **Use sudo** for system files), or with `nano`
     (`Ctrl+O` then Enter saves, `Ctrl+X` leaves).
   - A word in CAPITALS in an example, such as `NAME`, is a placeholder: replace it with your own value.
   - `sudo systemctl daemon-reload` can take a few seconds. Wait for the prompt to come back.
@@ -125,7 +125,7 @@ tasks:
       unit called `{{mine}}.service` that runs it. Start it, make it start at boot, and make
       systemd start it again if it ever stops with an error.
 
-      Create the file `/etc/systemd/system/{{mine}}.service` with the **File editor** (**Use sudo**).
+      Create the file `/etc/systemd/system/{{mine}}.service` with **Edit file** (**Use sudo**).
       This example is for another program, `/usr/local/bin/other.sh`:
 
       ```

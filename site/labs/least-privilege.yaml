@@ -92,7 +92,7 @@ intro: |
   - You are signed in as `student` on both machines and can use `sudo` without a password. On
     **server**, work as `student` with `sudo`.
   - The password of `student` on both machines is `student`.
-  - Save text in a file with `echo TEXT > FILE` or the **File editor** button (tick **Use sudo**
+  - Save text in a file with `echo TEXT > FILE` or the **Edit file** button (tick **Use sudo**
     for system files).
   - A word in CAPITALS in an example is a placeholder that you replace with your own value.
   - To edit in a terminal you can use `nano`: `Ctrl+O` then Enter saves, `Ctrl+X` leaves.
@@ -283,15 +283,16 @@ tasks:
 
       The settings are in `/etc/ssh/sshd_config` on **server**:
 
-      1. Open it with the **File editor** (tick **Use sudo**).
+      1. Open it with **Edit file** (tick **Use sudo**).
       2. Find the line `#PasswordAuthentication yes`.
       3. Remove the `#` (it makes the line a comment) and change `yes` to `no`.
       4. Save the file.
       5. Run `sudo rc-service sshd restart`. The SSH server reads its settings only when it starts.
 
-      **Careful: a mistake can lock you out.** Keep Terminal 1 on **server** open. Open Terminal 2
-      on **laptop** and run `ssh student@10.0.0.10`. It must log in without asking for a password. If
-      it does not, fix the file in Terminal 1. Close Terminal 1 only after the test works.
+      **Careful: a mistake can lock you out.** Keep the terminal on **server** open. Click **Second
+      view**, choose **laptop** on the other side and run `ssh student@10.0.0.10` there. It must log in
+      without asking for a password. If it does not, fix the file in the terminal on **server**. Close
+      the terminal on **server** only after the test works.
     hint: |
       With `nano`: `sudo nano /etc/ssh/sshd_config`. If you cannot find the line, add
       `PasswordAuthentication no` at the end of the file. Check with

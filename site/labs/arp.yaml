@@ -2,6 +2,7 @@ title: "ARP: local and remote addresses"
 course: Networking
 level: Intermediate
 minutes: 35
+traffic: true
 summary: Watch ARP find hardware addresses on the local network, see why remote traffic goes to the router's MAC, and fix a machine with a wrong mask.
 vars:
   c: { min: 10, max: 59 }
@@ -57,7 +58,7 @@ intro: |
 
   **Tools for watching ARP**
 
-  - The **Network traffic** viewer shows ARP requests and replies.
+  - The **Network traffic** button at the top of the page opens a viewer of ARP requests and replies.
   - `tcpdump -n arp` in a terminal shows the same packets.
   - `ip neigh` shows the table of MAC addresses that the machine has learned (the ARP table).
 
@@ -67,7 +68,7 @@ intro: |
 
   **Your setup.** You are signed in as `student` and can use `sudo` without a password. Save an
   answer with `echo TEXT > FILE`, where TEXT is your answer and FILE is the file name, or use the
-  **File editor** button. A word in CAPITALS in a command is a placeholder: replace it with your own
+  **Edit file** button. A word in CAPITALS in a command is a placeholder: replace it with your own
   value.
 tasks:
   - title: A local address

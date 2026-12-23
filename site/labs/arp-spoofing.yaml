@@ -67,10 +67,10 @@ intro: |
   **Before you start:**
 
   - You are signed in as `student` on every machine and can use `sudo` without a password.
-  - Each machine has a tab and two terminals, **Terminal 1** and **Terminal 2**. Programs in the
-    two terminals run at the same time.
-  - To save text in a file, use `echo TEXT > FILE` (it writes TEXT into FILE) or the **File
-    editor** button.
+  - Each machine has a tab. **Second view** shows two terminals side by side, for two machines or
+    the same machine twice. Programs in the two terminals run at the same time.
+  - To save text in a file, use `echo TEXT > FILE` (it writes TEXT into FILE) or the **Edit
+    file** button.
   - A word in CAPITALS in an example is a placeholder: replace it with your own value.
   - `sudo` at the start of a command runs it as the administrator.
   - `Ctrl+C` stops a program that is running in a terminal.
@@ -100,7 +100,8 @@ tasks:
       `10.0.1.1` (the router) is at the attacker's own MAC address. Use `nping`, a tool for
       crafting custom packets.
 
-      1. On **attacker**, in Terminal 1, store two MAC addresses in variables:
+      1. On **attacker**, store two MAC addresses in variables. Keep using this terminal in this lab
+         (it is called **Terminal 1** later), because only this terminal knows the variables:
 
       ```
       ME=$(cat /sys/class/net/eth0/address)
@@ -156,8 +157,8 @@ tasks:
 
       The forged replies are sent for only about 15 seconds, so get everything ready first.
 
-      1. On **attacker**, in Terminal 2, start `tcpdump`, a program that prints every packet it
-         sees:
+      1. Click **Second view** and choose **attacker** on both sides. In **Terminal 2**, start
+         `tcpdump`, a program that prints every packet it sees:
 
          ```
          sudo tcpdump -n -i eth0 host 10.0.1.{{n}} and not arp
@@ -169,7 +170,8 @@ tasks:
          packets do show, victim still believes the lie from the last task. It finds the real router
          again by itself in less than a minute: wait until the packets stop.)
       2. On **attacker**, in Terminal 1, run the `nping` command from the last task again.
-      3. At once, on **victim**, run:
+      3. At once, choose **victim** in the list above Terminal 1 (the forged replies keep being
+         sent, and `tcpdump` stays in view), and run on **victim**:
 
          ```
          curl -s -m 5 http://10.0.2.{{s}}/

@@ -2,6 +2,7 @@ title: "Incident response: timeline, containment and recovery"
 course: Security
 level: Advanced
 minutes: 45
+traffic: true
 summary: "Work through a break-in on a web server: keep the evidence, build a timeline, stop the backdoor, remove the attacker's access, restore the web page and block the attacker."
 vars:
   a: { min: 40, max: 99 }
@@ -153,8 +154,8 @@ intro: |
   4. **Recover**: bring the system back to a good state.
   5. **Lessons learned**: write down what went wrong and how to prevent it next time.
 
-  You will do the first four phases in this lab. The **Network traffic** viewer on this page
-  can help you.
+  You will do the first four phases in this lab. The **Network traffic** button at the top of the
+  page opens a viewer that can help you.
 
   **Warning:** Use these techniques only on systems you own or have written permission to work on.
 
@@ -164,7 +165,7 @@ intro: |
 
   **Reminders:**
 
-  - Save text in a file with `echo TEXT > FILE` or the **File editor** button (tick **Use sudo**
+  - Save text in a file with `echo TEXT > FILE` or the **Edit file** button (tick **Use sudo**
     for system files).
   - `Ctrl+C` stops a running command.
   - A word in CAPITALS in an example is a placeholder that you replace with your own value.
@@ -212,7 +213,7 @@ tasks:
 
       A failed login line looks like this:
 
-      ```
+      ```text
       Dec 16 22:46:49 alpine auth.info sshd-session[2104]: Failed password for mara from 10.0.0.9 port 39816 ssh2
       ```
 
@@ -314,7 +315,7 @@ tasks:
 
       The keys are in `/root/.ssh/authorized_keys`, one key on each line. The last word of a line is a
       comment that says where the key was made, for example `me@somehost`. Edit the file with the
-      **File editor** and **Use sudo**, and delete only the line of the wrong key.
+      **Edit file** button and **Use sudo**, and delete only the line of the wrong key.
     hint: |
       Run `sudo cat /root/.ssh/authorized_keys` and compare the comments at the end of the lines: a key
       made on a machine other than **laptop** is not the administrator's. Do not touch the other

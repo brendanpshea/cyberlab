@@ -60,10 +60,10 @@ intro: |
   ## Before you start
 
   - A **terminal** is a window where you type commands. The line before the cursor is the
-    **prompt**. Type a command after it and press Enter.
-  - Each machine has a tab. Click a tab to use that machine. Each machine has two terminals:
-    **Terminal 1** and **Terminal 2**. **Both** shows them side by side. If one terminal is busy
-    with a running program, use the other one.
+    **prompt**. Click in the terminal (the black area) before you type. Press Enter after each command.
+  - Each machine has a tab. Click a tab to use that machine. **Second view** shows two terminals
+    side by side: choose a machine for each side, or the same machine twice. If one terminal is
+    busy with a running program, use the other one.
   - You are signed in as `student`. Put `sudo` before a command to run it as the administrator,
     for example `sudo nft list ruleset`. It needs no password.
   - Your **home folder** is `~`. `pwd` shows where you are. `ls` lists the files here. `cd NAME`
@@ -71,7 +71,7 @@ intro: |
   - A **pipe** `|` sends the output of the command on its left to the command on its right.
   - Save text in a file with `echo TEXT > FILE`. This replaces what the file had. `echo TEXT >> FILE`
     adds a line at the end instead. For example, `echo hi > a.txt` makes the file `a.txt`.
-  - The **File editor** button opens a file on the current machine. Type the path, click **Open**,
+  - The **Edit file** button opens the editor beside the terminal. Type the path, click **Open**,
     change the text, and click **Save**. Tick **Use sudo** for system files.
   - `Ctrl+C` stops a command that is still running.
   - A word in CAPITALS in an example, such as `FILE` or `NAME`, is a placeholder. Replace it with
@@ -106,7 +106,7 @@ tasks:
       **Save your answer:** `~/open-ports.txt` on **admin**, one port number per line.
     hint: |
       You do not need `sudo` for this scan. Look at the `PORT STATE SERVICE` table that `nmap`
-      prints. Make the file with the File editor: open `~/open-ports.txt`, type one number on each
+      prints. Make the file with **Edit file**: open `~/open-ports.txt`, type one number on each
       line and click **Save**. Do not copy a number from an example; take them from your scan.
     points: 2
     check:
@@ -142,7 +142,7 @@ tasks:
       The program name that `ss` shows can differ from the script name.
 
       **Save your answer:** the name of the script, as it appears in `/etc/init.d/`, in
-      `~/forgotten.txt` on **server**. Use `echo NAME > forgotten.txt` or the File editor.
+      `~/forgotten.txt` on **server**. Use `echo NAME > forgotten.txt` or **Edit file**.
     hint: |
       Read the script of a service you do not recognize with `cat /etc/init.d/NAME`. Its
       `command_args` line contains the port number. The file `forgotten.txt` must contain only
@@ -214,7 +214,7 @@ tasks:
       - `ip saddr ADDRESS` limits a rule to traffic from one address.
       - `tcp dport PORT accept` accepts one port.
 
-      Put your own rules in a file called `~/firewall.nft` on **server** (use the File editor).
+      Put your own rules in a file called `~/firewall.nft` on **server** (with **Edit file**).
       Commands:
 
       | Command | What it does |
@@ -225,14 +225,14 @@ tasks:
 
       **Careful: a wrong firewall can lock you out.** Test it like this:
 
-      1. Keep Terminal 1 on **server** open. Load the rules there.
-      2. Open Terminal 2 on **admin** and run `ssh student@10.0.0.10`. SSH is a way to log in to
-         another machine over the network.
+      1. Keep the terminal on **server** open. Load the rules there.
+      2. Click **Second view** and choose **admin** on the other side. There, run
+         `ssh student@10.0.0.10`. SSH is a way to log in to another machine over the network.
       3. Type `yes` if it asks about a host key, and the password `student`.
       4. If you reach the server's prompt, it works: type `exit`.
-      5. If it does not work, fix the rules in Terminal 1.
+      5. If it does not work, fix the rules in the terminal on **server**.
 
-      Do not close Terminal 1 before SSH from Terminal 2 works.
+      Do not close the terminal on **server** before SSH from **admin** works.
     hint: |
       The rule for SSH has the form `ip saddr ADDRESS tcp dport PORT accept`, with the address of
       **admin**. The rule for the web has no address part. Keep `iif lo accept` and the `ct state`

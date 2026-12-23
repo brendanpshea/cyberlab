@@ -77,8 +77,8 @@ intro: |
 
   ## Before you start
 
-  - You are signed in as `student` and the terminal prompt is where you type commands. The machine
-    has two terminals, **Terminal 1** and **Terminal 2**.
+  - You are signed in as `student` and the terminal prompt is where you type commands. Click
+    **Second view** if you want a second terminal.
   - Your **home folder** is `~`. These commands help you move around:
 
     | Command | What it does |
@@ -89,7 +89,7 @@ intro: |
     | `cd ~` | Comes back home. |
     | `cat FILE` | Prints a file. |
     | `mkdir FOLDER` | Makes a folder. |
-  - Save text in a file with `echo TEXT > FILE`, or use the **File editor** button.
+  - Save text in a file with `echo TEXT > FILE`, or use the **Edit file** button.
   - A word in CAPITALS in an example, such as `FILE` or `NAME`, is a placeholder. Replace it with
     your own value.
 tasks:

@@ -70,9 +70,9 @@ intro: |
   **Before you start:**
 
   - You are signed in as `student` on every machine and can use `sudo` without a password.
-  - Each machine has a tab and two terminals, **Terminal 1** and **Terminal 2**.
-  - To save text in a file, use `echo TEXT > FILE` or the **File editor** button. For files that
-    belong to root, such as the rules file below, switch on "Use sudo" in the File editor.
+  - Each machine has a tab. **Second view** shows two terminals: two machines, or one machine twice.
+  - To save text in a file, use `echo TEXT > FILE` or the **Edit file** button. For files that
+    belong to root, such as the rules file below, switch on "Use sudo" in the editor.
   - A word in CAPITALS in an example is a placeholder: replace it with your own value.
   - `curl ADDRESS` is a program that fetches a web address and prints the answer.
 tasks:
@@ -82,7 +82,7 @@ tasks:
       starts with `/{{area}}`, then start Suricata with it on **sensor**.
 
       Rules go in the file `/var/lib/suricata/rules/suricata.rules` on **sensor**, one rule per
-      line. Open it with the **File editor** button (switch on "Use sudo", because the file belongs
+      line. Open it with the **Edit file** button (switch on "Use sudo", because the file belongs
       to root). A line that starts with `#` is a comment: Suricata ignores it. A rule looks like
       this (an example for another page, not your answer):
 
@@ -111,7 +111,7 @@ tasks:
       ```
       sudo ids-restart
       ```
-    hint: "The rule is the example with `/{{area}}` in `content` and `LAB-{{tag}}` in `msg`. Save it in the rules file (File editor, \"Use sudo\") and then run `sudo ids-restart`."
+    hint: "The rule is the example with `/{{area}}` in `content` and `LAB-{{tag}}` in `msg`. Save it in the rules file (**Edit file**, \"Use sudo\") and then run `sudo ids-restart`."
     points: 2
     check:
       on: sensor
@@ -192,7 +192,7 @@ tasks:
 
       Then:
 
-      1. Change the rule in the rules file (File editor, "Use sudo") and save it.
+      1. Change the rule in the rules file (**Edit file**, "Use sudo") and save it.
       2. Run `sudo ids-restart` on **sensor** (Suricata reads the rules only when it starts).
       3. Wait for it to finish, then run the `curl` from the earlier task on **attacker** again.
       4. The check waits about 15 seconds, to see that the office raises no new alerts.

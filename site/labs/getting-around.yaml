@@ -53,13 +53,17 @@ intro: |
 
   ### Before you start
 
-  - **Machines and terminals.** Each machine in the lab is a tab at the top of the page. Click a tab
-    to use that machine. Each machine has two terminals. Use the buttons **Terminal 1**,
-    **Terminal 2** and **Both** to show one terminal or both. A second terminal is useful when
-    one terminal is busy with a program that keeps running.
+  - **The terminal.** This lab has one machine, **server**. Its terminal, the black area where you
+    type, is on the right. (Labs with several machines have a tab for each one.) Click **Second view**
+    to open a second terminal beside it. The two are called **Terminal 1** and **Terminal 2**. Click
+    **Second view** again to go back to one. A second terminal is useful when the first is busy with a
+    program that keeps running. In a small window, **Terminal 1** and **Terminal 2** are buttons above
+    the terminal instead.
   - **The prompt.** The line where you type is the **prompt**. It ends with `$`, and it shows who
-    you are, which machine you are on, and your current folder. Click in the terminal, type a
-    command and press Enter to run it.
+    you are, which machine you are on, and your current folder. Click in the terminal (the black
+    area) before you type. Press Enter after each command.
+  - **Copy.** Every command box has a **Copy** button. To paste in the terminal, press Ctrl+V, then
+    Enter. You learn more if you type the commands yourself, so use **Copy** mainly for long ones.
   - **Check and Hint.** Each task has a **Check** button. Press it when you think the task is done;
     it tells you what is still wrong. A **Hint** gives extra help if you are stuck.
   - **`sudo`.** Your account is `student`. Normal commands can only change your own files. Put
@@ -85,11 +89,11 @@ intro: |
 
     `>` makes the file `greeting.txt`, or replaces it if it exists. `>>` adds a line at the end
     and keeps what was there.
-  - **The File editor.** The **File editor** button above the terminals opens a text editor for
-    the machine you are on. Type the path of a file in the box (for example `~/greeting.txt`),
+  - **The editor.** The **Edit file** button above the terminal opens a text editor beside the
+    terminal, for the same machine. Type the path of a file in the box (for example `~/greeting.txt`),
     press **Open**, change the text, and press **Save** (or Ctrl+S). If the file does not exist yet,
-    Save makes it (its folder must exist). Switch on **Use sudo** to open
-    or save files that only the administrator may change.
+    Save makes it (its folder must exist). Switch on **Use sudo** to open or save files that only
+    the administrator may change. **Close editor** closes the editor.
   - **Stop a command.** If a command keeps running and you want it to end, press **Ctrl+C**
     (hold Ctrl and press C).
   - **Capital letters.** In examples, a word in CAPITAL LETTERS such as `FILE` or `NAME` is a

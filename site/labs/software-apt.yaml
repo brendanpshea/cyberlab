@@ -59,7 +59,7 @@ intro: |
   - You are signed in as `student` and can use `sudo` (run one command as the administrator,
     `root`) without a password. Changing software needs `sudo`.
   - A word in CAPITALS in an example, such as `NAME`, is a placeholder: replace it with your own value.
-  - Save text in a file with `echo TEXT > FILE` or the **File editor** button (tick **Use sudo**
+  - Save text in a file with `echo TEXT > FILE` or the **Edit file** button (tick **Use sudo**
     for system files).
   - An `apt install` can take from a few seconds to most of a minute. Wait for the prompt to come back.
 tasks:
@@ -147,7 +147,7 @@ tasks:
       `{{tool}}` and run it.
 
       1. Make a new file in the folder `/etc/apt/sources.list.d`. Its name must end in `.list`, for
-         example `/etc/apt/sources.list.d/extra.list`. Use the **File editor** with **Use sudo**.
+         example `/etc/apt/sources.list.d/extra.list`. Use **Edit file** with **Use sudo**.
       2. Put one line in it, written like the line you saw in task 1, but with the new folder:
 
          ```

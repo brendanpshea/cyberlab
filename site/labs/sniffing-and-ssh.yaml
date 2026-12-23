@@ -2,6 +2,7 @@ title: Sniffing passwords, then switching to SSH
 course: Security
 level: Intermediate
 minutes: 55
+traffic: true
 summary: Capture a password sent in cleartext on a shared network, see what is left to capture when SSH encrypts the session, then log in with SSH keys.
 vars:
   user: { pick: [dana, miguel, priya, tomas, nadia] }
@@ -62,12 +63,12 @@ intro: |
   **Before you start:**
 
   - You are signed in as `student` on every machine and can use `sudo` without a password.
-  - Each machine has a tab and two terminals, **Terminal 1** and **Terminal 2**.
-  - To save text in a file, use `echo TEXT > FILE` or the **File editor** button.
+  - Each machine has a tab. **Second view** shows two terminals: two machines, or one machine twice.
+  - To save text in a file, use `echo TEXT > FILE` or the **Edit file** button.
   - A word in CAPITALS in an example is a placeholder: replace it with your own value.
   - A **port** is a numbered door on a machine. Telnet uses port 23.
-  - The program `tcpdump` prints the frames that a machine sees. The **Network traffic** viewer
-    on this page shows the same frames.
+  - The program `tcpdump` prints the frames that a machine sees. The **Network traffic** button at
+    the top of the page opens a viewer of the same frames.
 tasks:
   - title: Capture the password
     text: |
@@ -263,7 +264,7 @@ tasks:
 
       The settings of the SSH server are in the file `/etc/ssh/sshd_config`. On **server**:
 
-      1. Open the file with the **File editor** (tick **Use sudo**).
+      1. Open the file with **Edit file** (tick **Use sudo**).
       2. Find the line `#PasswordAuthentication yes`. A line that starts with `#` is ignored.
       3. Remove the `#` and change `yes` to `no`, so the line reads `PasswordAuthentication no`.
       4. Save the file.
@@ -271,10 +272,10 @@ tasks:
          **daemon**, which is a service that runs in the background) reads its settings only when
          it starts.
 
-      **Careful: a mistake can lock you out.** Keep Terminal 1 on **server** open. Then open
-      Terminal 2 on **monitor** and run `ssh ACCOUNT@10.0.0.10`. It must log in with your key and
-      without asking for a password. If it does not, fix the file in Terminal 1. Close Terminal 1
-      only after the test in Terminal 2 works.
+      **Careful: a mistake can lock you out.** Keep the terminal on **server** open. Click **Second
+      view**, choose **monitor** on the other side and run `ssh ACCOUNT@10.0.0.10` there. It must log
+      in with your key and without asking for a password. If it does not, fix the file in the terminal
+      on **server**. Close the terminal on **server** only after the test on **monitor** works.
     hint: |
       Prefer a terminal editor? `sudo nano /etc/ssh/sshd_config`: `Ctrl+O` then Enter saves, `Ctrl+X`
       leaves. If the file has no line for the setting, add `PasswordAuthentication no` at the end.

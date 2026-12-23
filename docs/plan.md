@@ -687,7 +687,7 @@ computing: large scans, RSA key generation, password cracking at scale, and long
       goes into their own setup scripts.
 
 16. **Medical devices: first lab done on December 22.** `infusion-pump` (Security): isolate an old pump
-    without stopping its readings, alarms or drug library updates. It brought the **Devices** panel
+    without stopping its readings, alarms or drug library updates. It brought the panel for device screens
     and machines without a terminal (see [Writing labs](writing-labs.md)), which can also show a
     monitor, a thermostat or a door lock.
     - **Checked against public sources, but only through search summaries:** pumps talk to a pump
@@ -696,6 +696,13 @@ computing: large scans, RSA key generation, password cracking at scale, and long
       listed in the lab. Still wanted: someone who works with these devices reads it.
     - **Ideas for next labs:** read a patient message (HL7), tampered readings, access to devices,
       an incident on the ward. With two easy opening labs they could be a course of their own.
+
+17. **A simpler lab page.** Built on December 23, after two rounds of review by simulated students
+    (not real ones) on a mock-up: one terminal with machine tabs, a **Second view** for another
+    machine or a second terminal, the editor and browser beside the terminal, a **More** menu for
+    what is rarely needed, and one part at a time on phones and zoomed screens
+    ([how it works](writing-labs.md#the-lab-page)). Labs were reworded to match.
+    Left: watch two or three real students use it.
 
 ### Still to do by hand
 

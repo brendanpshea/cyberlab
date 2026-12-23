@@ -219,7 +219,7 @@ intro: |
   Reminders from earlier labs:
 
   - Save text in a file with `echo TEXT > FILE` (`>>` adds a line at the end), or use the
-    **File editor** button (with **Use sudo** for system files).
+    **Edit file** button (with **Use sudo** for system files).
   - A word in CAPITALS in an example is a placeholder: replace it with your own value.
   - If Git output stops with a `:` or `(END)` at the bottom, press `q` to leave it (Space shows
     the next page).
@@ -307,7 +307,7 @@ tasks:
       program a network request is for; nginx waits for requests on it.) Change the `listen` line in
       `site.conf`, commit the change with a short message that says why, and push it to **hub**.
 
-      1. Edit `~/site/site.conf` with the **File editor** and change only the port number.
+      1. Edit `~/site/site.conf` with **Edit file** and change only the port number.
       2. Look at your change: `git status` lists the files you changed and `git diff` shows the
          changes line by line.
       3. Commit it. `git commit -am "MESSAGE"` saves all changes to files that Git already knows
@@ -370,7 +370,7 @@ tasks:
 
       - `git switch -c NAME` creates a branch called NAME and moves you onto it. `git switch main`
         moves back to `main`. `git branch` lists the branches and marks the current one.
-      - Add the line at the end of `~/site/index.html`: use the File editor, or in the terminal put
+      - Add the line at the end of `~/site/index.html`: use **Edit file**, or in the terminal put
         the whole line in single quotes, because `<` and `>` mean something to the shell:
         `echo '<p>Some text</p>' >> index.html`.
       - Git does not follow a new file until you tell it to: `git status` lists it under "Untracked

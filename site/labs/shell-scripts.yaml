@@ -17,7 +17,7 @@ intro: |
   after another, so you can save work you would otherwise type again and again. Here are the basics
   you need. Each task below teaches the extra commands it uses.
 
-  - **Writing the file.** Use the **File editor** (the button above the terminals). Type the path,
+  - **Writing the file.** Use **Edit file** (the button above the terminal). Type the path,
     press **Open**, write the text, press **Save**. A file that does not exist yet is created when
     you save. You can also use `nano` in the terminal, for example `nano ~/bin/hello.sh`: save with
     Ctrl+O then Enter, and leave with Ctrl+X.
@@ -52,8 +52,8 @@ tasks:
       echo "Bye $1."
       ```
     hint: |
-      `mkdir ~/bin`, then write `~/bin/greet.sh` with the File editor, then `chmod +x ~/bin/greet.sh`. Test it with
-      `~/bin/greet.sh Maria`. The last word of the echo text must come from `$1`.
+      `mkdir ~/bin`, then write `~/bin/greet.sh` with **Edit file**, then `chmod +x ~/bin/greet.sh`.
+      Test it with `~/bin/greet.sh Maria`. The last word of the echo text must come from `$1`.
     check:
       on: server
       run: |

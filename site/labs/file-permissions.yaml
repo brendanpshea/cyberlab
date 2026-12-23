@@ -33,7 +33,7 @@ intro: |
 
   `ls -l FILE` shows the permissions. For example:
 
-  ```
+  ```text
   -rw-r-----  1  student  users  120  Dec 18 10:00  notes.txt
   ```
 

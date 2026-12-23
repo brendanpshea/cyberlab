@@ -125,7 +125,7 @@ intro: |
   Look at the files first: `head -3 FILE` prints the first three lines, and `wc -l FILE` counts the
   lines. Here is one line from each log, with the **fields** (the words separated by spaces) numbered:
 
-  ```
+  ```text
   198.51.100.7 - - [17/Dec/2026:09:15:02 +0000] "GET /products HTTP/1.1" 200 1432
   1            2 3 4                     5      6    7         8         9   10
   ```
@@ -137,7 +137,7 @@ intro: |
 
   Every line has 10 fields, so the status is the second to last field and the size is the last one.
 
-  ```
+  ```text
   Dec 17 09:15:02 server sshd[2315]: Failed password for bob from 203.0.113.7 port 41022 ssh2
   1   2  3        4      5           6      7        8   9   10   11          12   13    14
   ```

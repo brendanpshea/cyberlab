@@ -66,7 +66,7 @@ intro: |
   - A **configuration file** is a text file of settings that a program reads when it starts.
   - A **log** is a text file where a program writes one line for every event.
 
-  **Editing a file.** Use the **File editor** button above the terminals:
+  **Editing a file.** Use the **Edit file** button above the terminal:
 
   1. Type the path of the file and press **Open**.
   2. Change the text.
@@ -114,7 +114,7 @@ tasks:
 
       1. Run `sudo nginx -t`. It tests the configuration and shows the file and line number of the
          first mistake. In this file, each setting is a line `name value;` and ends with a semicolon.
-      2. Edit the file with the File editor (switch on **Use sudo**).
+      2. Edit the file with **Edit file** (switch on **Use sudo**).
       3. Run `sudo nginx -t` again. Repeat steps 2 and 3 until it says the test is successful.
       4. Run `sudo rc-service nginx start` to start the service (use `restart` instead of `start` if
          it is already running).
@@ -150,7 +150,7 @@ tasks:
     text: |
       The shop keeps its web log in `/var/log/shop/access.log`. Each line looks like this:
 
-      ```
+      ```text
       10.9.1.5 - - [17/Dec/2026:10:00:00 +0000] "GET /products HTTP/1.1" 200 313
       ```
 
@@ -205,7 +205,7 @@ tasks:
       **Cron** is the service that runs commands at set times. Each job is one line in a table called a
       **crontab**, with five fields and then the command:
 
-      ```
+      ```text
       minute hour day-of-month month weekday command
       ```
 

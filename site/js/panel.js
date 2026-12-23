@@ -21,7 +21,8 @@ export function parseScreen(output) {
   };
 }
 
-export function createPanel(session, screens) {
+// onChange({level, headline}): the most serious screen, for when the panel is folded
+export function createPanel(session, screens, onChange) {
   const cards = screens.map((spec) => {
     const headline = h("p.headline", { role: "status" });
     const fields = h("dl");
@@ -47,7 +48,10 @@ export function createPanel(session, screens) {
     if (now === card.last) return;
     card.last = now;
     card.sounding = screen.level === "alarm" && !screen.quiet;
-    card.element.dataset.level = screen.level;
+    card.element.dataset.level = card.level = screen.level;
+    card.title = screen.headline;
+    const worst = ["alarm", "warning", "off", "ok"].map((l) => cards.find((c) => c.level === l)).find(Boolean);
+    onChange({ level: worst.level, headline: worst.title });
     // Only a changed headline is written, so that a screen reader reads it out once.
     if (card.headline.textContent !== screen.headline) card.headline.textContent = screen.headline;
     card.fields.replaceChildren(...screen.fields.map(([name, value]) => h("div", {}, h("dt", {}, name), h("dd", {}, value))));
@@ -66,7 +70,7 @@ export function createPanel(session, screens) {
   // One request at a time for each screen, and none while the page is in the background.
   async function follow(card) {
     for (;;) {
-      if (!document.hidden && !element.hidden) await update(card).catch(console.error);
+      if (!document.hidden) await update(card).catch(console.error);
       await new Promise((resolve) => setTimeout(resolve, 1000));
     }
   }
@@ -74,7 +78,7 @@ export function createPanel(session, screens) {
   let audio = null;
   const sound = h("input", { type: "checkbox", onchange: () => { audio ??= new AudioContext(); if (sound.checked) audio.resume(); } });
   function beep() {
-    if (!sound.checked || element.hidden || !cards.some((c) => c.sounding)) return;
+    if (!sound.checked || !cards.some((c) => c.sounding)) return;
     const tone = audio.createOscillator(), volume = audio.createGain();
     tone.frequency.value = 660;
     volume.gain.value = 0.06;
@@ -83,8 +87,6 @@ export function createPanel(session, screens) {
     tone.stop(audio.currentTime + 0.18);
   }
 
-  const element = h("div.devices", { role: "group", "aria-label": "Devices" },
-    h("div.screens", {}, cards.map((c) => c.element)),
-    h("label.option", {}, sound, " Sound for alarms"));
-  return { element, start() { cards.forEach(follow); setInterval(beep, 1500); } };
+  const element = h("div.devices", { role: "group", "aria-label": "Device screens" }, h("div.screens", {}, cards.map((c) => c.element)));
+  return { element, sound: h("label.option", {}, sound, " Sound for alarms"), start() { cards.forEach(follow); setInterval(beep, 1500); } };
 }

@@ -184,7 +184,7 @@ tasks:
         did in this lab: hashing the original, copying it, listing files, recovering files.
         `date` prints the current date and time.
 
-      You can write the file with the **File editor** button, or add one line at a time with
+      You can write the file with the **Edit file** button, or add one line at a time with
       `echo "TEXT" >> FILE`. A single `>` replaces the whole file, but `>>` adds to its end. For
       example, this adds a line for another action, with the date filled in by the shell:
 

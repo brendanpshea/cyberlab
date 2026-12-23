@@ -5,6 +5,8 @@
 # the payload with unreadable header bytes right before it.
 - - on: monitor
     run: |
+      # Wait until a new login starts (its SYN): the account name follows one second later.
+      sudo timeout 30 tcpdump -n -i eth0 -c 1 'dst port 23 and tcp[tcpflags] == tcp-syn' >/dev/null 2>&1
       sudo timeout 20 tcpdump -n -i eth0 -x 'port 23 and src host 10.0.0.20 and (tcp[tcpflags] & tcp-push != 0)' -c 2 > /tmp/tn.txt 2>/dev/null
       awk '
         /length [0-9]+$/ {

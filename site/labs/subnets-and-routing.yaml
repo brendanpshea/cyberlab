@@ -2,6 +2,7 @@ title: Subnets and routing
 course: Networking
 level: Intermediate
 minutes: 40
+traffic: true
 summary: Split an address range into subnets, finish setting up a router with two network cards, and send traffic between two networks.
 vars:
   n: { min: 20, max: 99 }
@@ -36,11 +37,12 @@ intro: |
   machine names, in this lab.
 
   **Your setup.** You are signed in as `student` and can use `sudo` without a password. Each machine
-  has the terminals Terminal 1 and Terminal 2. A word in CAPITALS in a command is a placeholder:
-  replace it with your own value. Save text in a file with `echo TEXT > FILE`, or use the **File
-  editor** button.
+  has a tab, and **Second view** shows two terminals: two machines, or one machine twice. A word in
+  CAPITALS in a command is a placeholder: replace it with your own value. Save text in a file with
+  `echo TEXT > FILE`, or use the **Edit file** button.
 
-  Open the **Network traffic** viewer at any time to watch the packets that your commands send.
+  Click **Network traffic** at the top of the page at any time to watch the packets that your
+  commands send.
 tasks:
   - title: Address alpha
     text: |

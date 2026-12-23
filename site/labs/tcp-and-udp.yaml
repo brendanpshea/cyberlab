@@ -2,6 +2,7 @@ title: "TCP and UDP: handshakes, closed doors and bad links"
 course: Networking
 level: Intermediate
 minutes: 40
+traffic: true
 summary: See how TCP and UDP behave on a bad link, read open, closed and filtered ports, capture a TCP handshake and add delay to a network card.
 vars:
   p1: { min: 5100, max: 5199 }
@@ -65,12 +66,13 @@ intro: |
   **Warning:** only test ports on systems you own or have written permission to test.
 
   **Your setup.** You are signed in as `student` on both machines and can use `sudo` without a
-  password. The **Network traffic** viewer on this page shows the same packets as `tcpdump`.
+  password. The **Network traffic** button at the top of the page opens a viewer of the same packets
+  as `tcpdump`.
 
-  Each machine has two terminals, **Terminal 1** and **Terminal 2**. Use the second one when the
-  first is busy with a program that keeps running. `Ctrl+C` stops a running program. Save text in a
-  file with `echo TEXT > FILE`, or use the **File editor** button. A word in CAPITALS in an example is
-  a placeholder: replace it with your own value.
+  Each machine has a tab. **Second view** shows two terminals: two machines, or one machine twice.
+  Use a second terminal when the first is busy with a program that keeps running. `Ctrl+C` stops a
+  running program. Save text in a file with `echo TEXT > FILE`, or use the **Edit file** button. A
+  word in CAPITALS in an example is a placeholder: replace it with your own value.
 tasks:
   - title: Measure the link and fix it
     text: |
@@ -129,7 +131,7 @@ tasks:
 
       **Save your answer:** write one line for each port in a file called `ports.txt` in your home
       folder on **client**, in the form `PORT WORD`. Use the words `open`, `closed` or `filtered`.
-      You can write the file with the **File editor** button, or with `echo` (`>>` adds at the end).
+      You can write the file with the **Edit file** button, or with `echo` (`>>` adds at the end).
       These ports are only examples:
 
       ```
@@ -165,7 +167,7 @@ tasks:
       server, and save them in a file called `handshake.pcap` in your home folder. The file must show
       all three steps: SYN, SYN-ACK and ACK.
 
-      Use two terminals on **client**:
+      Use two terminals on **client**: click **Second view** and choose **client** on both sides.
 
       1. In **Terminal 2**, start the capture. It keeps running.
 

@@ -134,12 +134,12 @@ intro: |
   **Before you start:**
 
   - You are signed in as `student` on every machine and can use `sudo` without a password.
-  - Each machine has a tab and two terminals, **Terminal 1** and **Terminal 2**.
-  - To save text to a file, use `echo TEXT > FILE`, or the **File editor** button. On **web** the
-    site is in `/srv/app`; turn on "Use sudo" in the File editor to change it, since it belongs to root.
+  - Each machine has a tab. **Second view** shows two terminals: two machines, or one machine twice.
+  - To save text to a file, use `echo TEXT > FILE`, or the **Edit file** button. On **web** the
+    site is in `/srv/app`; turn on "Use sudo" in the editor to change it, since it belongs to root.
   - A word in CAPITALS in an example is a placeholder: replace it with your own value.
-  - The **Web browser** button opens a small browser for the machine whose tab is currently
-    selected. Pick a machine's tab, click **Web browser**, type an address such as
+  - The **Web browser** button above a terminal opens a small browser beside it, for that
+    machine. Pick a machine's tab, click **Web browser**, type an address such as
     `http://10.0.0.10:{{port}}/index.php`, and press Enter. Scripts on the page really run. A page
     loaded on **victim**'s browser runs with **victim**'s cookies, exactly like {{who}} browsing
     the site on their own computer.
