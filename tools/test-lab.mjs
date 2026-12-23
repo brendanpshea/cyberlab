@@ -104,8 +104,8 @@ for (const name of names) {
       }
       if (!r.passed) bad(`catch-up to task ${done}: task ${i + 1} does not pass: ${r.message}`);
     }
-    // A key without steps for a task says that the earlier tasks already do it.
-    if (solution[done]?.length && (await again.checkTask(done)).passed) bad(`catch-up to task ${done} also does task ${done + 1}`);
+    // A key without steps to catch up on for a task says that the earlier tasks already do it.
+    if (steps[done].length && (await again.checkTask(done)).passed) bad(`catch-up to task ${done} also does task ${done + 1}`);
     const own = [];
     await solve(again, solution[done], lab.vars, own);
     const r = await again.checkTask(done, own);
