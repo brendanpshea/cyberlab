@@ -708,6 +708,11 @@ computing: large scans, RSA key generation, password cracking at scale, and long
     in Firestore ([how it works, setup, rules](accounts.md)). Only for the student; a view for
     teachers is not built. It would need a way to say who teaches whom, and rules for that.
 
+19. **Catching up in long labs.** On trial in `https-certificates` since December 23: new machines
+    start with the student's finished tasks done on them ([how](writing-labs.md)). If students miss
+    their own files, the next step is to save changed files in the account. If the trial goes well,
+    add the steps to the other long labs.
+
 ### Still to do by hand
 
 All three images were published from the Windows computer on December 18. These need a person:

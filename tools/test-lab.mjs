@@ -22,15 +22,14 @@ const names = option("--all", 0) ? everyLab() : args;
 if (!names.length) { console.error("Usage: node tools/test-lab.mjs LAB_NAME"); process.exit(2); }
 
 // A step is a command ({on, run, as}), the answers to the task's questions ({answers: [...]}),
-// or a cable ({unplug: "MACHINE eth1"} or {plug: "MACHINE eth1"}).
+// a cable ({unplug: "MACHINE eth1"} or {plug: "MACHINE eth1"}), or the catch-up steps of a task in
+// the lab file ({catchup: 3}).
 async function solve(session, steps, vars, answers) {
   for (const step of steps ?? []) {
     if (step.answers) { answers.push(...fill(step.answers, vars)); continue; }
     if (step.unplug || step.plug) { session.setLink(...(step.unplug ?? step.plug).split(" "), !step.unplug); continue; }
-    const script = fill(step.run, vars);
-    const user = step.as ?? "student";
-    const r = await session.machines.get(step.on).agent.run(
-      `cat > /tmp/.step <<'STEP_EOF'\n${script}\nSTEP_EOF\nchmod 644 /tmp/.step; su - ${user} -c 'bash -l /tmp/.step'; rc=$?; rm -f /tmp/.step; exit $rc`, step.timeout ?? 60);
+    if (step.catchup) { await solve(session, session.lab.tasks[step.catchup - 1].catchup, vars, answers); continue; }
+    const r = await session.runStep({ ...step, run: fill(step.run, vars) });
     if (r.code !== 0) console.log(`    solution step on ${step.on} exited ${r.code}: ${r.output.trim()}`);
   }
 }
@@ -84,8 +83,29 @@ for (const name of names) {
     const r = await session.checkTask(i, answers[i]);
     if (!r.passed) bad(`task ${i + 1} no longer passes at the end: ${r.message}`);
   }
-  console.log(`  finished in ${seconds()}`);
   session.destroy();
+  // New machines after each number of finished tasks: those tasks must pass, and the next one must
+  // still be open and work.
+  if (lab.catchup && solution) for (let done = 1; done < lab.tasks.length; done++) {
+    const again = new Session(lab, startVm(lab));
+    again.addEventListener("problem", (e) => bad(`catch-up to task ${done}: ${e.detail.machine}: ${e.detail.message}`));
+    const began = Date.now();
+    await again.start({ wanted: Promise.resolve([...Array(done).keys()]) });
+    const took = ((Date.now() - began) / 1000).toFixed(1);
+    const before = failures;
+    for (let i = 0; i < done; i++) {
+      const r = await again.checkTask(i, answers[i]);
+      if (!r.passed) bad(`catch-up to task ${done}: task ${i + 1} does not pass: ${r.message}`);
+    }
+    if ((await again.checkTask(done)).passed) bad(`catch-up to task ${done} also does task ${done + 1}`);
+    const own = [];
+    await solve(again, solution[done], lab.vars, own);
+    const r = await again.checkTask(done, own);
+    if (!r.passed) bad(`after catch-up to task ${done}, task ${done + 1} cannot be solved: ${r.message}`);
+    if (failures === before) console.log(`  ok   catch-up to task ${done} (ready after ${took}s), then task ${done + 1}`);
+    again.destroy();
+  }
+  console.log(`  finished in ${seconds()}`);
 }
 console.log(failures ? `\n${failures} problem(s)` : "\nAll good");
 finish(failures ? 1 : 0);

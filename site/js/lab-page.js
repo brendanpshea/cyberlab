@@ -67,14 +67,22 @@ export async function showLab(app, id, data) {
   const refresh = async () => {
     const mine = ++refreshes;
     const saved = !stale && name.value.trim() && await store.findMachines(id, name.value).catch(() => null);
-    const done = name.value.trim() ? store.loadProgress(id, name.value)?.tasks.filter((t) => t.passed).length ?? 0 : 0;
+    const old = name.value.trim() ? store.loadProgress(id, name.value) : null;
+    const tasks = old ? matchProgress(preview, old).tasks : [];
+    const done = tasks.filter((t) => t.passed).length;
+    // Labs with catch-up steps go on where the student was; in others the machines are empty.
+    const next = tasks.findIndex((t) => !t.passed) + 1;
+    const goOn = next ? `Continue at task ${next} on new machines` : "Open the finished lab on new machines";
+    const redone = `Your ${done === 1 ? "finished task is" : `${done} finished tasks are`} done again for you on the new machines, with our example answers. Other files you made are not there.`;
     if (mine !== refreshes) return; // the name changed meanwhile
     const startOver = h("button", { type: "submit", value: "new", className: saved || done ? "" : "primary", disabled: !!TOO_OLD }, saved || done ? "Start over" : "Start lab");
     choices.replaceChildren(...(saved
-      ? [h("button.primary", { type: "submit", value: "resume", disabled: !!TOO_OLD }, "Continue saved lab"), startOver, h("span.muted", {}, `Saved ${clock(saved.time)}`)]
+      ? [h("button.primary", { type: "submit", value: "resume", disabled: !!TOO_OLD }, "Continue saved lab"),
+        preview.catchup && done ? h("button", { type: "submit", value: "keep", disabled: !!TOO_OLD }, goOn) : null, startOver,
+        h("span.muted", {}, `Saved ${clock(saved.time)}.`, preview.catchup && done ? ` Is something broken? With new machines, ${redone[0].toLowerCase()}${redone.slice(1)}` : "")].filter(Boolean)
       : done
-        ? [h("button.primary", { type: "submit", value: "keep", disabled: !!TOO_OLD }, "Keep my progress, start new machines"), startOver,
-          h("span.muted", {}, `${done} task${done === 1 ? "" : "s"} done. The machines start fresh, so work inside them is gone.`)]
+        ? [h("button.primary", { type: "submit", value: "keep", disabled: !!TOO_OLD }, preview.catchup ? goOn : "Keep my progress, start new machines"), startOver,
+          h("span.muted", {}, preview.catchup ? redone : `${done} task${done === 1 ? "" : "s"} done. The machines start fresh, so work inside them is gone.`)]
         : [startOver]));
     const student = name.value.trim();
     if (early && (saved || early.student !== student)) dropEarly();
@@ -148,6 +156,8 @@ export async function showLab(app, id, data) {
         const begun = old?.tasks?.some((t) => t.passed || t.answers?.some((a) => a?.length)) || await store.findMachines(id, name.value).catch(() => null);
         if (begun && !confirm(`Start over? This erases the saved machines and the progress of ${name.value.trim()} in this lab.`)) return refresh();
       }
+      if (keep && !stale && await store.findMachines(id, name.value).catch(() => null)
+        && !confirm("Start new machines? This erases your saved machines and the files on them. Your finished tasks stay.")) return;
       store.setStudent(name.value);
       submitted = true;
       for (const b of choices.querySelectorAll("button")) b.disabled = true;
@@ -173,7 +183,7 @@ export async function showLab(app, id, data) {
         }
         if (resume) dropEarly();
         const ready = takeEarly(name.value.trim());
-        runLab(app, ready?.lab ?? prepareLab(data, id, name.value), name.value.trim(), image, saved, ready);
+        runLab(app, ready?.lab ?? prepareLab(data, id, name.value), name.value.trim(), image, saved, ready, keep);
       } catch (error) {
         console.error(error);
         submitted = false;
@@ -201,8 +211,11 @@ export async function showLab(app, id, data) {
 }
 
 // early: machines that showLab has already started for this student
-function runLab(app, lab, student, image, saved, early) {
+// keep: the student goes on with new machines, so finished tasks are done on them again if the lab can
+function runLab(app, lab, student, image, saved, early, keep) {
   const progress = matchProgress(lab, store.loadProgress(lab.id, student) ?? store.newProgress(lab.id, student));
+  const redo = keep && lab.catchup ? lab.tasks.map((_, i) => i).filter((i) => progress.tasks[i].passed) : [];
+  if (redo.length) progress.caughtUp = { time: Date.now(), tasks: redo.map((i) => i + 1) };
   store.saveProgress(lab.id, student, progress);
   const session = early?.session ?? new Session(lab, (machine, emit) => browserVm(image, saved?.[machine.name], emit));
   window.cyberlab = session; // handy in the browser console
@@ -305,7 +318,7 @@ function runLab(app, lab, student, image, saved, early) {
       check.disabled = !!check.dataset.busy || !task.check.every((c) => isReady(c.on));
       check.title = check.disabled && !check.dataset.busy ? "Wait until the machines are ready" : "";
     });
-    const starting = [...session.machines.values()].some((m) => ["starting", "configuring", "restarting"].includes(m.status));
+    const starting = [...session.machines.values()].some((m) => ["starting", "configuring", "catching-up", "restarting"].includes(m.status));
     reportButton.disabled = exportButton.disabled = saveButton.disabled = starting;
   }
 
@@ -414,6 +427,16 @@ function runLab(app, lab, student, image, saved, early) {
   const saveButton = h("button", { onclick: save }, "Save");
   const exportButton = h("button", { onclick: exportLab, title: "Save to a file, to continue on another computer" }, "Export to a file");
   const reportButton = h("button.primary", { onclick: report }, "Download report");
+  // Back to the first page of the lab, which offers new machines with the finished tasks done.
+  const catchUpButton = lab.catchup && h("button", {
+    title: "New machines, with your finished tasks done on them",
+    onclick: () => {
+      if (!progress.tasks.some((t) => t.passed)) return say("You have no finished tasks yet. To begin again, choose Start over.");
+      if (!confirm("Leave this page to start new machines? Your finished tasks will be done on them for you. Work you have not saved is lost.")) return;
+      window.removeEventListener("beforeunload", leaving);
+      location.reload();
+    },
+  }, "Catch me up…");
   const startOverButton = h("button", { onclick: startOver }, "Start over");
   const guide = h("section.guide", { "aria-label": "Instructions" }, problems, markdown(lab.intro),
     h("details.map", {}, h("summary", {}, "Machines and addresses at the start"),
@@ -423,7 +446,7 @@ function runLab(app, lab, student, image, saved, early) {
   const page = h("main.lab");
   const workspace = createWorkspace(session, lab, {
     page, guide, cables: cablesElement, resumed: !!saved, say,
-    buttons: { save: saveButton, report: reportButton, others: [exportButton, startOverButton] },
+    buttons: { save: saveButton, report: reportButton, others: [exportButton, catchUpButton, startOverButton].filter(Boolean) },
   });
   const tools = workspace.buttons;
   // Small windows keep Save and Download report in the More menu; the page puts them back when it grows.
@@ -449,6 +472,6 @@ function runLab(app, lab, student, image, saved, early) {
     // What happened before this page listened
     for (const m of session.machines.values()) workspace.showStatus(m.name);
     session.problems.forEach(showProblem);
-    early.use();
-  } else session.start({ resumed: !!saved });
+    early.use(redo);
+  } else session.start({ resumed: !!saved, wanted: Promise.resolve(redo) });
 }

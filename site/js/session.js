@@ -42,6 +42,7 @@ export class Session extends EventTarget {
 
   // resumed: the machines come from saved work, so leave their configuration alone
   // wanted: a promise. The machines are set up at once, but nobody can use them until it resolves.
+  // It may resolve to a list of task numbers (from 0): those tasks are then done on the machines first.
   async start({ resumed = false, wanted } = {}) {
     await Promise.all([...this.machines.values()].map(async (m) => {
       await m.ready;
@@ -68,16 +69,36 @@ export class Session extends EventTarget {
       }
     }
     const setUp = Date.now();
-    await wanted;
+    const redo = (await wanted) ?? [];
     await Promise.all([...this.machines.values()].map(async (m) => {
       if (m.status === "failed" || m.status === "off") return;
       // A computer that slept meanwhile leaves the clock behind.
       if (Date.now() - setUp > 5000) await m.agent.run(`date -s @${Math.floor(Date.now() / 1000)}`);
+    }));
+    if (redo.length) await this.#catchUp(redo);
+    await Promise.all([...this.machines.values()].map(async (m) => {
+      if (m.status === "failed" || m.status === "off") return;
       this.#status(m, "ready");
       // Fresh logins pick up the new hostname, groups and files.
       if (m.vm.login) await m.vm.login();
       else await m.agent.run("pkill -KILL -t ttyS0; pkill -KILL -t ttyS2; true");
     }));
+  }
+
+  async #catchUp(tasks) {
+    for (const m of this.machines.values()) if (m.status === "configuring") this.#status(m, "catching-up");
+    for (const i of tasks) {
+      for (const step of this.lab.tasks[i].catchup ?? []) {
+        const result = await this.runStep(step);
+        if (result.code !== 0) this.#problem(this.machines.get(step.on), `doing task ${i + 1} again`, result);
+      }
+    }
+  }
+
+  // step: {on, run, as, timeout}. Runs as the student would in a new terminal.
+  runStep({ on, run, as = "student", timeout = 60 }) {
+    return this.machines.get(on).agent.run(
+      `cat > /tmp/.step <<'STEP_EOF'\n${run}\nSTEP_EOF\nchmod 644 /tmp/.step; su - ${as} -c 'bash -l /tmp/.step'; rc=$?; rm -f /tmp/.step; exit $rc`, timeout);
   }
 
   #problem(m, step, { code, output }) {

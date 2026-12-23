@@ -15,7 +15,7 @@ const TERMINALS = ["t1", "t2"];
 const NAMES = { t1: "Terminal 1", t2: "Terminal 2" };
 const isTerminal = (side) => TERMINALS.includes(side.view);
 const COVER = {
-  configuring: "Setting up the lab…", restarting: "Restarting…",
+  configuring: "Setting up the lab…", "catching-up": "Doing your finished tasks again on these new machines…", restarting: "Restarting…",
   failed: "This machine stopped working. Choose Start over in the More menu to try again.",
 };
 

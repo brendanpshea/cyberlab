@@ -84,8 +84,13 @@ export function prepareLab(data, id, seed = "") {
       if (q.choices && q.answer === undefined) throw new Error(`A multiple-choice question in task ${i + 1} of ${id} has no answer`);
       if (q.choices) for (const a of [q.answer].flat()) if (!q.choices.map(String).includes(String(a))) throw new Error(`The answer "${a}" in task ${i + 1} of ${id} is not one of its choices`);
     }
+    for (const s of t.catchup ?? []) if (!names.has(s.on) || !s.run) throw new Error(`A catch-up step of task ${i + 1} of ${id} needs a known machine ("on") and "run"`);
     return { points: 1, ...t, check: checks, questions };
   });
+  // With catch-up steps, new machines can start with the student's finished tasks done on them.
+  const steps = lab.tasks.filter((t) => t.catchup).length;
+  if (steps && steps < lab.tasks.length) throw new Error(`Give every task of ${id} "catchup" steps, or none ([] when there is nothing to do)`);
+  lab.catchup = steps > 0;
   return lab;
 }
 

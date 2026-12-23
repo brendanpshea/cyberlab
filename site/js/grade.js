@@ -24,6 +24,7 @@ function notes(r) {
   if (twins.some((o) => o.student.toLowerCase() !== r.student.toLowerCase())) list.push(`Same lab session as ${twins.map((o) => o.student).join(", ")}.`);
   else if (twins.length) list.push("Another report from the same session was added.");
   if (r.browsers > 1) list.push(`Tasks were passed in ${r.browsers} different browsers. The commands are only those from the last one.`);
+  if (r.caughtUp) list.push(`Went on with new machines on ${new Date(r.caughtUp.time).toLocaleDateString()}. The site did task${r.caughtUp.tasks.length === 1 ? "" : "s"} ${r.caughtUp.tasks.join(", ")} again there, so the student's own commands for ${r.caughtUp.tasks.length === 1 ? "it" : "them"} are not in the list.`);
   if (r.imported) list.push(`Continued from a file on ${new Date(r.imported).toLocaleDateString()} (work moved from another computer).`);
   if (r.earned && !r.commands.length) list.push("No commands were recorded.");
   const toRead = r.tasks.flatMap((t) => t.questions ?? []).filter((q) => q.read && q.answer).length;
